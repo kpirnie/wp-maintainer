@@ -5,14 +5,18 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"os/signal"
 	"time"
 
+	"github.com/kpirnie/wp-maintainer/internal/auth"
+	"github.com/kpirnie/wp-maintainer/internal/secrets"
 	"github.com/kpirnie/wp-maintainer/internal/store"
 )
 
@@ -26,8 +30,9 @@ func main() {
 func run(args []string) error {
 	flags := flag.NewFlagSet("wp-maintainer", flag.ContinueOnError)
 	dataDir := flags.String("data-dir", "/data", "private directory for application state")
+	keyPath := flags.String("key-file", "/run/secrets/wp-maintainer-key", "private 32-byte encryption key file")
 	flags.Usage = func() {
-		fmt.Fprintln(flags.Output(), "Usage: wp-maintainer [-data-dir PATH] init-db")
+		fmt.Fprintln(flags.Output(), "Usage: wp-maintainer [options] init-db | bootstrap-admin USERNAME")
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(args); err != nil {
@@ -36,9 +41,11 @@ func run(args []string) error {
 		}
 		return err
 	}
-	if flags.NArg() != 1 || flags.Arg(0) != "init-db" {
+	initDB := flags.NArg() == 1 && flags.Arg(0) == "init-db"
+	bootstrap := flags.NArg() == 2 && flags.Arg(0) == "bootstrap-admin"
+	if !initDB && !bootstrap {
 		flags.Usage()
-		return fmt.Errorf("expected the init-db command")
+		return fmt.Errorf("expected init-db or bootstrap-admin USERNAME")
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -49,6 +56,39 @@ func run(args []string) error {
 	db, err := store.Open(ctx, *dataDir)
 	if err != nil {
 		return err
+	}
+	if bootstrap {
+		defer db.Close()
+		vault, err := secrets.Open(db, *keyPath)
+		if err != nil {
+			return err
+		}
+		info, err := os.Stdin.Stat()
+		if err != nil {
+			return fmt.Errorf("inspect password input: %w", err)
+		}
+		if info.Mode()&os.ModeCharDevice != 0 {
+			return fmt.Errorf("pipe the password on standard input from a trusted secret source")
+		}
+		input, err := io.ReadAll(io.LimitReader(os.Stdin, 1027))
+		defer clear(input)
+		if err != nil {
+			return fmt.Errorf("read password: %w", err)
+		}
+		password := bytes.TrimSuffix(bytes.TrimSuffix(input, []byte("\n")), []byte("\r"))
+		if bytes.ContainsAny(password, "\r\n") {
+			return fmt.Errorf("expected one password line")
+		}
+		enrollment, err := auth.New(db, vault).Bootstrap(ctx, flags.Arg(1), password)
+		if err != nil {
+			return fmt.Errorf("bootstrap administrator: %w", err)
+		}
+		fmt.Println("Authenticator secret", enrollment.TOTPSecret)
+		fmt.Println("One-time recovery codes")
+		for _, code := range enrollment.RecoveryCodes {
+			fmt.Println(code)
+		}
+		return nil
 	}
 	if err := db.Close(); err != nil {
 		return fmt.Errorf("close SQLite: %w", err)

@@ -14,7 +14,13 @@ import (
 //go:embed migrations/001_accounts.sql
 var accountsSchema string
 
-var migrations = [...]string{accountsSchema}
+//go:embed migrations/002_secrets.sql
+var secretsSchema string
+
+//go:embed migrations/003_auth.sql
+var authSchema string
+
+var migrations = [...]string{accountsSchema, secretsSchema, authSchema}
 
 func migrate(ctx context.Context, db *sql.DB) error {
 	// An immediate transaction serializes version discovery and schema changes.

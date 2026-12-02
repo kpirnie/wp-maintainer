@@ -8,7 +8,7 @@ Use SQLite WAL, foreign keys on every connection, versioned migrations, short wr
 
 The primary process owns no container runtime socket. A separate authenticated broker provides typed operations for disposable workloads. Restrict image digests, command arguments, mount roots, network access, and resources per operation. Give child workloads access only to their approved run inputs and output paths. Reconcile abandoned workloads on restart.
 
-The module requires Go 1.26.11 and pins **mattn/go-sqlite3 v1.14.53** for SQLite (CGO, matching PodNest). The SQLite driver was released November 5, 2026. **golang.org/x/crypto** is approved for Argon2id and will enter the module with authentication. WebSocket, SSH/SFTP, Tailwind, and execution image dependencies are deferred until their implementation milestones.
+The module requires Go 1.26.11 and pins **mattn/go-sqlite3 v1.14.53** for SQLite (CGO, matching PodNest). The SQLite driver was released November 5, 2026. **golang.org/x/crypto v0.59.0**, released November 11, 2026, provides Argon2id. WebSocket, SSH/SFTP, Tailwind, and execution image dependencies are deferred until their implementation milestones.
 
 ## Maintenance boundaries
 
@@ -36,9 +36,20 @@ go run ./cmd/wp-maintainer -data-dir ./data init-db
 
 The command creates a missing data directory with mode 0700 and a database with mode 0600. For an existing directory or mounted volume, configure owner-only access before starting. Re-running the command applies only pending migrations.
 
+## Bootstrap the first administrator
+
+Provide a private file containing exactly 32 random bytes outside the data directory and keep the same key across restarts. Its default path is /run/secrets/wp-maintainer-key. Supply a password of at least 12 bytes through standard input and handle the provisioning output as sensitive data.
+
+```sh
+go run ./cmd/wp-maintainer -data-dir ./data -key-file /path/to/key bootstrap-admin admin < /path/to/private-password
+```
+
+Add the printed secret to an authenticator using six digits and a 30-second period, and save the recovery codes securely. Recovery codes become usable after the first successful TOTP verification. Bootstrap is a one-time local operation. Login and session verification are implemented as internal services pending the HTTP entry point.
+
 ## Milestone status
 
 - Complete — repository inventory, application boundaries, and source-level inspection of both integrations.
 - Complete — SQLite bootstrap, transactional versioned migrations, and the initial account and audit schema.
-- Next — scoped authentication and encrypted secret storage.
+- Complete — encrypted credential versions, administrator bootstrap, local passwords with mandatory TOTP enrollment, one-time recovery codes, and persistent sessions.
+- Next — authenticated HTTP transport, scoped authorization, account administration, and factor reset and re-enrollment.
 - Follow-on — durable scheduler and workflow, broker and maintenance adapters, then the dashboard, reports, and retention. Integration runtime validation belongs with each feature.
