@@ -10,11 +10,12 @@
 <main>
 <a href="/">Sites</a>
 <h1>{{.Site.Name}}</h1>
-<p>{{.Site.ClientName}}</p>
+<p>{{.Site.ClientName}} · {{.Site.Status}}{{if ne .Site.ClientStatus "active"}} · Client {{.Site.ClientStatus}}{{end}}</p>
 {{if .Message}}<p role="alert">{{.Message}}</p>{{end}}
 <form action="/sites/{{.Site.ID}}/configuration" method="post">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <input type="hidden" name="revision" value="{{.Settings.Revision}}">
+<fieldset{{if .Archived}} disabled{{end}}>
 <label for="workspace">Local WordPress path</label>
 <input id="workspace" name="workspace" value="{{.Settings.Workspace}}" aria-describedby="root-path" required>
 <p id="root-path">Enter an existing path below <code>{{.Root}}</code>.</p>
@@ -33,16 +34,18 @@
 <label for="updates-prefix">Updates branch prefix</label>
 <input id="updates-prefix" name="updates_prefix" value="{{.Settings.UpdatesPrefix}}" maxlength="128" required>
 <button type="submit">Save settings</button>
+</fieldset>
 </form>
 {{if .Settings.Revision}}
 <p>Saved revision {{.Settings.Revision}}</p>
-{{if .HasBroker}}
+{{if and .HasBroker (not .Archived)}}
 <form action="/sites/{{.Site.ID}}/git-preflight" method="post">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <button type="submit">Check Git checkout</button>
 </form>
 {{end}}
 {{end}}
+{{template "status-controls" .Controls}}
 </main>
 </body>
 </html>

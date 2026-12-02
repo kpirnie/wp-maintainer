@@ -55,24 +55,24 @@ func (s *Service) ForSite(ctx context.Context, actorID, siteID int64) (Effective
 }
 
 // ForClient returns the client name and calendar rule for an authorized manager.
-func (s *Service) ForClient(ctx context.Context, actorID, clientID int64) (string, *Entry, error) {
+func (s *Service) ForClient(ctx context.Context, actorID, clientID int64) (inventory.Client, *Entry, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return "", nil, err
+		return inventory.Client{}, nil, err
 	}
 	defer tx.Rollback()
 	if err := inventory.RequireClientManager(ctx, tx, actorID, clientID); err != nil {
-		return "", nil, err
+		return inventory.Client{}, nil, err
 	}
-	var name string
-	if err := tx.QueryRowContext(ctx, "SELECT name FROM clients WHERE id = ?", clientID).Scan(&name); err != nil {
-		return "", nil, err
+	client := inventory.Client{ID: clientID}
+	if err := tx.QueryRowContext(ctx, "SELECT name, status FROM clients WHERE id = ?", clientID).Scan(&client.Name, &client.Status); err != nil {
+		return inventory.Client{}, nil, err
 	}
 	entry, err := load(ctx, tx, "client_id = ?", clientID)
 	if err != nil {
-		return "", nil, err
+		return inventory.Client{}, nil, err
 	}
-	return name, entry, tx.Commit()
+	return client, entry, tx.Commit()
 }
 
 // SetSite sets a site's override. Nil restores client inheritance.
@@ -105,7 +105,7 @@ func (s *Service) save(ctx context.Context, actorID, scopeID int64, site bool, e
 	column, kind := "client_id", "client"
 	if site {
 		column, kind = "site_id", "site"
-		if err := inventory.RequireSiteManager(ctx, tx, actorID, scopeID); err != nil {
+		if err := inventory.RequireEditableSite(ctx, tx, actorID, scopeID); err != nil {
 			return err
 		}
 		var active bool
@@ -117,7 +117,7 @@ func (s *Service) save(ctx context.Context, actorID, scopeID int64, site bool, e
 		if active {
 			return inventory.ErrActiveRun
 		}
-	} else if err := inventory.RequireClientManager(ctx, tx, actorID, scopeID); err != nil {
+	} else if err := inventory.RequireEditableClient(ctx, tx, actorID, scopeID); err != nil {
 		return err
 	}
 
@@ -172,14 +172,15 @@ func (s *Service) Due(ctx context.Context, now time.Time, afterSite int64) ([]Ca
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT s.id, c.revision, c.workspace, chosen.anchor_date, chosen.local_time,
 			chosen.time_zone, chosen.frequency, chosen.interval,
-			COALESCE((SELECT max(r.scheduled_date) FROM runs r WHERE r.site_id = s.id), '')
-		FROM sites s
+			COALESCE((SELECT max(r.scheduled_date) FROM runs r WHERE r.site_id = s.id), ''),
+max(s.maintenance_resumed_at, cl.maintenance_resumed_at)
+		FROM sites s JOIN clients cl ON cl.id = s.client_id AND cl.status = 'active'
 		JOIN site_configurations c ON c.site_id = s.id AND c.revision =
 			(SELECT max(sc.revision) FROM site_configurations sc WHERE sc.site_id = s.id)
 		LEFT JOIN schedules site ON site.site_id = s.id
 		LEFT JOIN schedules client ON client.client_id = s.client_id
 		JOIN schedules chosen ON chosen.id = COALESCE(site.id, client.id) AND chosen.enabled = 1
-		WHERE s.id > ? AND NOT EXISTS (
+		WHERE s.id > ? AND s.status = 'active' AND NOT EXISTS (
 			SELECT 1 FROM runs r WHERE r.site_id = s.id
 			AND r.status IN ('queued', 'running', 'pausing', 'paused', 'cancelling')
 		)
@@ -196,8 +197,9 @@ func (s *Service) Due(ctx context.Context, now time.Time, afterSite int64) ([]Ca
 		var candidate Candidate
 		var spec Spec
 		var previous string
+		var resumedAt int64
 		if err := rows.Scan(&candidate.SiteID, &candidate.Revision, &candidate.Workspace, &spec.FirstDate,
-			&spec.LocalTime, &spec.TimeZone, &spec.Frequency, &spec.Interval, &previous); err != nil {
+			&spec.LocalTime, &spec.TimeZone, &spec.Frequency, &spec.Interval, &previous, &resumedAt); err != nil {
 			return nil, 0, err
 		}
 		count++
@@ -210,7 +212,7 @@ func (s *Service) Due(ctx context.Context, now time.Time, afterSite int64) ([]Ca
 		if err != nil {
 			return nil, 0, err
 		}
-		if ok {
+		if ok && occurrence.Due.Unix() >= resumedAt {
 			candidate.Occurrence = occurrence
 			due = append(due, candidate)
 		}

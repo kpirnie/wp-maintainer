@@ -33,17 +33,20 @@ func New(db *sql.DB) *Service { return &Service{db: db} }
 
 // Client identifies a client available for site creation.
 type Client struct {
-	ID   int64
-	Name string
+	ID     int64
+	Name   string
+	Status Status
 }
 
 // Site identifies one installation or an entire WordPress network.
 type Site struct {
-	ID         int64
-	ClientID   int64
-	Name       string
-	ClientName string
-	CanManage  bool
+	ID           int64
+	ClientID     int64
+	Name         string
+	ClientName   string
+	CanManage    bool
+	Status       Status
+	ClientStatus Status
 }
 
 const clientAccess = `
@@ -61,7 +64,7 @@ const siteAccess = `
 // Clients lists clients the actor administers or inherits site access from.
 func (s *Service) Clients(ctx context.Context, actorID, afterID int64) ([]Client, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT c.id, c.name FROM clients c
+		SELECT c.id, c.name, c.status FROM clients c
 		JOIN accounts a ON a.id = ? AND a.disabled_at IS NULL
 		WHERE c.id > ? AND (`+clientAccess+`)
 		ORDER BY c.id LIMIT 100`, actorID, afterID)
@@ -72,7 +75,7 @@ func (s *Service) Clients(ctx context.Context, actorID, afterID int64) ([]Client
 	var clients []Client
 	for rows.Next() {
 		var client Client
-		if err := rows.Scan(&client.ID, &client.Name); err != nil {
+		if err := rows.Scan(&client.ID, &client.Name, &client.Status); err != nil {
 			return nil, err
 		}
 		clients = append(clients, client)
@@ -83,7 +86,7 @@ func (s *Service) Clients(ctx context.Context, actorID, afterID int64) ([]Client
 // Sites lists only sites currently visible to the actor.
 func (s *Service) Sites(ctx context.Context, actorID, afterID int64) ([]Site, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT s.id, c.id, s.name, c.name, a.role IN ('admin', 'manager')
+		SELECT s.id, c.id, s.name, c.name, a.role IN ('admin', 'manager'), s.status, c.status
 		FROM sites s JOIN clients c ON c.id = s.client_id
 		JOIN accounts a ON a.id = ? AND a.disabled_at IS NULL
 		WHERE s.id > ? AND (`+siteAccess+`)
@@ -95,7 +98,7 @@ func (s *Service) Sites(ctx context.Context, actorID, afterID int64) ([]Site, er
 	var sites []Site
 	for rows.Next() {
 		var site Site
-		if err := rows.Scan(&site.ID, &site.ClientID, &site.Name, &site.ClientName, &site.CanManage); err != nil {
+		if err := rows.Scan(&site.ID, &site.ClientID, &site.Name, &site.ClientName, &site.CanManage, &site.Status, &site.ClientStatus); err != nil {
 			return nil, err
 		}
 		sites = append(sites, site)
@@ -105,13 +108,17 @@ func (s *Service) Sites(ctx context.Context, actorID, afterID int64) ([]Site, er
 
 // SiteAccess checks site visibility and reports whether the actor can manage it.
 func (s *Service) SiteAccess(ctx context.Context, actorID, siteID int64) (Site, error) {
+	return scopedSite(ctx, s.db, actorID, siteID)
+}
+
+func scopedSite(ctx context.Context, q siteQuerier, actorID, siteID int64) (Site, error) {
 	var site Site
-	err := s.db.QueryRowContext(ctx, `
-		SELECT s.id, c.id, s.name, c.name, a.role IN ('admin', 'manager')
+	err := q.QueryRowContext(ctx, `
+		SELECT s.id, c.id, s.name, c.name, a.role IN ('admin', 'manager'), s.status, c.status
 		FROM sites s JOIN clients c ON c.id = s.client_id
 		JOIN accounts a ON a.id = ? AND a.disabled_at IS NULL
 		WHERE s.id = ? AND (`+siteAccess+`)`, actorID, siteID).
-		Scan(&site.ID, &site.ClientID, &site.Name, &site.ClientName, &site.CanManage)
+		Scan(&site.ID, &site.ClientID, &site.Name, &site.ClientName, &site.CanManage, &site.Status, &site.ClientStatus)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Site{}, ErrForbidden
 	}
@@ -181,7 +188,7 @@ func (s *Service) CreateSite(ctx context.Context, actorID, clientID int64, name 
 		return 0, err
 	}
 	defer tx.Rollback()
-	if err := RequireClientManager(ctx, tx, actorID, clientID); err != nil {
+	if err := RequireEditableClient(ctx, tx, actorID, clientID); err != nil {
 		return 0, err
 	}
 	var id int64

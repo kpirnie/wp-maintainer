@@ -113,4 +113,5 @@ Open the configured site's **Check Git checkout** action. It reports the local w
 - Complete — authenticated Unix-socket broker and isolated local Git status with rootless Podman.
 - Complete — Visual Regressor HTTPS API client, verified against the supplied contract with a local TLS fixture.
 - Complete — malware scanner report validation, exercised using real output from a logs-only Podman fixture.
+- Complete — administrator-only disable, archive, and restore controls with active-run locks and suppression of stale schedule catch-up after re-enabling.
 - Next — blackout enforcement, resource admission, remote preflight, workflow wiring for both adapters, and live maintenance execution, then reporting and retention.

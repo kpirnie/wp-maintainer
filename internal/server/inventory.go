@@ -74,6 +74,8 @@ func (s *server) inventoryResponse(w http.ResponseWriter, r *http.Request, actor
 	switch {
 	case err == nil:
 		http.Redirect(w, r, "/", http.StatusSeeOther)
+	case errors.Is(err, inventory.ErrArchived):
+		http.Error(w, err.Error(), http.StatusConflict)
 	case errors.Is(err, inventory.ErrForbidden):
 		http.Error(w, "Access denied", http.StatusForbidden)
 	case errors.Is(err, inventory.ErrInvalidName), errors.Is(err, inventory.ErrConflict):

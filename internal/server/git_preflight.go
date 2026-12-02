@@ -29,6 +29,10 @@ func (s *server) gitPreflight(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if site.Status == inventory.Archived || site.ClientStatus == inventory.Archived {
+		http.Error(w, inventory.ErrArchived.Error(), http.StatusConflict)
+		return
+	}
 	if s.broker == nil {
 		http.Error(w, "Configure the Git execution broker first", http.StatusServiceUnavailable)
 		return

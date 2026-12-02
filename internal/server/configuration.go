@@ -25,6 +25,8 @@ type configurationPage struct {
 	CSRF      string
 	Message   string
 	HasBroker bool
+	Archived  bool
+	Controls  statusControls
 }
 
 func (s *server) siteConfiguration(w http.ResponseWriter, r *http.Request) {
@@ -41,7 +43,7 @@ func (s *server) siteConfiguration(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
-	s.renderConfiguration(w, r, http.StatusOK, configurationPage{Site: site, Settings: settings})
+	s.renderConfiguration(w, r, http.StatusOK, configurationView(actor.Role, site, settings, ""))
 }
 
 func (s *server) saveConfiguration(w http.ResponseWriter, r *http.Request) {
@@ -77,8 +79,8 @@ func (s *server) saveConfiguration(w http.ResponseWriter, r *http.Request) {
 			s.internalError(w, readErr)
 			return
 		}
-		s.renderConfiguration(w, r, http.StatusBadRequest, configurationPage{Site: site, Settings: current, Message: err.Error()})
-	case errors.Is(err, inventory.ErrActiveRun), errors.Is(err, inventory.ErrStaleConfiguration), errors.Is(err, inventory.ErrWorkspaceOverlap):
+		s.renderConfiguration(w, r, http.StatusBadRequest, configurationView(actor.Role, site, current, err.Error()))
+	case errors.Is(err, inventory.ErrArchived), errors.Is(err, inventory.ErrActiveRun), errors.Is(err, inventory.ErrStaleConfiguration), errors.Is(err, inventory.ErrWorkspaceOverlap):
 		http.Error(w, err.Error(), http.StatusConflict)
 	default:
 		s.internalError(w, err)
@@ -111,9 +113,21 @@ func (s *server) renderConfiguration(w http.ResponseWriter, r *http.Request, sta
 	page.Root = s.sitesRoot
 	page.HasBroker = s.broker != nil
 	page.CSRF = csrfToken(w, r)
+	page.Controls.CSRF = page.CSRF
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	if err := s.view.ExecuteTemplate(w, "configuration", page); err != nil {
 		log.Printf("site configuration page: %v", err)
+	}
+}
+
+func configurationView(role string, site inventory.Site, settings inventory.Configuration, message string) configurationPage {
+	return configurationPage{
+		Site: site, Settings: settings, Message: message,
+		Archived: site.Status == inventory.Archived || site.ClientStatus == inventory.Archived,
+		Controls: statusControls{
+			Path:  "/sites/" + strconv.FormatInt(site.ID, 10) + "/status",
+			State: site.Status, Allowed: role == "admin" && site.ClientStatus != inventory.Archived,
+		},
 	}
 }

@@ -16,8 +16,8 @@
 <h2 id="sites-heading">Sites</h2>
 {{if .Sites}}
 <table>
-<thead><tr><th scope="col">Site</th><th scope="col">Client</th><th scope="col">Access</th></tr></thead>
-<tbody>{{range .Sites}}<tr><td>{{.Name}}{{if eq $.Actor.Role "admin"}} · ID {{.ID}}{{end}}</td><td>{{.ClientName}}{{if eq $.Actor.Role "admin"}} · ID {{.ClientID}}{{end}}</td><td>{{if .CanManage}}<a href="/sites/{{.ID}}/configuration">Settings</a> · <a href="/sites/{{.ID}}/schedule">Schedule</a> · <a href="/sites/{{.ID}}/installation">Installed versions</a>{{else}}Read only{{end}}</td></tr>{{end}}</tbody>
+<thead><tr><th scope="col">Site</th><th scope="col">Client</th><th scope="col">Status</th><th scope="col">Access</th></tr></thead>
+<tbody>{{range .Sites}}<tr><td>{{.Name}}{{if eq $.Actor.Role "admin"}} · ID {{.ID}}{{end}}</td><td>{{.ClientName}}{{if eq $.Actor.Role "admin"}} · ID {{.ClientID}}{{end}}</td><td>{{if eq .ClientStatus "active"}}{{.Status}}{{else}}Client {{.ClientStatus}}{{end}}</td><td>{{if .CanManage}}<a href="/sites/{{.ID}}/configuration">Settings</a> · <a href="/sites/{{.ID}}/schedule">Schedule</a> · <a href="/sites/{{.ID}}/installation">Installed versions</a>{{else}}Read only{{end}}</td></tr>{{end}}</tbody>
 </table>
 {{else}}<p>No sites on this page.</p>{{end}}
 {{if .SiteAfter}}<a href="/?clients_after={{.ClientAfter}}">First site page</a>{{end}}
@@ -34,7 +34,7 @@
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <label for="client">Client</label>
 <select id="client" name="client" required>
-{{range .Clients}}<option value="{{.ID}}">{{.Name}}{{if eq $.Actor.Role "admin"}} · ID {{.ID}}{{end}}</option>{{end}}
+{{range .Clients}}<option value="{{.ID}}"{{if eq .Status "archived"}} disabled{{end}}>{{.Name}}{{if eq $.Actor.Role "admin"}} · ID {{.ID}}{{end}}</option>{{end}}
 </select>
 <label for="site-name">Site name</label>
 <input id="site-name" name="name" maxlength="128" required>
@@ -88,4 +88,19 @@ button{margin-top:1.25rem;background:#2bff88;color:#070e20;font-weight:700;curso
 :focus-visible{outline:2px solid #c6ff3d;outline-offset:3px}
 [role=alert]{color:#ffb5a8} a{color:#2bff88} table{border-collapse:collapse;width:100%} th,td{text-align:left;padding:.5rem;border-bottom:1px solid #2a3f6a} section{margin-top:1.5rem} details{padding:.5rem 0} summary{cursor:pointer} code{overflow-wrap:anywhere}
 </style>
+{{end}}
+
+{{define "status-controls"}}
+{{if .Allowed}}
+<form action="{{.Path}}" method="post">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+{{if eq .State "archived"}}
+<button name="status" value="disabled" type="submit">Restore as disabled</button>
+{{else}}
+{{if eq .State "active"}}<button name="status" value="disabled" type="submit">Disable maintenance</button>
+{{else}}<button name="status" value="active" type="submit">Enable maintenance</button>{{end}}
+<button name="status" value="archived" type="submit">Archive</button>
+{{end}}
+</form>
+{{end}}
 {{end}}

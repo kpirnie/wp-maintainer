@@ -85,7 +85,7 @@ func (s *Service) Configuration(ctx context.Context, actorID, siteID int64) (Con
 
 // SaveConfiguration validates and records a new immutable revision for an idle site.
 func (s *Service) SaveConfiguration(ctx context.Context, actorID, siteID int64, sitesRoot string, config Configuration) (Configuration, error) {
-	if err := RequireSiteManager(ctx, s.db, actorID, siteID); err != nil {
+	if err := RequireEditableSite(ctx, s.db, actorID, siteID); err != nil {
 		return Configuration{}, err
 	}
 	config, err := validateConfiguration(sitesRoot, config)
@@ -98,7 +98,7 @@ func (s *Service) SaveConfiguration(ctx context.Context, actorID, siteID int64, 
 		return Configuration{}, err
 	}
 	defer tx.Rollback()
-	if err := RequireSiteManager(ctx, tx, actorID, siteID); err != nil {
+	if err := RequireEditableSite(ctx, tx, actorID, siteID); err != nil {
 		return Configuration{}, err
 	}
 

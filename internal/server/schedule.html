@@ -14,6 +14,7 @@
 {{if .Next}}<p>Next occurrence <time datetime="{{.Next}}">{{.Next}}</time> (UTC)</p>{{else}}<p>No upcoming occurrence.</p>{{end}}
 <form method="post" action="{{.Path}}">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
+<fieldset{{if .Archived}} disabled{{end}}>
 <label for="mode">Schedule</label>
 <select id="mode" name="mode">
 {{if .Site}}<option value="inherit"{{if eq .Mode "inherit"}} selected{{end}}>Inherit the client schedule</option>{{end}}
@@ -35,7 +36,9 @@
 <label for="interval">Repeat every</label>
 <input id="interval" type="number" name="interval" value="{{.Spec.Interval}}" min="1" max="366">
 <button type="submit">Save schedule</button>
+</fieldset>
 </form>
+{{template "status-controls" .Controls}}
 </main>
 </body>
 </html>

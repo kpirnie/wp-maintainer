@@ -20,14 +20,16 @@ import (
 var scheduleHTML string
 
 type schedulePage struct {
-	Title   string
-	Path    string
-	CSRF    string
-	Mode    string
-	Site    bool
-	Spec    schedule.Spec
-	Next    string
-	Message string
+	Title    string
+	Path     string
+	CSRF     string
+	Mode     string
+	Site     bool
+	Spec     schedule.Spec
+	Next     string
+	Message  string
+	Archived bool
+	Controls statusControls
 }
 
 func (s *server) calendar(w http.ResponseWriter, r *http.Request) {
@@ -49,6 +51,7 @@ func (s *server) calendar(w http.ResponseWriter, r *http.Request) {
 
 	page := schedulePage{Path: r.URL.Path, Site: isSite}
 	var selected, inherited *schedule.Entry
+	var maintenanceEnabled bool
 	if isSite {
 		var site inventory.Site
 		site, err = s.inventory.SiteAccess(r.Context(), actor.ID, id)
@@ -57,12 +60,19 @@ func (s *server) calendar(w http.ResponseWriter, r *http.Request) {
 		}
 		if err == nil {
 			page.Title = site.Name
+			maintenanceEnabled = site.Status == inventory.Active && site.ClientStatus == inventory.Active
+			page.Archived = site.Status == inventory.Archived || site.ClientStatus == inventory.Archived
 			var effective schedule.Effective
 			effective, err = s.schedules.ForSite(r.Context(), actor.ID, id)
 			selected, inherited = effective.Site, effective.Client
 		}
 	} else {
-		page.Title, selected, err = s.schedules.ForClient(r.Context(), actor.ID, id)
+		var client inventory.Client
+		client, selected, err = s.schedules.ForClient(r.Context(), actor.ID, id)
+		page.Title = client.Name
+		maintenanceEnabled = client.Status == inventory.Active
+		page.Archived = client.Status == inventory.Archived
+		page.Controls = statusControls{Path: "/clients/" + strconv.FormatInt(id, 10) + "/status", State: client.Status, Allowed: actor.Role == "admin"}
 	}
 	if errors.Is(err, inventory.ErrForbidden) {
 		http.NotFound(w, r)
@@ -93,7 +103,7 @@ func (s *server) calendar(w http.ResponseWriter, r *http.Request) {
 			s.internalError(w, err)
 			return
 		}
-		if next, ok := rule.Next(time.Now()); ok {
+		if next, ok := rule.Next(time.Now()); ok && maintenanceEnabled {
 			page.Next = next.Due.Format(time.RFC3339)
 		}
 	}
@@ -133,7 +143,7 @@ func (s *server) calendar(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, page.Path, http.StatusSeeOther)
 	case errors.Is(err, inventory.ErrForbidden):
 		http.NotFound(w, r)
-	case errors.Is(err, inventory.ErrActiveRun):
+	case errors.Is(err, inventory.ErrActiveRun), errors.Is(err, inventory.ErrArchived):
 		http.Error(w, err.Error(), http.StatusConflict)
 	default:
 		s.internalError(w, err)
@@ -142,6 +152,7 @@ func (s *server) calendar(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) renderSchedule(w http.ResponseWriter, r *http.Request, status int, page schedulePage) {
 	page.CSRF = csrfToken(w, r)
+	page.Controls.CSRF = page.CSRF
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	if err := s.view.ExecuteTemplate(w, "schedule", page); err != nil {

@@ -99,6 +99,7 @@ func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Se
 	mux.HandleFunc("POST /sites/{id}/configuration", s.saveConfiguration)
 	mux.HandleFunc("GET /{scope}/{id}/schedule", s.calendar)
 	mux.HandleFunc("POST /{scope}/{id}/schedule", s.calendar)
+	mux.HandleFunc("POST /{scope}/{id}/status", s.lifecycle)
 	return s.protect(mux), nil
 }
 

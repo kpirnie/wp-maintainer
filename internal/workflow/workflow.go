@@ -21,6 +21,9 @@ var ErrBusy = errors.New("site, workspace, or scheduled date already booked")
 // ErrConfigurationChanged indicates an unconfigured site or a superseded revision.
 var ErrConfigurationChanged = errors.New("site configuration changed or is missing")
 
+// ErrSiteUnavailable indicates a disabled or archived site or client.
+var ErrSiteUnavailable = errors.New("site or client is disabled or archived")
+
 // ErrTransition indicates a missing run, stale attempt, or invalid state transition.
 var ErrTransition = errors.New("workflow state does not allow this operation")
 
@@ -101,6 +104,16 @@ func (q *Queue) Enqueue(ctx context.Context, actorID int64, plan Plan) (int64, e
 			return 0, err
 		}
 	}
+	var enabled bool
+	if err := tx.QueryRowContext(ctx, `
+		SELECT EXISTS(SELECT 1 FROM sites s JOIN clients c ON c.id = s.client_id
+			WHERE s.id = ? AND s.status = 'active' AND c.status = 'active')`, plan.SiteID).Scan(&enabled); err != nil {
+		return 0, err
+	}
+	if !enabled {
+		return 0, ErrSiteUnavailable
+	}
+
 	var configMatches bool
 	if err := tx.QueryRowContext(ctx, `
 		SELECT COALESCE((SELECT revision = ? AND workspace = ?
