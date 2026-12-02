@@ -111,4 +111,6 @@ Open the configured site's **Check Git checkout** action. It reports the local w
 - Complete — per-client recurrence, site inheritance and overrides, and deterministic latest-date catch-up evaluation.
 - Complete — scoped installation inventory for WordPress core, plugins, and themes from staging files.
 - Complete — authenticated Unix-socket broker and isolated local Git status with rootless Podman.
-- Next — blackout enforcement, resource admission, remote preflight and maintenance adapters, then reporting and retention.
+- Complete — Visual Regressor HTTPS API client, verified against the supplied contract with a local TLS fixture.
+- Complete — malware scanner report validation, exercised using real output from a logs-only Podman fixture.
+- Next — blackout enforcement, resource admission, remote preflight, workflow wiring for both adapters, and live maintenance execution, then reporting and retention.
