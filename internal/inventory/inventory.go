@@ -118,6 +118,28 @@ func (s *Service) SiteAccess(ctx context.Context, actorID, siteID int64) (Site, 
 	return site, err
 }
 
+type siteQuerier interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+// RequireSiteManager verifies current management scope within a caller's transaction.
+func RequireSiteManager(ctx context.Context, q siteQuerier, actorID, siteID int64) error {
+	var allowed bool
+	err := q.QueryRowContext(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM sites s JOIN clients c ON c.id = s.client_id
+			JOIN accounts a ON a.id = ? AND a.disabled_at IS NULL AND a.role IN ('admin', 'manager')
+			WHERE s.id = ? AND (`+siteAccess+`)
+		)`, actorID, siteID).Scan(&allowed)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return ErrForbidden
+	}
+	return nil
+}
+
 // CreateClient creates a client and its audit record for an active administrator.
 func (s *Service) CreateClient(ctx context.Context, actorID int64, name string) (int64, error) {
 	name, err := validateName(name)

@@ -23,7 +23,10 @@ var authSchema string
 //go:embed migrations/004_inventory.sql
 var inventorySchema string
 
-var migrations = [...]string{accountsSchema, secretsSchema, authSchema, inventorySchema}
+//go:embed migrations/005_workflow.sql
+var workflowSchema string
+
+var migrations = [...]string{accountsSchema, secretsSchema, authSchema, inventorySchema, workflowSchema}
 
 func migrate(ctx context.Context, db *sql.DB) error {
 	// An immediate transaction serializes version discovery and schema changes.

@@ -79,4 +79,5 @@ Protect the provisioning output. The primary image contains the application and 
 - Complete — role-scoped client and site listing, creation, and assignment checks.
 - Complete — administrator account provisioning, assignment controls, and password and TOTP reset with session revocation.
 - Complete — non-root primary Linux image and Compose example.
-- Next — durable scheduler and workflow, broker and maintenance adapters, then reports and retention. Integration runtime validation belongs with each feature.
+- Complete — durable run and attempt records, priority and exclusive claims, workspace locking, approval, cancellation, and restart reconciliation.
+- Next — site configuration, schedule evaluation and resource admission, broker and maintenance adapters, then reporting and retention.
