@@ -30,13 +30,14 @@ const csrfCookie = "__Host-wpm-csrf"
 var accountHTML string
 
 type server struct {
-	auth      *auth.Service
-	inventory *inventory.Service
-	schedules *schedule.Service
-	sitesRoot string
-	origin    string
-	host      string
-	view      *template.Template
+	auth        *auth.Service
+	inventory   *inventory.Service
+	schedules   *schedule.Service
+	inspections chan struct{}
+	sitesRoot   string
+	origin      string
+	host        string
+	view        *template.Template
 }
 
 type accountPage struct {
@@ -69,10 +70,13 @@ func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Se
 	if err == nil {
 		_, err = view.New("schedule").Parse(scheduleHTML)
 	}
+	if err == nil {
+		_, err = view.New("installation").Parse(installationHTML)
+	}
 	if err != nil {
 		return nil, err
 	}
-	s := &server{auth: service, inventory: sites, schedules: schedules, sitesRoot: sitesRoot, origin: origin, host: publicURL.Host, view: view}
+	s := &server{auth: service, inventory: sites, schedules: schedules, inspections: make(chan struct{}, 2), sitesRoot: sitesRoot, origin: origin, host: publicURL.Host, view: view}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.account)
@@ -85,6 +89,7 @@ func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Se
 	mux.HandleFunc("POST /accounts/{id}/reset", s.resetAccount)
 	mux.HandleFunc("POST /assignments", s.assign)
 	mux.HandleFunc("GET /sites/{id}/configuration", s.siteConfiguration)
+	mux.HandleFunc("GET /sites/{id}/installation", s.installation)
 	mux.HandleFunc("POST /sites/{id}/configuration", s.saveConfiguration)
 	mux.HandleFunc("GET /{scope}/{id}/schedule", s.calendar)
 	mux.HandleFunc("POST /{scope}/{id}/schedule", s.calendar)

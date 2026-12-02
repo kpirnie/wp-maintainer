@@ -94,4 +94,5 @@ For a repeated local time, choose the earlier instant. For a missing local time,
 - Complete — durable run and attempt records, priority and exclusive claims, workspace locking, approval, cancellation, and restart reconciliation.
 - Complete — WordPress and Git site settings, immutable revisions, and active-run configuration locks.
 - Complete — per-client recurrence, site inheritance and overrides, and deterministic latest-date catch-up evaluation.
+- Complete — scoped installation inventory for WordPress core, plugins, and themes from staging files.
 - Next — blackout enforcement, resource admission, broker and maintenance adapters, then reporting and retention.
