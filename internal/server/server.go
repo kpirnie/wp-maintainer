@@ -36,6 +36,7 @@ type server struct {
 	sitesRoot     string
 	origin        string
 	host          string
+	localPort     string
 	secure        bool
 	proxyIP       net.IP
 	sessionCookie string
@@ -92,7 +93,7 @@ func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Se
 	if err != nil {
 		return nil, err
 	}
-	s := &server{auth: service, inventory: sites, schedules: schedules, broker: execution, inspections: make(chan struct{}, 2), sitesRoot: sitesRoot, origin: origin, host: publicURL.Host, secure: secure, proxyIP: proxyIP, sessionCookie: prefix + "session", csrfCookie: prefix + "csrf", view: view}
+	s := &server{auth: service, inventory: sites, schedules: schedules, broker: execution, inspections: make(chan struct{}, 2), sitesRoot: sitesRoot, origin: origin, host: publicURL.Host, localPort: publicURL.Port(), secure: secure, proxyIP: proxyIP, sessionCookie: prefix + "session", csrfCookie: prefix + "csrf", view: view}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.account)
@@ -122,13 +123,14 @@ func (s *server) protect(next http.Handler) http.Handler {
 		// Keep the Origin header on same-origin browser form submissions.
 		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
-		if r.Host != s.host || !s.validTransport(r) {
+		origin := s.requestOrigin(r.Host)
+		if origin == "" || !s.validTransport(r) {
 			http.Error(w, "Invalid request origin", http.StatusMisdirectedRequest)
 			return
 		}
 		if r.Method == http.MethodPost {
 			safeType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
-			if r.Header.Get("Origin") != s.origin || safeType != "application/x-www-form-urlencoded" {
+			if r.Header.Get("Origin") != origin || safeType != "application/x-www-form-urlencoded" {
 				http.Error(w, "Invalid form origin", http.StatusForbidden)
 				return
 			}
@@ -261,6 +263,30 @@ func peerIP(address string) net.IP {
 		return nil
 	}
 	return net.ParseIP(host)
+}
+
+func (s *server) requestOrigin(authority string) string {
+	if authority == s.host {
+		return s.origin
+	}
+	if s.secure {
+		return ""
+	}
+
+	// Local aliases have separate browser origins. Accept the requested alias
+	// on the configured port and validate form submissions against that origin.
+	for _, host := range [...]string{"localhost", "127.0.0.1", "::1"} {
+		alias := host
+		if s.localPort != "" {
+			alias = net.JoinHostPort(host, s.localPort)
+		} else if host == "::1" {
+			alias = "[::1]"
+		}
+		if authority == alias {
+			return "http://" + authority
+		}
+	}
+	return ""
 }
 
 func (s *server) validTransport(r *http.Request) bool {
