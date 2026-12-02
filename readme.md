@@ -2,7 +2,7 @@
   <img src="assets/logo.png" alt="PodNest WP Maintainer" width="480">
 </p>
 
-A starting point for new repositories: issue and pull request templates, funding links, contributing and security policies, a container build workflow, and a disabled tag / release / Packagist job.
+WP Maintainer automates WordPress maintenance by coordinating core, plugin, and theme updates, malware scans, and visual regression checks.
 
 ## Badges
 
