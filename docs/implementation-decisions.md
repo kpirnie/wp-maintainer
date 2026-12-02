@@ -56,6 +56,20 @@ go run ./cmd/wp-maintainer -data-dir ./data -key-file /path/to/key \
   -tls-cert /path/to/cert.pem -tls-key /path/to/tls-key.pem serve
 ```
 
+## Run the primary container
+
+Build the pinned Linux image with Docker or Podman. The Compose example runs the primary HTTPS process as UID and GID 65532 with a read-only root filesystem. It publishes HTTPS to host loopback by default and stores SQLite in /data/state on a named volume.
+
+Set WP_MAINTAINER_SECRETS_DIR to an absolute directory visible to the container engine. Put wp-maintainer-key, tls-cert.pem, and tls-key.pem in it. The key files must be private and readable by the mapped container UID. With rootless Podman, inspect the mapping using podman unshare before setting host ownership. On Windows, use Linux containers and keep permission-sensitive files in a Linux filesystem visible to the engine. Set WP_MAINTAINER_ORIGIN if the browser uses a different HTTPS origin.
+
+```sh
+docker compose -f docker-compose.example.yaml build
+docker compose -f docker-compose.example.yaml run --rm -T wp-maintainer bootstrap-admin admin < /path/to/private-password
+docker compose -f docker-compose.example.yaml up -d
+```
+
+Protect the provisioning output. The primary image contains the application and its runtime libraries. The execution broker and disposable workloads will have their own packaging.
+
 ## Milestone status
 
 - Complete — repository inventory, application boundaries, and source-level inspection of both integrations.
@@ -64,4 +78,5 @@ go run ./cmd/wp-maintainer -data-dir ./data -key-file /path/to/key \
 - Complete — HTTPS login and logout, secure cookies, and same-origin CSRF protection.
 - Complete — role-scoped client and site listing, creation, and assignment checks.
 - Complete — administrator account provisioning, assignment controls, and password and TOTP reset with session revocation.
-- Follow-on — durable scheduler and workflow, broker and maintenance adapters, then the dashboard, reports, and retention. Integration runtime validation belongs with each feature.
+- Complete — non-root primary Linux image and Compose example.
+- Next — durable scheduler and workflow, broker and maintenance adapters, then reports and retention. Integration runtime validation belongs with each feature.

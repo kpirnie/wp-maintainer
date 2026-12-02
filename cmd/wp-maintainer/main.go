@@ -29,7 +29,7 @@ func main() {
 
 func run(args []string) error {
 	flags := flag.NewFlagSet("wp-maintainer", flag.ContinueOnError)
-	dataDir := flags.String("data-dir", "/data", "private directory for application state")
+	dataDir := flags.String("data-dir", "/data/state", "private directory for application state")
 	keyPath := flags.String("key-file", "/run/secrets/wp-maintainer-key", "private 32-byte encryption key file")
 	addr := flags.String("listen", "127.0.0.1:8443", "HTTPS listen address")
 	origin := flags.String("origin", "https://localhost:8443", "canonical public HTTPS origin")
