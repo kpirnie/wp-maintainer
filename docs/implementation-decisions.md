@@ -62,5 +62,6 @@ go run ./cmd/wp-maintainer -data-dir ./data -key-file /path/to/key \
 - Complete — SQLite bootstrap, transactional versioned migrations, and the initial account and audit schema.
 - Complete — encrypted credential versions, administrator bootstrap, local passwords with mandatory TOTP enrollment, one-time recovery codes, and persistent sessions.
 - Complete — HTTPS login and logout, secure cookies, and same-origin CSRF protection.
-- Next — scoped authorization, account administration, and factor reset and re-enrollment.
+- Complete — role-scoped client and site listing, creation, and assignment checks.
+- Next — account administration, access assignment controls, and factor reset and re-enrollment.
 - Follow-on — durable scheduler and workflow, broker and maintenance adapters, then the dashboard, reports, and retention. Integration runtime validation belongs with each feature.

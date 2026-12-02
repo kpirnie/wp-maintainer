@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/kpirnie/wp-maintainer/internal/auth"
+	"github.com/kpirnie/wp-maintainer/internal/inventory"
 )
 
 const sessionCookie = "__Host-wpm-session"
@@ -27,20 +28,24 @@ const csrfCookie = "__Host-wpm-csrf"
 var accountHTML string
 
 type server struct {
-	auth   *auth.Service
-	origin string
-	host   string
-	view   *template.Template
+	auth      *auth.Service
+	inventory *inventory.Service
+	origin    string
+	host      string
+	view      *template.Template
 }
 
 type accountPage struct {
-	Actor   *auth.Principal
-	CSRF    string
-	Message string
+	Actor                                        *auth.Principal
+	CSRF                                         string
+	Message                                      string
+	Clients                                      []inventory.Client
+	Sites                                        []inventory.Site
+	ClientAfter, SiteAfter, NextClient, NextSite int64
 }
 
 // New builds the authenticated web interface for a fixed HTTPS origin.
-func New(service *auth.Service, origin string) (http.Handler, error) {
+func New(service *auth.Service, sites *inventory.Service, origin string) (http.Handler, error) {
 	publicURL, err := url.Parse(origin)
 	if err != nil || publicURL.Scheme != "https" || publicURL.Hostname() == "" ||
 		publicURL.User != nil || publicURL.Path != "" || publicURL.RawQuery != "" ||
@@ -51,12 +56,14 @@ func New(service *auth.Service, origin string) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &server{auth: service, origin: origin, host: publicURL.Host, view: view}
+	s := &server{auth: service, inventory: sites, origin: origin, host: publicURL.Host, view: view}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.account)
 	mux.HandleFunc("POST /login", s.login)
 	mux.HandleFunc("POST /logout", s.logout)
+	mux.HandleFunc("POST /clients", s.createClient)
+	mux.HandleFunc("POST /sites", s.createSite)
 	return s.protect(mux), nil
 }
 
@@ -99,6 +106,10 @@ func (s *server) account(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case err == nil:
 			page.Actor = &actor
+			if err := s.loadInventory(r, &page); err != nil {
+				s.internalError(w, err)
+				return
+			}
 		case errors.Is(err, auth.ErrCredentials):
 			setCookie(w, sessionCookie, "", time.Time{}, -1)
 		default:
