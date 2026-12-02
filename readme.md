@@ -1,4 +1,4 @@
-# {{PROJECT_NAME}}
+# KP WP Maintainer
 
 A starting point for new repositories: issue and pull request templates, funding links, contributing and security policies, a container build workflow, and a disabled tag / release / Packagist job.
 
@@ -33,7 +33,7 @@ A starting point for new repositories: issue and pull request templates, funding
 
 | Placeholder | Used in | Meaning |
 | ----------- | ------- | ------- |
-| `{{PROJECT_NAME}}` | `CONTRIBUTING.md`, `SECURITY.md`, issue templates | Human readable project name |
+| `KP WP Maintainer` | `CONTRIBUTING.md`, `SECURITY.md`, issue templates | Human readable project name |
 | `{{OWNER}}` / `{{REPO}}` | `CONTRIBUTING.md`, readme badges | GitHub owner and repository name |
 | `{{BUILD_COMMAND}}` | `CONTRIBUTING.md`, PR template | Command that builds the project |
 | `{{LINT_COMMAND}}` | `CONTRIBUTING.md`, PR template | Command that lints / statically checks the project |
@@ -64,20 +64,3 @@ A starting point for new repositories: issue and pull request templates, funding
 | `CONTRIBUTING.md` | Contributor guide |
 | `SECURITY.md` | Vulnerability reporting policy |
 | `LICENSE` | MIT |
-
-## Stats
-
-<p align="center">
-  <a href="https://github-stats-extended.vercel.app/api?username=kpirnie&amp;hide_title=true&amp;show_icons=true&amp;include_all_commits=true&amp;card_width=400&amp;line_height=40">
-    <picture>
-      <source srcset="https://github-stats-extended.vercel.app/api?username=kpirnie&amp;hide_title=true&amp;show_icons=true&amp;include_all_commits=true&amp;card_width=400&amp;line_height=40&amp;theme=algolia" media="(prefers-color-scheme: dark)" />
-      <img src="https://github-stats-extended.vercel.app/api?username=kpirnie&amp;hide_title=true&amp;show_icons=true&amp;include_all_commits=true&amp;card_width=400&amp;line_height=40&amp;theme=default" width="49%" alt="GitHub Stats" />
-    </picture>
-  </a>
-  <a href="https://github-stats-extended.vercel.app/api/top-langs?username=kpirnie&amp;hide_title=true&amp;langs_count=5&amp;card_width=400">
-    <picture>
-      <source srcset="https://github-stats-extended.vercel.app/api/top-langs?username=kpirnie&amp;hide_title=true&amp;langs_count=5&amp;card_width=400&amp;theme=algolia" media="(prefers-color-scheme: dark)" />
-      <img src="https://github-stats-extended.vercel.app/api/top-langs?username=kpirnie&amp;hide_title=true&amp;langs_count=5&amp;card_width=400&amp;theme=default" width="49%" alt="Top Languages" />
-    </picture>
-  </a>
-</p>
