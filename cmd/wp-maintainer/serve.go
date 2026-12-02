@@ -17,6 +17,7 @@ import (
 
 	"github.com/kpirnie/wp-maintainer/internal/auth"
 	"github.com/kpirnie/wp-maintainer/internal/inventory"
+	"github.com/kpirnie/wp-maintainer/internal/schedule"
 	"github.com/kpirnie/wp-maintainer/internal/secrets"
 	"github.com/kpirnie/wp-maintainer/internal/server"
 	"github.com/kpirnie/wp-maintainer/internal/store"
@@ -40,7 +41,7 @@ func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot string
 	if err != nil {
 		return err
 	}
-	handler, err := server.New(auth.New(db, vault), inventory.New(db), origin, sitesRoot)
+	handler, err := server.New(auth.New(db, vault), inventory.New(db), schedule.NewService(db), origin, sitesRoot)
 	if err != nil {
 		return err
 	}

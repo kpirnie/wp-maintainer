@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schedule · {{.Title}} · WP Maintainer</title>
+{{template "styles"}}
+</head>
+<body>
+<main>
+<a href="/">Sites</a>
+<h1>{{.Title}} schedule</h1>
+{{if .Message}}<p role="alert">{{.Message}}</p>{{end}}
+{{if .Next}}<p>Next occurrence <time datetime="{{.Next}}">{{.Next}}</time> (UTC)</p>{{else}}<p>No upcoming occurrence.</p>{{end}}
+<form method="post" action="{{.Path}}">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<label for="mode">Schedule</label>
+<select id="mode" name="mode">
+{{if .Site}}<option value="inherit"{{if eq .Mode "inherit"}} selected{{end}}>Inherit the client schedule</option>{{end}}
+<option value="off"{{if eq .Mode "off"}} selected{{end}}>Off</option>
+<option value="on"{{if eq .Mode "on"}} selected{{end}}>Use the recurrence below</option>
+</select>
+<label for="first-date">First date</label>
+<input id="first-date" type="date" name="first_date" value="{{.Spec.FirstDate}}">
+<label for="local-time">Local time</label>
+<input id="local-time" type="time" name="local_time" value="{{.Spec.LocalTime}}">
+<label for="time-zone">IANA time zone</label>
+<input id="time-zone" name="time_zone" value="{{.Spec.TimeZone}}" maxlength="128">
+<label for="frequency">Frequency</label>
+<select id="frequency" name="frequency">
+<option value="daily"{{if eq .Spec.Frequency "daily"}} selected{{end}}>Daily</option>
+<option value="weekly"{{if eq .Spec.Frequency "weekly"}} selected{{end}}>Weekly</option>
+<option value="monthly"{{if eq .Spec.Frequency "monthly"}} selected{{end}}>Monthly</option>
+</select>
+<label for="interval">Repeat every</label>
+<input id="interval" type="number" name="interval" value="{{.Spec.Interval}}" min="1" max="366">
+<button type="submit">Save schedule</button>
+</form>
+</main>
+</body>
+</html>

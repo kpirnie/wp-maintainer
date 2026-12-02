@@ -1,0 +1,150 @@
+// WP Maintainer - WordPress maintenance orchestration.
+// Copyright (c) 2026 Kevin Pirnie <iam@kevinpirnie.com>
+// Licensed under the MIT License. See LICENSE for the full license text.
+
+package server
+
+import (
+	_ "embed"
+	"errors"
+	"log"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/kpirnie/wp-maintainer/internal/inventory"
+	"github.com/kpirnie/wp-maintainer/internal/schedule"
+)
+
+//go:embed schedule.html
+var scheduleHTML string
+
+type schedulePage struct {
+	Title   string
+	Path    string
+	CSRF    string
+	Mode    string
+	Site    bool
+	Spec    schedule.Spec
+	Next    string
+	Message string
+}
+
+func (s *server) calendar(w http.ResponseWriter, r *http.Request) {
+	isSite := r.PathValue("scope") == "sites"
+	if !isSite && r.PathValue("scope") != "clients" {
+		http.NotFound(w, r)
+		return
+	}
+
+	actor, ok := s.requireAccount(w, r)
+	if !ok {
+		return
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+
+	page := schedulePage{Path: r.URL.Path, Site: isSite}
+	var selected, inherited *schedule.Entry
+	if isSite {
+		var site inventory.Site
+		site, err = s.inventory.SiteAccess(r.Context(), actor.ID, id)
+		if err == nil && !site.CanManage {
+			err = inventory.ErrForbidden
+		}
+		if err == nil {
+			page.Title = site.Name
+			var effective schedule.Effective
+			effective, err = s.schedules.ForSite(r.Context(), actor.ID, id)
+			selected, inherited = effective.Site, effective.Client
+		}
+	} else {
+		page.Title, selected, err = s.schedules.ForClient(r.Context(), actor.ID, id)
+	}
+	if errors.Is(err, inventory.ErrForbidden) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+
+	page.Mode = "off"
+	page.Spec = schedule.Spec{
+		FirstDate: time.Now().UTC().Format(time.DateOnly), LocalTime: "02:00", TimeZone: "UTC",
+		Frequency: schedule.Weekly, Interval: 1,
+	}
+	effective := selected
+	if selected == nil && isSite {
+		page.Mode = "inherit"
+		effective = inherited
+	}
+	if selected != nil && selected.Enabled {
+		page.Mode = "on"
+	}
+	if effective != nil && effective.Enabled {
+		page.Spec = effective.Spec
+		rule, err := schedule.New(effective.Spec)
+		if err != nil {
+			s.internalError(w, err)
+			return
+		}
+		if next, ok := rule.Next(time.Now()); ok {
+			page.Next = next.Due.Format(time.RFC3339)
+		}
+	}
+	if r.Method == http.MethodGet {
+		s.renderSchedule(w, r, http.StatusOK, page)
+		return
+	}
+
+	var entry *schedule.Entry
+	switch mode := r.PostForm.Get("mode"); {
+	case mode == "inherit" && isSite:
+	case mode == "off":
+		entry = &schedule.Entry{}
+	case mode == "on":
+		interval, _ := strconv.Atoi(r.PostForm.Get("interval"))
+		spec := schedule.Spec{FirstDate: r.PostForm.Get("first_date"), LocalTime: r.PostForm.Get("local_time"),
+			TimeZone: r.PostForm.Get("time_zone"), Frequency: schedule.Frequency(r.PostForm.Get("frequency")), Interval: interval}
+		if _, err := schedule.New(spec); err != nil {
+			page.Mode, page.Spec, page.Next = mode, spec, ""
+			page.Message = "Enter a valid date, local time, IANA time zone, frequency, and interval."
+			s.renderSchedule(w, r, http.StatusBadRequest, page)
+			return
+		}
+		entry = &schedule.Entry{Enabled: true, Spec: spec}
+	default:
+		http.Error(w, "Invalid schedule mode", http.StatusBadRequest)
+		return
+	}
+
+	if isSite {
+		err = s.schedules.SetSite(r.Context(), actor.ID, id, entry)
+	} else {
+		err = s.schedules.SetClient(r.Context(), actor.ID, id, entry)
+	}
+	switch {
+	case err == nil:
+		http.Redirect(w, r, page.Path, http.StatusSeeOther)
+	case errors.Is(err, inventory.ErrForbidden):
+		http.NotFound(w, r)
+	case errors.Is(err, inventory.ErrActiveRun):
+		http.Error(w, err.Error(), http.StatusConflict)
+	default:
+		s.internalError(w, err)
+	}
+}
+
+func (s *server) renderSchedule(w http.ResponseWriter, r *http.Request, status int, page schedulePage) {
+	page.CSRF = csrfToken(w, r)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	if err := s.view.ExecuteTemplate(w, "schedule", page); err != nil {
+		log.Printf("schedule page: %v", err)
+	}
+}

@@ -181,17 +181,8 @@ func (s *Service) CreateSite(ctx context.Context, actorID, clientID int64, name 
 		return 0, err
 	}
 	defer tx.Rollback()
-	var allowed bool
-	err = tx.QueryRowContext(ctx, `
-		SELECT EXISTS (
-			SELECT 1 FROM clients c JOIN accounts a ON a.id = ? AND a.disabled_at IS NULL
-			WHERE c.id = ? AND (`+clientAccess+`)
-		)`, actorID, clientID).Scan(&allowed)
-	if err != nil {
+	if err := RequireClientManager(ctx, tx, actorID, clientID); err != nil {
 		return 0, err
-	}
-	if !allowed {
-		return 0, ErrForbidden
 	}
 	var id int64
 	err = tx.QueryRowContext(ctx, `
@@ -207,6 +198,23 @@ func (s *Service) CreateSite(ctx context.Context, actorID, clientID int64, name 
 		return 0, err
 	}
 	return id, tx.Commit()
+}
+
+// RequireClientManager checks whether the account administers the client or inherits it.
+func RequireClientManager(ctx context.Context, q siteQuerier, actorID, clientID int64) error {
+	var allowed bool
+	err := q.QueryRowContext(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM clients c JOIN accounts a ON a.id = ? AND a.disabled_at IS NULL
+			WHERE c.id = ? AND (`+clientAccess+`)
+		)`, actorID, clientID).Scan(&allowed)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return ErrForbidden
+	}
+	return nil
 }
 
 func requireAdmin(ctx context.Context, tx *sql.Tx, actorID int64) error {

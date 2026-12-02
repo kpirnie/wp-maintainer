@@ -76,6 +76,12 @@ Open a site's **Settings** page as an administrator or assigned manager. Use the
 
 Save the production, local staging, and public staging URLs and the Git names. Settings are versioned, overlapping workspaces are rejected, and active runs retain the saved revision they were booked with. Connectivity checks and permission to mutate a workspace belong to preflight and the execution broker.
 
+## Set a maintenance calendar
+
+Set a client schedule from the sites page. A site can inherit that rule, use its own rule, or turn scheduling off. Rules support daily, weekly, and monthly intervals in an IANA time zone. Weekly and monthly rules use the anchor weekday or day of month. A monthly rule skips months without that date.
+
+For a repeated local time, choose the earlier instant. For a missing local time, use the next valid minute that day. Skip a civil date that was removed entirely. After downtime, select only the latest due local date after the site's latest booked schedule date. An active job keeps its existing reservation. The form previews recurrence. Automatic booking and worker dispatch still require the maintenance executor.
+
 ## Milestone status
 
 - Complete — repository inventory, application boundaries, and source-level inspection of both integrations.
@@ -87,4 +93,5 @@ Save the production, local staging, and public staging URLs and the Git names. S
 - Complete — non-root primary Linux image and Compose example.
 - Complete — durable run and attempt records, priority and exclusive claims, workspace locking, approval, cancellation, and restart reconciliation.
 - Complete — WordPress and Git site settings, immutable revisions, and active-run configuration locks.
-- Next — schedule evaluation and resource admission, broker and maintenance adapters, then reporting and retention.
+- Complete — per-client recurrence, site inheritance and overrides, and deterministic latest-date catch-up evaluation.
+- Next — blackout enforcement, resource admission, broker and maintenance adapters, then reporting and retention.

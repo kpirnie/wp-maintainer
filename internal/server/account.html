@@ -17,13 +17,17 @@
 {{if .Sites}}
 <table>
 <thead><tr><th scope="col">Site</th><th scope="col">Client</th><th scope="col">Access</th></tr></thead>
-<tbody>{{range .Sites}}<tr><td>{{.Name}}{{if eq $.Actor.Role "admin"}} · ID {{.ID}}{{end}}</td><td>{{.ClientName}}{{if eq $.Actor.Role "admin"}} · ID {{.ClientID}}{{end}}</td><td>{{if .CanManage}}<a href="/sites/{{.ID}}/configuration">Settings</a>{{else}}Read only{{end}}</td></tr>{{end}}</tbody>
+<tbody>{{range .Sites}}<tr><td>{{.Name}}{{if eq $.Actor.Role "admin"}} · ID {{.ID}}{{end}}</td><td>{{.ClientName}}{{if eq $.Actor.Role "admin"}} · ID {{.ClientID}}{{end}}</td><td>{{if .CanManage}}<a href="/sites/{{.ID}}/configuration">Settings</a> · <a href="/sites/{{.ID}}/schedule">Schedule</a>{{else}}Read only{{end}}</td></tr>{{end}}</tbody>
 </table>
 {{else}}<p>No sites on this page.</p>{{end}}
 {{if .SiteAfter}}<a href="/?clients_after={{.ClientAfter}}">First site page</a>{{end}}
 {{if .NextSite}}<a href="/?sites_after={{.NextSite}}&amp;clients_after={{.ClientAfter}}">Next site page</a>{{end}}
 </section>
 {{if .Clients}}
+<section aria-labelledby="client-schedules">
+<h2 id="client-schedules">Client schedules</h2>
+<ul>{{range .Clients}}<li><a href="/clients/{{.ID}}/schedule">{{.Name}}</a></li>{{end}}</ul>
+</section>
 <section aria-labelledby="add-site">
 <h2 id="add-site">Add site</h2>
 <form action="/sites" method="post">

@@ -20,6 +20,7 @@ import (
 
 	"github.com/kpirnie/wp-maintainer/internal/auth"
 	"github.com/kpirnie/wp-maintainer/internal/inventory"
+	"github.com/kpirnie/wp-maintainer/internal/schedule"
 )
 
 const sessionCookie = "__Host-wpm-session"
@@ -31,6 +32,7 @@ var accountHTML string
 type server struct {
 	auth      *auth.Service
 	inventory *inventory.Service
+	schedules *schedule.Service
 	sitesRoot string
 	origin    string
 	host      string
@@ -47,7 +49,7 @@ type accountPage struct {
 }
 
 // New builds the authenticated web interface for a fixed HTTPS origin.
-func New(service *auth.Service, sites *inventory.Service, origin, sitesRoot string) (http.Handler, error) {
+func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Service, origin, sitesRoot string) (http.Handler, error) {
 	if !filepath.IsAbs(sitesRoot) || filepath.Clean(sitesRoot) != sitesRoot || sitesRoot == "/" {
 		return nil, errors.New("sites directory must be an absolute path below the filesystem root")
 	}
@@ -64,10 +66,13 @@ func New(service *auth.Service, sites *inventory.Service, origin, sitesRoot stri
 	if err == nil {
 		_, err = view.New("configuration").Parse(configurationHTML)
 	}
+	if err == nil {
+		_, err = view.New("schedule").Parse(scheduleHTML)
+	}
 	if err != nil {
 		return nil, err
 	}
-	s := &server{auth: service, inventory: sites, sitesRoot: sitesRoot, origin: origin, host: publicURL.Host, view: view}
+	s := &server{auth: service, inventory: sites, schedules: schedules, sitesRoot: sitesRoot, origin: origin, host: publicURL.Host, view: view}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.account)
@@ -81,6 +86,8 @@ func New(service *auth.Service, sites *inventory.Service, origin, sitesRoot stri
 	mux.HandleFunc("POST /assignments", s.assign)
 	mux.HandleFunc("GET /sites/{id}/configuration", s.siteConfiguration)
 	mux.HandleFunc("POST /sites/{id}/configuration", s.saveConfiguration)
+	mux.HandleFunc("GET /{scope}/{id}/schedule", s.calendar)
+	mux.HandleFunc("POST /{scope}/{id}/schedule", s.calendar)
 	return s.protect(mux), nil
 }
 
