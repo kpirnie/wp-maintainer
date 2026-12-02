@@ -1,0 +1,154 @@
+// WP Maintainer - WordPress maintenance orchestration.
+// Copyright (c) 2026 Kevin Pirnie <iam@kevinpirnie.com>
+// Licensed under the MIT License. See LICENSE for the full license text.
+
+package server
+
+import (
+	"crypto/rand"
+	_ "embed"
+	"errors"
+	"log"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/kpirnie/wp-maintainer/internal/auth"
+	"github.com/kpirnie/wp-maintainer/internal/inventory"
+)
+
+//go:embed admin.html
+var adminHTML string
+
+type adminPage struct {
+	Accounts   []auth.Principal
+	Enrollment *auth.Enrollment
+	CSRF       string
+	After      int64
+	Next       int64
+}
+
+func (s *server) accounts(w http.ResponseWriter, r *http.Request) {
+	actor, ok := s.requireAdmin(w, r)
+	if !ok {
+		return
+	}
+	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
+	accounts, err := s.auth.Accounts(r.Context(), actor.ID, after)
+	if err != nil {
+		s.adminError(w, err)
+		return
+	}
+	page := adminPage{Accounts: accounts, After: after}
+	if len(accounts) == 100 {
+		page.Next = accounts[len(accounts)-1].ID
+	}
+	s.renderAdmin(w, r, page)
+}
+
+func (s *server) createAccount(w http.ResponseWriter, r *http.Request) {
+	actor, ok := s.requireAdmin(w, r)
+	if !ok {
+		return
+	}
+	password := []byte(r.PostForm.Get("password"))
+	defer clear(password)
+	enrollment, err := s.auth.CreateAccount(r.Context(), actor.ID, r.PostForm.Get("username"), r.PostForm.Get("role"), password)
+	if err != nil {
+		s.adminError(w, err)
+		return
+	}
+	s.renderAdmin(w, r, adminPage{Enrollment: &enrollment})
+}
+
+func (s *server) resetAccount(w http.ResponseWriter, r *http.Request) {
+	actor, ok := s.requireAdmin(w, r)
+	if !ok {
+		return
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	password := []byte(r.PostForm.Get("password"))
+	defer clear(password)
+	enrollment, err := s.auth.ResetAccount(r.Context(), actor.ID, id, password)
+	if err != nil {
+		s.adminError(w, err)
+		return
+	}
+	if actor.ID == id {
+		setCookie(w, sessionCookie, "", time.Time{}, -1)
+	}
+	s.renderAdmin(w, r, adminPage{Enrollment: &enrollment})
+}
+
+func (s *server) assign(w http.ResponseWriter, r *http.Request) {
+	actor, ok := s.requireAdmin(w, r)
+	if !ok {
+		return
+	}
+	accountID, aErr := strconv.ParseInt(r.PostForm.Get("account"), 10, 64)
+	resourceID, rErr := strconv.ParseInt(r.PostForm.Get("resource"), 10, 64)
+	action := r.PostForm.Get("action")
+	if aErr != nil || accountID <= 0 || rErr != nil || resourceID <= 0 || (action != "grant" && action != "revoke") {
+		http.Error(w, "Invalid assignment", http.StatusBadRequest)
+		return
+	}
+
+	var err error
+	switch r.PostForm.Get("kind") {
+	case "client":
+		err = s.inventory.SetClientAccess(r.Context(), actor.ID, accountID, resourceID, action == "grant")
+	case "site":
+		err = s.inventory.SetSiteAccess(r.Context(), actor.ID, accountID, resourceID, action == "grant")
+	default:
+		http.Error(w, "Invalid assignment scope", http.StatusBadRequest)
+		return
+	}
+	if err != nil {
+		s.adminError(w, err)
+		return
+	}
+	http.Redirect(w, r, "/accounts", http.StatusSeeOther)
+}
+
+func (s *server) requireAdmin(w http.ResponseWriter, r *http.Request) (auth.Principal, bool) {
+	actor, ok := s.requireAccount(w, r)
+	if ok && actor.Role != "admin" {
+		http.Error(w, "Access denied", http.StatusForbidden)
+		return auth.Principal{}, false
+	}
+	return actor, ok
+}
+
+func (s *server) adminError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, auth.ErrAdminRequired), errors.Is(err, inventory.ErrForbidden):
+		http.Error(w, "Operation not permitted for this account or scope", http.StatusForbidden)
+	case errors.Is(err, auth.ErrAccountInput):
+		http.Error(w, "Use an ASCII username and a password between 12 and 1024 bytes", http.StatusBadRequest)
+	case errors.Is(err, auth.ErrAccountMissing):
+		http.Error(w, "Account not found", http.StatusNotFound)
+	case errors.Is(err, auth.ErrUsernameTaken):
+		http.Error(w, "Username already exists", http.StatusConflict)
+	case errors.Is(err, auth.ErrRateLimit):
+		http.Error(w, "Try again shortly", http.StatusTooManyRequests)
+	default:
+		s.internalError(w, err)
+	}
+}
+
+func (s *server) renderAdmin(w http.ResponseWriter, r *http.Request, page adminPage) {
+	if page.Enrollment == nil {
+		page.CSRF = csrfToken(w, r)
+	} else {
+		// Prevent a normal refresh of this one-time response from resubmitting its form.
+		setCookie(w, csrfCookie, rand.Text(), time.Time{}, 0)
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := s.view.ExecuteTemplate(w, "admin", page); err != nil {
+		log.Printf("account administration page: %v", err)
+	}
+}

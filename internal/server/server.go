@@ -53,6 +53,9 @@ func New(service *auth.Service, sites *inventory.Service, origin string) (http.H
 		return nil, errors.New("public origin must be an HTTPS origin without a path")
 	}
 	view, err := template.New("account").Parse(accountHTML)
+	if err == nil {
+		_, err = view.New("admin").Parse(adminHTML)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -64,6 +67,10 @@ func New(service *auth.Service, sites *inventory.Service, origin string) (http.H
 	mux.HandleFunc("POST /logout", s.logout)
 	mux.HandleFunc("POST /clients", s.createClient)
 	mux.HandleFunc("POST /sites", s.createSite)
+	mux.HandleFunc("GET /accounts", s.accounts)
+	mux.HandleFunc("POST /accounts", s.createAccount)
+	mux.HandleFunc("POST /accounts/{id}/reset", s.resetAccount)
+	mux.HandleFunc("POST /assignments", s.assign)
 	return s.protect(mux), nil
 }
 
@@ -155,11 +162,7 @@ func (s *server) logout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) render(w http.ResponseWriter, r *http.Request, status int, page accountPage) {
-	page.CSRF = cookieValue(r, csrfCookie)
-	if len(page.CSRF) != 26 {
-		page.CSRF = rand.Text()
-		setCookie(w, csrfCookie, page.CSRF, time.Time{}, 0)
-	}
+	page.CSRF = csrfToken(w, r)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	if err := s.view.Execute(w, page); err != nil {
@@ -185,4 +188,13 @@ func setCookie(w http.ResponseWriter, name, value string, expires time.Time, max
 		Name: name, Value: value, Path: "/", Expires: expires, MaxAge: maxAge,
 		Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode,
 	})
+}
+
+func csrfToken(w http.ResponseWriter, r *http.Request) string {
+	token := cookieValue(r, csrfCookie)
+	if len(token) != 26 {
+		token = rand.Text()
+		setCookie(w, csrfCookie, token, time.Time{}, 0)
+	}
+	return token
 }

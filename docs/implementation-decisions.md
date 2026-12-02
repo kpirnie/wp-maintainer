@@ -63,5 +63,5 @@ go run ./cmd/wp-maintainer -data-dir ./data -key-file /path/to/key \
 - Complete — encrypted credential versions, administrator bootstrap, local passwords with mandatory TOTP enrollment, one-time recovery codes, and persistent sessions.
 - Complete — HTTPS login and logout, secure cookies, and same-origin CSRF protection.
 - Complete — role-scoped client and site listing, creation, and assignment checks.
-- Next — account administration, access assignment controls, and factor reset and re-enrollment.
+- Complete — administrator account provisioning, assignment controls, and password and TOTP reset with session revocation.
 - Follow-on — durable scheduler and workflow, broker and maintenance adapters, then the dashboard, reports, and retention. Integration runtime validation belongs with each feature.

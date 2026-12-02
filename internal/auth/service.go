@@ -90,6 +90,20 @@ func (s *Service) Bootstrap(ctx context.Context, username string, password []byt
 		return Enrollment{}, err
 	}
 
+	enrollment, err := s.provisionFactor(ctx, tx, id)
+	if err != nil {
+		return Enrollment{}, err
+	}
+	if err := audit(ctx, tx, id, "account.bootstrap", now); err != nil {
+		return Enrollment{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Enrollment{}, err
+	}
+	return enrollment, nil
+}
+
+func (s *Service) provisionFactor(ctx context.Context, tx *sql.Tx, id int64) (Enrollment, error) {
 	var seed [20]byte
 	defer clear(seed[:])
 	if _, err := rand.Read(seed[:]); err != nil {
@@ -101,7 +115,10 @@ func (s *Service) Bootstrap(ctx context.Context, username string, password []byt
 	}
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO account_factors (account_id, secret_scope, secret_name, secret_version)
-		VALUES (?, ?, ?, ?)`, id, ref.Scope, ref.Name, ref.Version); err != nil {
+		VALUES (?, ?, ?, ?)
+		ON CONFLICT(account_id) DO UPDATE SET secret_scope = excluded.secret_scope,
+			secret_name = excluded.secret_name, secret_version = excluded.secret_version,
+			last_counter = -1, enrollment_verified_at = NULL`, id, ref.Scope, ref.Name, ref.Version); err != nil {
 		return Enrollment{}, err
 	}
 
@@ -113,12 +130,6 @@ func (s *Service) Bootstrap(ctx context.Context, username string, password []byt
 			return Enrollment{}, err
 		}
 		enrollment.RecoveryCodes = append(enrollment.RecoveryCodes, code)
-	}
-	if err := audit(ctx, tx, id, "account.bootstrap", now); err != nil {
-		return Enrollment{}, err
-	}
-	if err := tx.Commit(); err != nil {
-		return Enrollment{}, err
 	}
 	return enrollment, nil
 }

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Accounts · WP Maintainer</title>
+{{template "styles"}}
+</head>
+<body>
+<main>
+<a href="/">Sites</a>
+<h1>Accounts</h1>
+{{if .Enrollment}}
+<section aria-labelledby="enrollment">
+<h2 id="enrollment">Authenticator enrollment</h2>
+<p>Share the setup key and recovery codes privately with the account owner. The first sign-in requires an authenticator code.</p>
+<p><strong>Setup key</strong> <code>{{.Enrollment.TOTPSecret}}</code></p>
+<h3>One-time recovery codes</h3>
+<ul>{{range .Enrollment.RecoveryCodes}}<li><code>{{.}}</code></li>{{end}}</ul>
+<a href="/accounts">Return to accounts</a>
+</section>
+{{else}}
+<section aria-labelledby="existing-accounts">
+<h2 id="existing-accounts">Local accounts</h2>
+{{range .Accounts}}
+<details>
+<summary>{{.Username}} · {{.Role}} · ID {{.ID}}</summary>
+<form method="post" action="/accounts/{{.ID}}/reset">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<p>Resetting revokes existing sessions and requires new authenticator enrollment.</p>
+<label for="reset-{{.ID}}">New password</label>
+<input id="reset-{{.ID}}" name="password" type="password" autocomplete="new-password" minlength="12" required>
+<button type="submit">Reset password and authenticator</button>
+</form>
+</details>
+{{end}}
+{{if .After}}<a href="/accounts">First page</a>{{end}}
+{{if .Next}}<a href="/accounts?after={{.Next}}">Next page</a>{{end}}
+</section>
+<section aria-labelledby="new-account">
+<h2 id="new-account">Add account</h2>
+<form method="post" action="/accounts">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<label for="username">Username</label>
+<input id="username" name="username" maxlength="64" required>
+<label for="role">Role</label>
+<select id="role" name="role"><option value="user">User</option><option value="manager">Manager</option><option value="admin">Admin</option></select>
+<label for="password">Password</label>
+<input id="password" name="password" type="password" autocomplete="new-password" minlength="12" required>
+<button type="submit">Create account</button>
+</form>
+</section>
+<section aria-labelledby="access-assignment">
+<h2 id="access-assignment">Access assignment</h2>
+<p>Use the account ID above and the client or site ID shown on the sites page.</p>
+<form method="post" action="/assignments">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<label for="account">Account ID</label>
+<input id="account" name="account" type="number" min="1" required>
+<label for="kind">Scope</label>
+<select id="kind" name="kind"><option value="site">Site</option><option value="client">Client</option></select>
+<label for="resource">Client or site ID</label>
+<input id="resource" name="resource" type="number" min="1" required>
+<button name="action" value="grant" type="submit">Grant access</button>
+<button name="action" value="revoke" type="submit">Revoke access</button>
+</form>
+</section>
+{{end}}
+</main>
+</body>
+</html>
