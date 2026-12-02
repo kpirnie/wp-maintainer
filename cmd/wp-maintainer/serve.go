@@ -54,7 +54,7 @@ func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot, broke
 	}
 	defer db.Close()
 
-	vault, err := secrets.Open(db, encryptionKey)
+	vault, err := secrets.OpenManaged(db, dataDir, encryptionKey)
 	if err != nil {
 		return err
 	}

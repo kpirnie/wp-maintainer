@@ -9,7 +9,23 @@
 <body>
 <main>
 <h1>WP Maintainer</h1>
-{{if .Actor}}
+{{if .Enrollment}}
+<h2>Set up your authenticator</h2>
+<p>Add this setup key to your authenticator, then sign in as <strong>admin</strong>.</p>
+<p><code>{{.Enrollment.TOTPSecret}}</code></p>
+<h3>One-time recovery codes</h3>
+<ul>{{range .Enrollment.RecoveryCodes}}<li><code>{{.}}</code></li>{{end}}</ul>
+<a href="/">Continue to sign in</a>
+{{else if .Setup}}
+<h2>Set your admin password</h2>
+{{if .Message}}<p role="alert">{{.Message}}</p>{{end}}
+<form action="/setup" method="post">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<label for="setup-password">Password</label>
+<input id="setup-password" name="password" type="password" autocomplete="new-password" minlength="12" required>
+<button type="submit">Set password</button>
+</form>
+{{else if .Actor}}
 <p>Signed in as <strong>{{.Actor.Username}}</strong> · {{.Actor.Role}}</p>{{if eq .Actor.Role "admin"}}<a href="/accounts">Manage accounts</a>{{end}}
 {{if .Message}}<p role="alert">{{.Message}}</p>{{end}}
 <section aria-labelledby="sites-heading">

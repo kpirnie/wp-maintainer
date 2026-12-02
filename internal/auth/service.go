@@ -54,11 +54,32 @@ type Enrollment struct {
 	RecoveryCodes []string
 }
 
+// NeedsBootstrap reports whether the initial administrator is still unconfigured.
+func (s *Service) NeedsBootstrap(ctx context.Context) (bool, error) {
+	var needed bool
+	err := s.db.QueryRowContext(ctx, "SELECT NOT EXISTS (SELECT 1 FROM accounts)").Scan(&needed)
+	return needed, err
+}
+
 // Bootstrap creates the first administrator in a fresh data store.
 func (s *Service) Bootstrap(ctx context.Context, username string, password []byte) (Enrollment, error) {
 	username = normalizeUsername(username)
 	if username == "" || len(password) < 12 || len(password) > 1024 {
 		return Enrollment{}, fmt.Errorf("provide an ASCII username and a password between 12 and 1024 bytes")
+	}
+
+	needed, err := s.NeedsBootstrap(ctx)
+	if err != nil {
+		return Enrollment{}, err
+	}
+	if !needed {
+		return Enrollment{}, ErrBootstrapped
+	}
+	select {
+	case s.hashSlots <- struct{}{}:
+		defer func() { <-s.hashSlots }()
+	default:
+		return Enrollment{}, ErrRateLimit
 	}
 
 	hash, err := hashPassword(password)

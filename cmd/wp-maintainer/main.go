@@ -30,7 +30,7 @@ func main() {
 func run(args []string) error {
 	flags := flag.NewFlagSet("wp-maintainer", flag.ContinueOnError)
 	dataDir := flags.String("data-dir", "/data/state", "private directory for application state")
-	keyPath := flags.String("key-file", "/run/secrets/wp-maintainer-key", "private 32-byte encryption key file")
+	keyPath := flags.String("key-file", "", "override the automatically managed vault key")
 	addr := flags.String("listen", "127.0.0.1:8443", "web listen address")
 	origin := flags.String("origin", "http://localhost:8443", "canonical origin (HTTPS or local HTTP)")
 	cert := flags.String("tls-cert", "", "TLS certificate chain file")
@@ -70,7 +70,7 @@ func run(args []string) error {
 	}
 	if bootstrap {
 		defer db.Close()
-		vault, err := secrets.Open(db, *keyPath)
+		vault, err := secrets.OpenManaged(db, *dataDir, *keyPath)
 		if err != nil {
 			return err
 		}

@@ -45,6 +45,8 @@ type server struct {
 
 type accountPage struct {
 	Actor                                        *auth.Principal
+	Setup                                        bool
+	Enrollment                                   *auth.Enrollment
 	CSRF                                         string
 	Message                                      string
 	Clients                                      []inventory.Client
@@ -95,6 +97,7 @@ func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Se
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.account)
 	mux.HandleFunc("POST /login", s.login)
+	mux.HandleFunc("POST /setup", s.setup)
 	mux.HandleFunc("POST /logout", s.logout)
 	mux.HandleFunc("POST /clients", s.createClient)
 	mux.HandleFunc("POST /sites", s.createSite)
@@ -162,6 +165,14 @@ func (s *server) account(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if page.Actor == nil && s.setupAllowed(r) {
+		needed, err := s.auth.NeedsBootstrap(r.Context())
+		if err != nil {
+			s.internalError(w, err)
+			return
+		}
+		page.Setup = needed
+	}
 	s.render(w, r, http.StatusOK, page)
 }
 
@@ -200,7 +211,9 @@ func (s *server) logout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) render(w http.ResponseWriter, r *http.Request, status int, page accountPage) {
-	page.CSRF = s.csrfToken(w, r)
+	if page.Enrollment == nil {
+		page.CSRF = s.csrfToken(w, r)
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	if err := s.view.Execute(w, page); err != nil {

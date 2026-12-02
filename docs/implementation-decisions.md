@@ -36,28 +36,30 @@ go run ./cmd/wp-maintainer -data-dir ./data init-db
 
 The command creates a missing data directory with mode 0700 and a database with mode 0600. For an existing directory or mounted volume, configure owner-only access before starting. Re-running the command applies only pending migrations.
 
-## Bootstrap the first administrator
+## First-run setup
 
-Provide a private file containing exactly 32 random bytes outside the data directory and keep the same key across restarts. Its default path is /run/secrets/wp-maintainer-key. Supply a password of at least 12 bytes through standard input and handle the provisioning output as sensitive data.
+Open the loopback preview and set a password for the built-in admin account. Add the displayed setup code to your authenticator using six digits and a 30-second period. Save the one-time recovery codes privately. WP Maintainer manages its encryption material in the private state volume. Keep that volume intact across restarts.
+
+For a new installation that will be accessed only through a reverse proxy, bootstrap from the host console before opening the service. The public proxy does not expose first-run setup.
 
 ```sh
-go run ./cmd/wp-maintainer -data-dir ./data -key-file /path/to/key bootstrap-admin admin < /path/to/private-password
+go run ./cmd/wp-maintainer -data-dir ./data bootstrap-admin admin < /path/to/private-password
 ```
 
-Add the printed secret to an authenticator using six digits and a 30-second period, and save the recovery codes securely. Recovery codes become usable after the first successful TOTP verification. Bootstrap is a one-time local operation. The canonical origin must match the scheme, hostname, and port used in the browser.
+Existing installations that use an externally managed vault key can continue to pass their original -key-file override.
 
 ## Serve the account interface
 
 For a local preview, start the application and open http://localhost:8443. The native default listens on loopback and needs no TLS certificate.
 
 ```sh
-go run ./cmd/wp-maintainer -data-dir ./data -key-file /path/to/key serve
+go run ./cmd/wp-maintainer -data-dir ./data serve
 ```
 
 For a public HTTPS origin, terminate TLS at your reverse proxy. The application uses HTTP on the backend and requires the direct peer to match the configured proxy IP. Bind the backend to a private interface or loopback. Set the public origin to the exact URL used in the browser.
 
 ```sh
-go run ./cmd/wp-maintainer -data-dir ./data -key-file /path/to/key \
+go run ./cmd/wp-maintainer -data-dir ./data \
   -origin https://maintainer.example -trusted-proxy 127.0.0.1 serve
 ```
 
@@ -76,17 +78,15 @@ Direct HTTPS is also available by setting an HTTPS origin and passing -tls-cert 
 
 ## Run the primary container
 
-Build the pinned Linux image with Docker or Podman. The Compose example runs the primary HTTPS process as UID and GID 65532 with a read-only root filesystem. It publishes HTTPS to host loopback by default and stores SQLite in /data/state on a named volume.
-
-Set WP_MAINTAINER_SECRETS_DIR to an absolute directory visible to the container engine. Put wp-maintainer-key, tls-cert.pem, and tls-key.pem in it. The key files must be private and readable by the mapped container UID. With rootless Podman, inspect the mapping using podman unshare before setting host ownership. On Windows, use Linux containers and keep permission-sensitive files in a Linux filesystem visible to the engine. Set WP_MAINTAINER_ORIGIN if the browser uses a different HTTPS origin. Set WP_MAINTAINER_SITES_DIR to a dedicated host directory containing only staging workspaces. The primary container sees it read-only under /sites.
+On a Linux container engine with host networking support, build and start the local preview in one command.
 
 ```sh
-docker compose -f docker-compose.example.yaml build
-docker compose -f docker-compose.example.yaml run --rm -T wp-maintainer bootstrap-admin admin < /path/to/private-password
-docker compose -f docker-compose.example.yaml up -d
+docker compose -f docker-compose.example.yaml up --build -d
 ```
 
-Protect the provisioning output. The primary image contains the application and its runtime libraries. The execution broker and disposable workloads will have their own packaging.
+Open http://localhost:8443 and set the admin password. The example uses host networking to keep its HTTP listener on loopback. It runs as UID and GID 65532 with a read-only root filesystem, and it keeps application state in the named volume mounted at /data. On Docker Desktop, host networking must be available and enabled for this example.
+
+For staging inspection, add a read-only bind mount of your dedicated staging directory at /sites. For a reverse proxy deployment, configure the private backend and trusted proxy as shown above.
 
 ## Register a staging workspace
 
