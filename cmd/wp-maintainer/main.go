@@ -35,6 +35,7 @@ func run(args []string) error {
 	origin := flags.String("origin", "https://localhost:8443", "canonical public HTTPS origin")
 	cert := flags.String("tls-cert", "", "TLS certificate chain file")
 	certKey := flags.String("tls-key", "", "TLS private key file")
+	sitesRoot := flags.String("sites-root", "/sites", "root of explicitly mounted staging workspaces")
 	flags.Usage = func() {
 		fmt.Fprintln(flags.Output(), "Usage: wp-maintainer [options] init-db | bootstrap-admin USERNAME | serve")
 		flags.PrintDefaults()
@@ -46,7 +47,7 @@ func run(args []string) error {
 		return err
 	}
 	if flags.NArg() == 1 && flags.Arg(0) == "serve" {
-		return serve(*addr, *origin, *cert, *certKey, *dataDir, *keyPath)
+		return serve(*addr, *origin, *cert, *certKey, *dataDir, *keyPath, *sitesRoot)
 	}
 	initDB := flags.NArg() == 1 && flags.Arg(0) == "init-db"
 	bootstrap := flags.NArg() == 2 && flags.Arg(0) == "bootstrap-admin"

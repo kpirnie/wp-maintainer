@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Site.Name}} · WP Maintainer</title>
+{{template "styles"}}
+</head>
+<body>
+<main>
+<a href="/">Sites</a>
+<h1>{{.Site.Name}}</h1>
+<p>{{.Site.ClientName}}</p>
+{{if .Message}}<p role="alert">{{.Message}}</p>{{end}}
+<form action="/sites/{{.Site.ID}}/configuration" method="post">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="revision" value="{{.Settings.Revision}}">
+<label for="workspace">Local WordPress path</label>
+<input id="workspace" name="workspace" value="{{.Settings.Workspace}}" aria-describedby="root-path" required>
+<p id="root-path">Enter an existing path below <code>{{.Root}}</code>.</p>
+<label for="live-url">Production URL</label>
+<input id="live-url" name="live_url" type="url" value="{{.Settings.LiveURL}}" required>
+<label for="local-url">Local staging URL</label>
+<input id="local-url" name="local_url" type="url" value="{{.Settings.LocalURL}}" required>
+<label for="public-staging-url">Public staging URL</label>
+<input id="public-staging-url" name="public_staging_url" type="url" value="{{.Settings.PublicStagingURL}}" required>
+<label for="git-remote">Git remote</label>
+<input id="git-remote" name="git_remote" value="{{.Settings.GitRemote}}" maxlength="128" required>
+<label for="production-branch">Production branch</label>
+<input id="production-branch" name="production_branch" value="{{.Settings.ProductionBranch}}" maxlength="128" required>
+<label for="staging-branch">Public staging branch</label>
+<input id="staging-branch" name="staging_branch" value="{{.Settings.StagingBranch}}" maxlength="128" required>
+<label for="updates-prefix">Updates branch prefix</label>
+<input id="updates-prefix" name="updates_prefix" value="{{.Settings.UpdatesPrefix}}" maxlength="128" required>
+<button type="submit">Save settings</button>
+</form>
+{{if .Settings.Revision}}<p>Saved revision {{.Settings.Revision}}</p>{{end}}
+</main>
+</body>
+</html>

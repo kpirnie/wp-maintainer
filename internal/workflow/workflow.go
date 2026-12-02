@@ -18,6 +18,9 @@ import (
 // ErrBusy indicates a conflicting active run or an already booked scheduled date.
 var ErrBusy = errors.New("site, workspace, or scheduled date already booked")
 
+// ErrConfigurationChanged indicates an unconfigured site or a superseded revision.
+var ErrConfigurationChanged = errors.New("site configuration changed or is missing")
+
 // ErrTransition indicates a missing run, stale attempt, or invalid state transition.
 var ErrTransition = errors.New("workflow state does not allow this operation")
 
@@ -44,7 +47,7 @@ type Plan struct {
 	NotBefore             time.Time
 	Priority              int
 	Exclusive             bool
-	ConfigurationRevision string
+	ConfigurationRevision int64
 	Steps                 []Step
 }
 
@@ -54,7 +57,7 @@ type Attempt struct {
 	RunID                 int64
 	SiteID                int64
 	Workspace             string
-	ConfigurationRevision string
+	ConfigurationRevision int64
 	Step                  Step
 }
 
@@ -98,6 +101,17 @@ func (q *Queue) Enqueue(ctx context.Context, actorID int64, plan Plan) (int64, e
 			return 0, err
 		}
 	}
+	var configMatches bool
+	if err := tx.QueryRowContext(ctx, `
+		SELECT COALESCE((SELECT revision = ? AND workspace = ?
+			FROM site_configurations WHERE site_id = ? ORDER BY revision DESC LIMIT 1), 0)`,
+		plan.ConfigurationRevision, workspace, plan.SiteID).Scan(&configMatches); err != nil {
+		return 0, err
+	}
+	if !configMatches {
+		return 0, ErrConfigurationChanged
+	}
+
 	var busy bool
 	err = tx.QueryRowContext(ctx, `
 		SELECT EXISTS(
@@ -143,8 +157,7 @@ func (q *Queue) Enqueue(ctx context.Context, actorID int64, plan Plan) (int64, e
 
 func validatePlan(plan Plan) error {
 	if plan.SiteID <= 0 || !filepath.IsAbs(plan.Workspace) || filepath.Clean(plan.Workspace) != plan.Workspace ||
-		plan.Workspace == "/" || strings.ContainsRune(plan.Workspace, '\x00') || len(plan.ConfigurationRevision) == 0 ||
-		len(plan.ConfigurationRevision) > 128 {
+		plan.Workspace == "/" || strings.ContainsRune(plan.Workspace, '\x00') || plan.ConfigurationRevision <= 0 {
 		return fmt.Errorf("invalid run workspace, site, or configuration revision")
 	}
 	if plan.ScheduledDate != "" {

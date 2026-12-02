@@ -22,7 +22,7 @@ import (
 	"github.com/kpirnie/wp-maintainer/internal/store"
 )
 
-func serve(addr, origin, cert, certKey, dataDir, encryptionKey string) error {
+func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot string) error {
 	if cert == "" || certKey == "" {
 		return fmt.Errorf("serve requires a TLS certificate and private key")
 	}
@@ -40,7 +40,7 @@ func serve(addr, origin, cert, certKey, dataDir, encryptionKey string) error {
 	if err != nil {
 		return err
 	}
-	handler, err := server.New(auth.New(db, vault), inventory.New(db), origin)
+	handler, err := server.New(auth.New(db, vault), inventory.New(db), origin, sitesRoot)
 	if err != nil {
 		return err
 	}

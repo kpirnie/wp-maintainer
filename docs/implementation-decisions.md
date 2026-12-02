@@ -60,7 +60,7 @@ go run ./cmd/wp-maintainer -data-dir ./data -key-file /path/to/key \
 
 Build the pinned Linux image with Docker or Podman. The Compose example runs the primary HTTPS process as UID and GID 65532 with a read-only root filesystem. It publishes HTTPS to host loopback by default and stores SQLite in /data/state on a named volume.
 
-Set WP_MAINTAINER_SECRETS_DIR to an absolute directory visible to the container engine. Put wp-maintainer-key, tls-cert.pem, and tls-key.pem in it. The key files must be private and readable by the mapped container UID. With rootless Podman, inspect the mapping using podman unshare before setting host ownership. On Windows, use Linux containers and keep permission-sensitive files in a Linux filesystem visible to the engine. Set WP_MAINTAINER_ORIGIN if the browser uses a different HTTPS origin.
+Set WP_MAINTAINER_SECRETS_DIR to an absolute directory visible to the container engine. Put wp-maintainer-key, tls-cert.pem, and tls-key.pem in it. The key files must be private and readable by the mapped container UID. With rootless Podman, inspect the mapping using podman unshare before setting host ownership. On Windows, use Linux containers and keep permission-sensitive files in a Linux filesystem visible to the engine. Set WP_MAINTAINER_ORIGIN if the browser uses a different HTTPS origin. Set WP_MAINTAINER_SITES_DIR to a dedicated host directory containing only staging workspaces. The primary container sees it read-only under /sites.
 
 ```sh
 docker compose -f docker-compose.example.yaml build
@@ -69,6 +69,12 @@ docker compose -f docker-compose.example.yaml up -d
 ```
 
 Protect the provisioning output. The primary image contains the application and its runtime libraries. The execution broker and disposable workloads will have their own packaging.
+
+## Register a staging workspace
+
+Open a site's **Settings** page as an administrator or assigned manager. Use the container-visible path under /sites, or configure a different root for a native service with -sites-root. The current validator expects a standalone Git checkout with a .git directory and a standard WordPress directory layout. Linked Git worktrees require shared Git directory validation before they can be registered.
+
+Save the production, local staging, and public staging URLs and the Git names. Settings are versioned, overlapping workspaces are rejected, and active runs retain the saved revision they were booked with. Connectivity checks and permission to mutate a workspace belong to preflight and the execution broker.
 
 ## Milestone status
 
@@ -80,4 +86,5 @@ Protect the provisioning output. The primary image contains the application and 
 - Complete — administrator account provisioning, assignment controls, and password and TOTP reset with session revocation.
 - Complete — non-root primary Linux image and Compose example.
 - Complete — durable run and attempt records, priority and exclusive claims, workspace locking, approval, cancellation, and restart reconciliation.
-- Next — site configuration, schedule evaluation and resource admission, broker and maintenance adapters, then reporting and retention.
+- Complete — WordPress and Git site settings, immutable revisions, and active-run configuration locks.
+- Next — schedule evaluation and resource admission, broker and maintenance adapters, then reporting and retention.

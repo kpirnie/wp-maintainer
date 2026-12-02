@@ -15,6 +15,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"time"
 
 	"github.com/kpirnie/wp-maintainer/internal/auth"
@@ -30,6 +31,7 @@ var accountHTML string
 type server struct {
 	auth      *auth.Service
 	inventory *inventory.Service
+	sitesRoot string
 	origin    string
 	host      string
 	view      *template.Template
@@ -45,7 +47,10 @@ type accountPage struct {
 }
 
 // New builds the authenticated web interface for a fixed HTTPS origin.
-func New(service *auth.Service, sites *inventory.Service, origin string) (http.Handler, error) {
+func New(service *auth.Service, sites *inventory.Service, origin, sitesRoot string) (http.Handler, error) {
+	if !filepath.IsAbs(sitesRoot) || filepath.Clean(sitesRoot) != sitesRoot || sitesRoot == "/" {
+		return nil, errors.New("sites directory must be an absolute path below the filesystem root")
+	}
 	publicURL, err := url.Parse(origin)
 	if err != nil || publicURL.Scheme != "https" || publicURL.Hostname() == "" ||
 		publicURL.User != nil || publicURL.Path != "" || publicURL.RawQuery != "" ||
@@ -56,10 +61,13 @@ func New(service *auth.Service, sites *inventory.Service, origin string) (http.H
 	if err == nil {
 		_, err = view.New("admin").Parse(adminHTML)
 	}
+	if err == nil {
+		_, err = view.New("configuration").Parse(configurationHTML)
+	}
 	if err != nil {
 		return nil, err
 	}
-	s := &server{auth: service, inventory: sites, origin: origin, host: publicURL.Host, view: view}
+	s := &server{auth: service, inventory: sites, sitesRoot: sitesRoot, origin: origin, host: publicURL.Host, view: view}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.account)
@@ -71,6 +79,8 @@ func New(service *auth.Service, sites *inventory.Service, origin string) (http.H
 	mux.HandleFunc("POST /accounts", s.createAccount)
 	mux.HandleFunc("POST /accounts/{id}/reset", s.resetAccount)
 	mux.HandleFunc("POST /assignments", s.assign)
+	mux.HandleFunc("GET /sites/{id}/configuration", s.siteConfiguration)
+	mux.HandleFunc("POST /sites/{id}/configuration", s.saveConfiguration)
 	return s.protect(mux), nil
 }
 

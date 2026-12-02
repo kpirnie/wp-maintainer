@@ -22,6 +22,7 @@ services:
       - /tmp:mode=1777,noexec,nosuid,nodev
     volumes:
       - data:/data
+      - "${WP_MAINTAINER_SITES_DIR:?Set WP_MAINTAINER_SITES_DIR}:/sites:ro"
       - "${WP_MAINTAINER_SECRETS_DIR:?Set WP_MAINTAINER_SECRETS_DIR}:/run/secrets:ro"
 
 volumes:
