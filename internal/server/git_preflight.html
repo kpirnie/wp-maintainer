@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Git checkout · {{.Site.Name}} · WP Maintainer</title>
+{{template "styles"}}
+</head>
+<body>
+<main>
+<a href="/sites/{{.Site.ID}}/configuration">Site settings</a>
+<h1>{{.Site.Name}} Git checkout</h1>
+<dl>
+<dt>Branch</dt><dd>{{if .Checkout.Detached}}Detached HEAD{{else}}<code>{{.Checkout.Branch}}</code>{{end}}</dd>
+<dt>Commit</dt><dd>{{if .Checkout.Unborn}}No commits{{else}}<code>{{.Checkout.Head}}</code>{{end}}</dd>
+<dt>Working tree</dt><dd>{{if .Checkout.Dirty}}Pending changes{{else}}Clean{{end}}</dd>
+<dt>Upstream</dt><dd>{{if .Checkout.Upstream}}<code>{{.Checkout.Upstream}}</code>{{else}}Unconfigured{{end}}</dd>
+<dt>Cached upstream divergence</dt>
+<dd>{{if .Checkout.HasCounts}}{{.Checkout.Ahead}} ahead and {{.Checkout.Behind}} behind{{else}}Unavailable{{end}}</dd>
+</dl>
+<p>The broker checks the local checkout. Remote verification requires a separate fetch.</p>
+</main>
+</body>
+</html>

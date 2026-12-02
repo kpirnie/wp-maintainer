@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/kpirnie/wp-maintainer/internal/auth"
+	"github.com/kpirnie/wp-maintainer/internal/broker"
 	"github.com/kpirnie/wp-maintainer/internal/inventory"
 	"github.com/kpirnie/wp-maintainer/internal/schedule"
 )
@@ -34,6 +35,7 @@ type server struct {
 	inventory   *inventory.Service
 	schedules   *schedule.Service
 	inspections chan struct{}
+	broker      *broker.Client
 	sitesRoot   string
 	origin      string
 	host        string
@@ -50,7 +52,7 @@ type accountPage struct {
 }
 
 // New builds the authenticated web interface for a fixed HTTPS origin.
-func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Service, origin, sitesRoot string) (http.Handler, error) {
+func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Service, execution *broker.Client, origin, sitesRoot string) (http.Handler, error) {
 	if !filepath.IsAbs(sitesRoot) || filepath.Clean(sitesRoot) != sitesRoot || sitesRoot == "/" {
 		return nil, errors.New("sites directory must be an absolute path below the filesystem root")
 	}
@@ -73,10 +75,13 @@ func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Se
 	if err == nil {
 		_, err = view.New("installation").Parse(installationHTML)
 	}
+	if err == nil {
+		_, err = view.New("git-preflight").Parse(gitPreflightHTML)
+	}
 	if err != nil {
 		return nil, err
 	}
-	s := &server{auth: service, inventory: sites, schedules: schedules, inspections: make(chan struct{}, 2), sitesRoot: sitesRoot, origin: origin, host: publicURL.Host, view: view}
+	s := &server{auth: service, inventory: sites, schedules: schedules, broker: execution, inspections: make(chan struct{}, 2), sitesRoot: sitesRoot, origin: origin, host: publicURL.Host, view: view}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.account)
@@ -90,6 +95,7 @@ func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Se
 	mux.HandleFunc("POST /assignments", s.assign)
 	mux.HandleFunc("GET /sites/{id}/configuration", s.siteConfiguration)
 	mux.HandleFunc("GET /sites/{id}/installation", s.installation)
+	mux.HandleFunc("POST /sites/{id}/git-preflight", s.gitPreflight)
 	mux.HandleFunc("POST /sites/{id}/configuration", s.saveConfiguration)
 	mux.HandleFunc("GET /{scope}/{id}/schedule", s.calendar)
 	mux.HandleFunc("POST /{scope}/{id}/schedule", s.calendar)

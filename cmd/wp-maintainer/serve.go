@@ -12,10 +12,12 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
 	"github.com/kpirnie/wp-maintainer/internal/auth"
+	"github.com/kpirnie/wp-maintainer/internal/broker"
 	"github.com/kpirnie/wp-maintainer/internal/inventory"
 	"github.com/kpirnie/wp-maintainer/internal/schedule"
 	"github.com/kpirnie/wp-maintainer/internal/secrets"
@@ -23,7 +25,7 @@ import (
 	"github.com/kpirnie/wp-maintainer/internal/store"
 )
 
-func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot string) error {
+func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot, brokerSocket, brokerToken string) error {
 	if cert == "" || certKey == "" {
 		return fmt.Errorf("serve requires a TLS certificate and private key")
 	}
@@ -41,7 +43,18 @@ func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot string
 	if err != nil {
 		return err
 	}
-	handler, err := server.New(auth.New(db, vault), inventory.New(db), schedule.NewService(db), origin, sitesRoot)
+	var execution *broker.Client
+	if brokerSocket != "" || brokerToken != "" {
+		if !filepath.IsAbs(brokerSocket) || filepath.Clean(brokerSocket) != brokerSocket || brokerToken == "" {
+			return fmt.Errorf("configure both a canonical absolute broker socket and a token file")
+		}
+		token, err := broker.ReadToken(brokerToken)
+		if err != nil {
+			return fmt.Errorf("read broker token: %w", err)
+		}
+		execution = broker.NewClient(brokerSocket, token)
+	}
+	handler, err := server.New(auth.New(db, vault), inventory.New(db), schedule.NewService(db), execution, origin, sitesRoot)
 	if err != nil {
 		return err
 	}

@@ -19,11 +19,12 @@ import (
 var configurationHTML string
 
 type configurationPage struct {
-	Site     inventory.Site
-	Settings inventory.Configuration
-	Root     string
-	CSRF     string
-	Message  string
+	Site      inventory.Site
+	Settings  inventory.Configuration
+	Root      string
+	CSRF      string
+	Message   string
+	HasBroker bool
 }
 
 func (s *server) siteConfiguration(w http.ResponseWriter, r *http.Request) {
@@ -108,6 +109,7 @@ func (s *server) requireSiteManager(w http.ResponseWriter, r *http.Request) (aut
 
 func (s *server) renderConfiguration(w http.ResponseWriter, r *http.Request, status int, page configurationPage) {
 	page.Root = s.sitesRoot
+	page.HasBroker = s.broker != nil
 	page.CSRF = csrfToken(w, r)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)

@@ -82,6 +82,21 @@ Set a client schedule from the sites page. A site can inherit that rule, use its
 
 For a repeated local time, choose the earlier instant. For a missing local time, use the next valid minute that day. Skip a civil date that was removed entirely. After downtime, select only the latest due local date after the site's latest booked schedule date. An active job keeps its existing reservation. The form previews recurrence. Automatic booking and worker dispatch still require the maintenance executor.
 
+## Check Git through the execution broker
+
+Run the broker under a dedicated non-root account in the Linux environment that owns Podman and the staging paths. Use a cgroup v2 system that enforces rootless memory, CPU, and process limits. Pre-pull the pinned image as that account. Jobs never pull images during execution.
+
+```sh
+podman pull docker.io/alpine/git:v2.54.1@sha256:27279f417b0d0f6267fe22468fb12ecc2dd84783e6b44a6642d1c31f61e174b7
+go build -o wp-maintainer-broker ./cmd/wp-maintainer-broker
+./wp-maintainer-broker -socket /path/to/private/run/broker.sock \
+  -registry /path/to/site-allowlist.json -token-file /path/to/broker-token
+```
+
+The allowlist is a host-managed JSON array with a numeric id, the application_path shown in site settings, and the canonical host_path seen by Podman. Use one entry per standalone checkout. The broker account must own the socket directory. Give the application access to the socket through a dedicated group and a read-only directory mount, and make the same private 32-byte token readable by both services through separate protected paths. Protect the checkout's ancestors from tenant writes. Pass -broker-socket and -broker-token to the primary process.
+
+Open the configured site's **Check Git checkout** action. It reports the local working tree and cached tracking divergence. The isolated operation has no network, mount writes, or Git remote credentials. Docker-based broker execution and remote Git preflight remain pending.
+
 ## Milestone status
 
 - Complete — repository inventory, application boundaries, and source-level inspection of both integrations.
@@ -95,4 +110,5 @@ For a repeated local time, choose the earlier instant. For a missing local time,
 - Complete — WordPress and Git site settings, immutable revisions, and active-run configuration locks.
 - Complete — per-client recurrence, site inheritance and overrides, and deterministic latest-date catch-up evaluation.
 - Complete — scoped installation inventory for WordPress core, plugins, and themes from staging files.
-- Next — blackout enforcement, resource admission, broker and maintenance adapters, then reporting and retention.
+- Complete — authenticated Unix-socket broker and isolated local Git status with rootless Podman.
+- Next — blackout enforcement, resource admission, remote preflight and maintenance adapters, then reporting and retention.
