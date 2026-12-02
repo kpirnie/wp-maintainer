@@ -1,0 +1,51 @@
+// WP Maintainer - WordPress maintenance orchestration.
+// Copyright (c) 2026 Kevin Pirnie <iam@kevinpirnie.com>
+// Licensed under the MIT License. See LICENSE for the full license text.
+
+package store
+
+import (
+	"context"
+	"database/sql"
+	_ "embed"
+	"fmt"
+)
+
+//go:embed migrations/001_accounts.sql
+var accountsSchema string
+
+var migrations = [...]string{accountsSchema}
+
+func migrate(ctx context.Context, db *sql.DB) error {
+	// An immediate transaction serializes version discovery and schema changes.
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin schema migration: %w", err)
+	}
+	defer tx.Rollback()
+
+	var version int
+	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
+		return fmt.Errorf("read schema version: %w", err)
+	}
+	if version < 0 || version > len(migrations) {
+		return fmt.Errorf("unsupported database schema version %d", version)
+	}
+
+	for index := version; index < len(migrations); index++ {
+		if _, err := tx.ExecContext(ctx, migrations[index]); err != nil {
+			return fmt.Errorf("apply schema migration %d: %w", index+1, err)
+		}
+	}
+	if version < len(migrations) {
+		// PRAGMA cannot bind parameters. The version comes exclusively from the migration list.
+		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", len(migrations))); err != nil {
+			return fmt.Errorf("record schema version: %w", err)
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit schema migration: %w", err)
+	}
+	return nil
+}

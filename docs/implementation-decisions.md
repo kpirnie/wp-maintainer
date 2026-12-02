@@ -8,7 +8,7 @@ Use SQLite WAL, foreign keys on every connection, versioned migrations, short wr
 
 The primary process owns no container runtime socket. A separate authenticated broker provides typed operations for disposable workloads. Restrict image digests, command arguments, mount roots, network access, and resources per operation. Give child workloads access only to their approved run inputs and output paths. Reconcile abandoned workloads on restart.
 
-The checkout has Go 1.26.8. Target the Go 1.26 line and use a fully patched release for the first executable build. Proposed first dependencies are **mattn/go-sqlite3** for SQLite (CGO, matching PodNest) and **golang.org/x/crypto** for Argon2id. Exact pins will be recorded in the module once approved and checked against the toolchain. WebSocket, SSH/SFTP, Tailwind, and execution image dependencies are deferred until their implementation milestones.
+The module requires Go 1.26.11 and pins **mattn/go-sqlite3 v1.14.53** for SQLite (CGO, matching PodNest). The SQLite driver was released November 5, 2026. **golang.org/x/crypto** is approved for Argon2id and will enter the module with authentication. WebSocket, SSH/SFTP, Tailwind, and execution image dependencies are deferred until their implementation milestones.
 
 ## Maintenance boundaries
 
@@ -26,8 +26,19 @@ The supplied archive includes maintenance API documentation and route implementa
 
 The local scanner checkout matches the public main branch at **0b8236e224899ebb35995f0f40a631d2750813bf**. That revision emits JSON schema version 1 with separate execution and finding status, structured check outcomes, skipped and excluded scope, and open findings. It returns exit 2 for incomplete required coverage or report failures. Exit 0 can coexist with informational findings or optional coverage limitations. Validate fresh JSON from a dedicated per-run output directory, reconcile it with process status, and require the configured coverage before progressing. Run with AI off unless permitted by the site's settings. Confirm the published image digest and current mount and resource requirements when implementing the broker adapter.
 
+## Initialize a database
+
+On Linux, build with CGO enabled and a C compiler available. Run the initializer from the repository root with an application-owned path.
+
+```sh
+go run ./cmd/wp-maintainer -data-dir ./data init-db
+```
+
+The command creates a missing data directory with mode 0700 and a database with mode 0600. For an existing directory or mounted volume, configure owner-only access before starting. Re-running the command applies only pending migrations.
+
 ## Milestone status
 
 - Complete — repository inventory, application boundaries, and source-level inspection of both integrations.
-- Next — SQLite bootstrap and versioned migrations, then scoped authentication and encrypted secret storage. Dependency approval is pending.
+- Complete — SQLite bootstrap, transactional versioned migrations, and the initial account and audit schema.
+- Next — scoped authentication and encrypted secret storage.
 - Follow-on — durable scheduler and workflow, broker and maintenance adapters, then the dashboard, reports, and retention. Integration runtime validation belongs with each feature.
