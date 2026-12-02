@@ -1,0 +1,33 @@
+# WP Maintainer implementation decisions
+
+## Application foundation
+
+WP Maintainer is a single-host Go application backed by SQLite. The primary process serves the dark dashboard and API, schedules runs, and owns durable workflow state. Use server-rendered HTML, locally compiled Tailwind, and authenticated WebSockets. Keep domain and authorization logic independent of the HTTP transport and templates.
+
+Use SQLite WAL, foreign keys on every connection, versioned migrations, short write transactions, and transactional claims. Persist the run snapshot, attempts, events, and site and workspace ownership independently of the worker process. A human gate releases the worker slot while retaining site ownership. Unknown external operation outcomes require reconciliation before advancement. Store artifacts on disk and scope every artifact read to the applicable sites. Store encrypted secrets separately from run snapshots, under an external key, and reference immutable secret versions.
+
+The primary process owns no container runtime socket. A separate authenticated broker provides typed operations for disposable workloads. Restrict image digests, command arguments, mount roots, network access, and resources per operation. Give child workloads access only to their approved run inputs and output paths. Reconcile abandoned workloads on restart.
+
+The checkout has Go 1.26.8. Target the Go 1.26 line and use a fully patched release for the first executable build. Proposed first dependencies are **mattn/go-sqlite3** for SQLite (CGO, matching PodNest) and **golang.org/x/crypto** for Argon2id. Exact pins will be recorded in the module once approved and checked against the toolchain. WebSocket, SSH/SFTP, Tailwind, and execution image dependencies are deferred until their implementation milestones.
+
+## Maintenance boundaries
+
+A site represents a single WordPress install or an entire Multisite network. Sync only the managed WordPress distribution paths and reject path traversal, symlinks, and overlapping workspaces. Preserve staging configuration, uploads, and other site-owned paths. Export the complete production database only when due and import solely into verified local staging. Treat dumps as temporary and verify staging isolation before running PHP.
+
+Preflight precedes mutations. Promotion requires the required security, visual, health, and approval evidence for the actual revision being promoted. Pushes to a production baseline can trigger live deployment. Keep baseline pushes disabled for a site until the operator verifies how its deployment automation reacts to that ref. Rollback is code-only and requires explicit confirmation.
+
+## Verified integration contracts
+
+### Visual Regressor
+
+The supplied archive includes maintenance API documentation and route implementations for scoped project listing, run submission, polling, paginated results, and PDF download. The adapter will validate the saved production and staging URLs against the site, use a scoped HTTPS bearer token, and persist the idempotency key before submitting. It will assess verdict and coverage separately and retrieve results before external retention expires. The existing PDF route can be unavailable under trial licensing. Archive inspection confirms the code is present. Deployment, migration, token provisioning, and live access are unverified.
+
+### WP Malware Scanner
+
+The local scanner checkout matches the public main branch at **0b8236e224899ebb35995f0f40a631d2750813bf**. That revision emits JSON schema version 1 with separate execution and finding status, structured check outcomes, skipped and excluded scope, and open findings. It returns exit 2 for incomplete required coverage or report failures. Exit 0 can coexist with informational findings or optional coverage limitations. Validate fresh JSON from a dedicated per-run output directory, reconcile it with process status, and require the configured coverage before progressing. Run with AI off unless permitted by the site's settings. Confirm the published image digest and current mount and resource requirements when implementing the broker adapter.
+
+## Milestone status
+
+- Complete — repository inventory, application boundaries, and source-level inspection of both integrations.
+- Next — SQLite bootstrap and versioned migrations, then scoped authentication and encrypted secret storage. Dependency approval is pending.
+- Follow-on — durable scheduler and workflow, broker and maintenance adapters, then the dashboard, reports, and retention. Integration runtime validation belongs with each feature.
