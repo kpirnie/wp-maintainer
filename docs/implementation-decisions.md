@@ -38,7 +38,7 @@ The command creates a missing data directory with mode 0700 and a database with 
 
 ## First-run setup
 
-Open the loopback preview and set a password for the built-in admin account. Add the displayed setup code to your authenticator using six digits and a 30-second period. Save the one-time recovery codes privately. WP Maintainer manages its encryption material in the private state volume. Keep that volume intact across restarts.
+Open the loopback preview and set a password for the built-in admin account. The initial administrator can use only the password on loopback HTTP before TOTP enrollment. The setup page includes an authenticator key and recovery codes for subsequent HTTPS use. HTTPS requires a verification code, and verified accounts require one even on loopback. WP Maintainer manages its encryption material in the private state volume. Keep that volume intact across restarts.
 
 For a new installation that will be accessed only through a reverse proxy, bootstrap from the host console before opening the service. The public proxy does not expose first-run setup.
 

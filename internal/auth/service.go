@@ -158,6 +158,15 @@ func (s *Service) provisionFactor(ctx context.Context, tx *sql.Tx, id int64) (En
 // Login verifies a password and a TOTP or previously enrolled recovery code.
 // source must identify the peer through a trusted transport, such as the direct peer IP.
 func (s *Service) Login(ctx context.Context, source, username string, password []byte, factor string) (string, time.Time, error) {
+	return s.login(ctx, source, username, password, factor, false)
+}
+
+// LoginLocal allows the un-enrolled bootstrap administrator to sign in on loopback preview.
+func (s *Service) LoginLocal(ctx context.Context, source, username string, password []byte, factor string) (string, time.Time, error) {
+	return s.login(ctx, source, username, password, factor, factor == "")
+}
+
+func (s *Service) login(ctx context.Context, source, username string, password []byte, factor string, preview bool) (string, time.Time, error) {
 	now := time.Now().UTC()
 	username = normalizeUsername(username)
 	if len(source) == 0 || len(source) > 128 || len(password) > 1024 || len(factor) > 64 {
@@ -224,7 +233,22 @@ func (s *Service) Login(ctx context.Context, source, username string, password [
 	if !current {
 		return "", time.Time{}, ErrCredentials
 	}
-	if err := consumeFactor(ctx, tx, id, factor, counter, now.Unix()); err != nil {
+	if preview {
+		var allowed bool
+		err := tx.QueryRowContext(ctx, `
+			SELECT EXISTS (
+				SELECT 1 FROM accounts a JOIN account_factors f ON f.account_id = a.id
+				WHERE a.id = ? AND a.role = 'admin' AND f.enrollment_verified_at IS NULL
+					AND EXISTS (SELECT 1 FROM audit_events e
+						WHERE e.actor_id = a.id AND e.action = 'account.bootstrap')
+			)`, id).Scan(&allowed)
+		if err != nil {
+			return "", time.Time{}, err
+		}
+		if !allowed {
+			return "", time.Time{}, ErrCredentials
+		}
+	} else if err := consumeFactor(ctx, tx, id, factor, counter, now.Unix()); err != nil {
 		return "", time.Time{}, err
 	}
 
@@ -233,6 +257,9 @@ func (s *Service) Login(ctx context.Context, source, username string, password [
 		return "", time.Time{}, err
 	}
 	token := base64.RawURLEncoding.EncodeToString(random[:])
+	if preview {
+		token = "preview." + token
+	}
 	digest := sha256.Sum256([]byte(token))
 	expires := now.Add(12 * time.Hour).Truncate(time.Second)
 	if _, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at <= ?", now.Unix()); err != nil {
@@ -242,7 +269,9 @@ func (s *Service) Login(ctx context.Context, source, username string, password [
 		return "", time.Time{}, err
 	}
 	action := "account.login.totp"
-	if len(factor) != 6 {
+	if preview {
+		action = "account.login.preview"
+	} else if len(factor) != 6 {
 		action = "account.login.recovery"
 	}
 	if err := audit(ctx, tx, id, action, now.Unix()); err != nil {
@@ -284,14 +313,26 @@ func consumeFactor(ctx context.Context, tx *sql.Tx, id int64, factor string, cou
 
 // Authenticate resolves an unexpired session to the current enabled account.
 func (s *Service) Authenticate(ctx context.Context, token string) (Principal, error) {
-	if len(token) != 43 {
+	return s.authenticate(ctx, token, false)
+}
+
+// AuthenticateLocal also accepts sessions issued for the loopback preview.
+func (s *Service) AuthenticateLocal(ctx context.Context, token string) (Principal, error) {
+	return s.authenticate(ctx, token, true)
+}
+
+func (s *Service) authenticate(ctx context.Context, token string, local bool) (Principal, error) {
+	preview := isPreviewToken(token)
+	if len(token) != 43 && !(local && preview) {
 		return Principal{}, ErrCredentials
 	}
 	digest := sha256.Sum256([]byte(token))
 	var actor Principal
 	err := s.db.QueryRowContext(ctx, `
 		SELECT a.id, a.username, a.role FROM sessions s JOIN accounts a ON a.id = s.account_id
-		WHERE s.digest = ? AND s.expires_at > ? AND a.disabled_at IS NULL`, digest[:], time.Now().Unix()).
+		WHERE s.digest = ? AND s.expires_at > ? AND a.disabled_at IS NULL
+			AND (NOT ? OR EXISTS (SELECT 1 FROM account_factors f
+				WHERE f.account_id = a.id AND f.enrollment_verified_at IS NULL))`, digest[:], time.Now().Unix(), preview).
 		Scan(&actor.ID, &actor.Username, &actor.Role)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Principal{}, ErrCredentials
@@ -301,7 +342,7 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Principal, er
 
 // Logout revokes a session token.
 func (s *Service) Logout(ctx context.Context, token string) error {
-	if len(token) != 43 {
+	if len(token) != 43 && !isPreviewToken(token) {
 		return nil
 	}
 	digest := sha256.Sum256([]byte(token))
@@ -341,4 +382,8 @@ func audit(ctx context.Context, tx *sql.Tx, id int64, action string, now int64) 
 	_, err := tx.ExecContext(ctx, "INSERT INTO audit_events (actor_id, action, subject, occurred_at) VALUES (?, ?, ?, ?)",
 		id, action, "account:"+strconv.FormatInt(id, 10), now)
 	return err
+}
+
+func isPreviewToken(token string) bool {
+	return len(token) == 43+len("preview.") && strings.HasPrefix(token, "preview.")
 }

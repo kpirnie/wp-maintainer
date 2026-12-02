@@ -47,6 +47,7 @@ type server struct {
 type accountPage struct {
 	Actor                                        *auth.Principal
 	Setup                                        bool
+	LocalPreview                                 bool
 	Enrollment                                   *auth.Enrollment
 	CSRF                                         string
 	Message                                      string
@@ -153,7 +154,7 @@ func (s *server) protect(next http.Handler) http.Handler {
 func (s *server) account(w http.ResponseWriter, r *http.Request) {
 	var page accountPage
 	if token := cookieValue(r, s.sessionCookie); token != "" {
-		actor, err := s.auth.Authenticate(r.Context(), token)
+		actor, err := s.authenticate(r, token)
 		switch {
 		case err == nil:
 			page.Actor = &actor
@@ -187,7 +188,11 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	password := []byte(r.PostForm.Get("password"))
 	defer clear(password)
-	token, expires, err := s.auth.Login(r.Context(), source.String(), r.PostForm.Get("username"), password, r.PostForm.Get("factor"))
+	login := s.auth.Login
+	if !s.secure {
+		login = s.auth.LoginLocal
+	}
+	token, expires, err := login(r.Context(), source.String(), r.PostForm.Get("username"), password, r.PostForm.Get("factor"))
 	switch {
 	case errors.Is(err, auth.ErrCredentials):
 		s.render(w, r, http.StatusUnauthorized, accountPage{Message: "Check your username, password, and verification code."})
@@ -214,6 +219,7 @@ func (s *server) logout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) render(w http.ResponseWriter, r *http.Request, status int, page accountPage) {
+	page.LocalPreview = !s.secure
 	if page.Enrollment == nil {
 		page.CSRF = s.csrfToken(w, r)
 	}
@@ -307,4 +313,11 @@ func (s *server) clientIP(r *http.Request) net.IP {
 		return nil
 	}
 	return net.ParseIP(values[0])
+}
+
+func (s *server) authenticate(r *http.Request, token string) (auth.Principal, error) {
+	if !s.secure {
+		return s.auth.AuthenticateLocal(r.Context(), token)
+	}
+	return s.auth.Authenticate(r.Context(), token)
 }

@@ -10,11 +10,16 @@
 <main>
 <h1>WP Maintainer</h1>
 {{if .Enrollment}}
-<h2>Set up your authenticator</h2>
+{{if .LocalPreview}}
+<h2>Admin password set</h2>
+<p>Sign in as <strong>admin</strong> to open the localhost preview.</p>
+<details><summary>Authenticator setup for HTTPS sign-in</summary>
+{{else}}<h2>Set up your authenticator</h2>{{end}}
 <p>Add this setup key to your authenticator, then sign in as <strong>admin</strong>.</p>
 <p><code>{{.Enrollment.TOTPSecret}}</code></p>
 <h3>One-time recovery codes</h3>
 <ul>{{range .Enrollment.RecoveryCodes}}<li><code>{{.}}</code></li>{{end}}</ul>
+{{if .LocalPreview}}</details>{{end}}
 <a href="/">Continue to sign in</a>
 {{else if .Setup}}
 <h2>Set your admin password</h2>
@@ -83,8 +88,9 @@
 <input id="username" name="username" autocomplete="username" maxlength="64" required>
 <label for="password">Password</label>
 <input id="password" name="password" type="password" autocomplete="current-password" required>
+{{if .LocalPreview}}<p>The initial admin can leave the code blank for localhost preview.</p>{{end}}
 <label for="factor">Authenticator or recovery code</label>
-<input id="factor" name="factor" autocomplete="one-time-code" maxlength="64" required>
+<input id="factor" name="factor" autocomplete="one-time-code" maxlength="64"{{if not .LocalPreview}} required{{end}}>
 <button type="submit">Sign in</button>
 </form>
 {{end}}
