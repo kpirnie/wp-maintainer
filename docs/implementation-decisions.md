@@ -44,12 +44,23 @@ Provide a private file containing exactly 32 random bytes outside the data direc
 go run ./cmd/wp-maintainer -data-dir ./data -key-file /path/to/key bootstrap-admin admin < /path/to/private-password
 ```
 
-Add the printed secret to an authenticator using six digits and a 30-second period, and save the recovery codes securely. Recovery codes become usable after the first successful TOTP verification. Bootstrap is a one-time local operation. Login and session verification are implemented as internal services pending the HTTP entry point.
+Add the printed secret to an authenticator using six digits and a 30-second period, and save the recovery codes securely. Recovery codes become usable after the first successful TOTP verification. Bootstrap is a one-time local operation. The login page is served over HTTPS. The canonical origin must match the hostname and port used in the browser.
+
+## Serve the account interface
+
+Use a trusted TLS chain for the configured origin. The default listener binds to loopback. Login throttling uses the direct peer address and ignores forwarded headers.
+
+```sh
+go run ./cmd/wp-maintainer -data-dir ./data -key-file /path/to/key \
+  -listen 127.0.0.1:8443 -origin https://localhost:8443 \
+  -tls-cert /path/to/cert.pem -tls-key /path/to/tls-key.pem serve
+```
 
 ## Milestone status
 
 - Complete — repository inventory, application boundaries, and source-level inspection of both integrations.
 - Complete — SQLite bootstrap, transactional versioned migrations, and the initial account and audit schema.
 - Complete — encrypted credential versions, administrator bootstrap, local passwords with mandatory TOTP enrollment, one-time recovery codes, and persistent sessions.
-- Next — authenticated HTTP transport, scoped authorization, account administration, and factor reset and re-enrollment.
+- Complete — HTTPS login and logout, secure cookies, and same-origin CSRF protection.
+- Next — scoped authorization, account administration, and factor reset and re-enrollment.
 - Follow-on — durable scheduler and workflow, broker and maintenance adapters, then the dashboard, reports, and retention. Integration runtime validation belongs with each feature.

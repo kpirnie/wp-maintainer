@@ -31,8 +31,12 @@ func run(args []string) error {
 	flags := flag.NewFlagSet("wp-maintainer", flag.ContinueOnError)
 	dataDir := flags.String("data-dir", "/data", "private directory for application state")
 	keyPath := flags.String("key-file", "/run/secrets/wp-maintainer-key", "private 32-byte encryption key file")
+	addr := flags.String("listen", "127.0.0.1:8443", "HTTPS listen address")
+	origin := flags.String("origin", "https://localhost:8443", "canonical public HTTPS origin")
+	cert := flags.String("tls-cert", "", "TLS certificate chain file")
+	certKey := flags.String("tls-key", "", "TLS private key file")
 	flags.Usage = func() {
-		fmt.Fprintln(flags.Output(), "Usage: wp-maintainer [options] init-db | bootstrap-admin USERNAME")
+		fmt.Fprintln(flags.Output(), "Usage: wp-maintainer [options] init-db | bootstrap-admin USERNAME | serve")
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(args); err != nil {
@@ -41,11 +45,14 @@ func run(args []string) error {
 		}
 		return err
 	}
+	if flags.NArg() == 1 && flags.Arg(0) == "serve" {
+		return serve(*addr, *origin, *cert, *certKey, *dataDir, *keyPath)
+	}
 	initDB := flags.NArg() == 1 && flags.Arg(0) == "init-db"
 	bootstrap := flags.NArg() == 2 && flags.Arg(0) == "bootstrap-admin"
 	if !initDB && !bootstrap {
 		flags.Usage()
-		return fmt.Errorf("expected init-db or bootstrap-admin USERNAME")
+		return fmt.Errorf("expected init-db, bootstrap-admin USERNAME, or serve")
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
