@@ -58,7 +58,7 @@ func (s *server) createSite(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) requireAccount(w http.ResponseWriter, r *http.Request) (auth.Principal, bool) {
-	actor, err := s.auth.Authenticate(r.Context(), cookieValue(r, sessionCookie))
+	actor, err := s.auth.Authenticate(r.Context(), cookieValue(r, s.sessionCookie))
 	switch {
 	case errors.Is(err, auth.ErrCredentials):
 		http.Error(w, "Sign in to continue", http.StatusUnauthorized)

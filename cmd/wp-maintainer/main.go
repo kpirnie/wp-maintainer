@@ -31,13 +31,14 @@ func run(args []string) error {
 	flags := flag.NewFlagSet("wp-maintainer", flag.ContinueOnError)
 	dataDir := flags.String("data-dir", "/data/state", "private directory for application state")
 	keyPath := flags.String("key-file", "/run/secrets/wp-maintainer-key", "private 32-byte encryption key file")
-	addr := flags.String("listen", "127.0.0.1:8443", "HTTPS listen address")
-	origin := flags.String("origin", "https://localhost:8443", "canonical public HTTPS origin")
+	addr := flags.String("listen", "127.0.0.1:8443", "web listen address")
+	origin := flags.String("origin", "http://localhost:8443", "canonical origin (HTTPS or local HTTP)")
 	cert := flags.String("tls-cert", "", "TLS certificate chain file")
 	certKey := flags.String("tls-key", "", "TLS private key file")
 	sitesRoot := flags.String("sites-root", "/sites", "root of explicitly mounted staging workspaces")
 	brokerSocket := flags.String("broker-socket", "", "Unix socket for the execution broker")
 	brokerToken := flags.String("broker-token", "", "private token file for the execution broker")
+	trustedProxy := flags.String("trusted-proxy", "", "IP address of the TLS-terminating reverse proxy")
 	flags.Usage = func() {
 		fmt.Fprintln(flags.Output(), "Usage: wp-maintainer [options] init-db | bootstrap-admin USERNAME | serve")
 		flags.PrintDefaults()
@@ -49,7 +50,7 @@ func run(args []string) error {
 		return err
 	}
 	if flags.NArg() == 1 && flags.Arg(0) == "serve" {
-		return serve(*addr, *origin, *cert, *certKey, *dataDir, *keyPath, *sitesRoot, *brokerSocket, *brokerToken)
+		return serve(*addr, *origin, *cert, *certKey, *dataDir, *keyPath, *sitesRoot, *brokerSocket, *brokerToken, *trustedProxy)
 	}
 	initDB := flags.NArg() == 1 && flags.Arg(0) == "init-db"
 	bootstrap := flags.NArg() == 2 && flags.Arg(0) == "bootstrap-admin"

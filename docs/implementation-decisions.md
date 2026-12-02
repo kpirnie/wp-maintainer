@@ -44,17 +44,35 @@ Provide a private file containing exactly 32 random bytes outside the data direc
 go run ./cmd/wp-maintainer -data-dir ./data -key-file /path/to/key bootstrap-admin admin < /path/to/private-password
 ```
 
-Add the printed secret to an authenticator using six digits and a 30-second period, and save the recovery codes securely. Recovery codes become usable after the first successful TOTP verification. Bootstrap is a one-time local operation. The login page is served over HTTPS. The canonical origin must match the hostname and port used in the browser.
+Add the printed secret to an authenticator using six digits and a 30-second period, and save the recovery codes securely. Recovery codes become usable after the first successful TOTP verification. Bootstrap is a one-time local operation. The canonical origin must match the scheme, hostname, and port used in the browser.
 
 ## Serve the account interface
 
-Use a trusted TLS chain for the configured origin. The default listener binds to loopback. Login throttling uses the direct peer address and ignores forwarded headers.
+For a local preview, start the application and open http://localhost:8443. The native default listens on loopback and needs no TLS certificate.
+
+```sh
+go run ./cmd/wp-maintainer -data-dir ./data -key-file /path/to/key serve
+```
+
+For a public HTTPS origin, terminate TLS at your reverse proxy. The application uses HTTP on the backend and requires the direct peer to match the configured proxy IP. Bind the backend to a private interface or loopback. Set the public origin to the exact URL used in the browser.
 
 ```sh
 go run ./cmd/wp-maintainer -data-dir ./data -key-file /path/to/key \
-  -listen 127.0.0.1:8443 -origin https://localhost:8443 \
-  -tls-cert /path/to/cert.pem -tls-key /path/to/tls-key.pem serve
+  -origin https://maintainer.example -trusted-proxy 127.0.0.1 serve
 ```
+
+In the proxy's HTTPS configuration, preserve the original Host and overwrite the forwarded scheme and client IP. An nginx location can use these directives.
+
+```nginx
+proxy_pass http://127.0.0.1:8443;
+proxy_set_header Host $http_host;
+proxy_set_header X-Forwarded-Proto $scheme;
+proxy_set_header X-Real-IP $remote_addr;
+```
+
+In a container deployment, set the listen address to the container interface and use the proxy IP observed by the application. Restrict backend access to the proxy network. Override the example's command to use -origin and -trusted-proxy without the TLS certificate flags.
+
+Direct HTTPS is also available by setting an HTTPS origin and passing -tls-cert and -tls-key. Direct connections ignore forwarded headers.
 
 ## Run the primary container
 

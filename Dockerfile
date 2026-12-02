@@ -16,4 +16,4 @@ COPY --from=build --chown=65532:65532 /out/data /data
 USER 65532:65532
 EXPOSE 8443
 ENTRYPOINT ["/app/wp-maintainer"]
-CMD ["-listen", "0.0.0.0:8443", "-tls-cert", "/run/secrets/tls-cert.pem", "-tls-key", "/run/secrets/tls-key.pem", "serve"]
+CMD ["-listen", "0.0.0.0:8443", "-origin", "https://localhost:8443", "-tls-cert", "/run/secrets/tls-cert.pem", "-tls-key", "/run/secrets/tls-key.pem", "serve"]

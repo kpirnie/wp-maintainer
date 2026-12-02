@@ -79,7 +79,7 @@ func (s *server) resetAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if actor.ID == id {
-		setCookie(w, sessionCookie, "", time.Time{}, -1)
+		s.setCookie(w, s.sessionCookie, "", time.Time{}, -1)
 	}
 	s.renderAdmin(w, r, adminPage{Enrollment: &enrollment})
 }
@@ -142,10 +142,10 @@ func (s *server) adminError(w http.ResponseWriter, err error) {
 
 func (s *server) renderAdmin(w http.ResponseWriter, r *http.Request, page adminPage) {
 	if page.Enrollment == nil {
-		page.CSRF = csrfToken(w, r)
+		page.CSRF = s.csrfToken(w, r)
 	} else {
 		// Prevent a normal refresh of this one-time response from resubmitting its form.
-		setCookie(w, csrfCookie, rand.Text(), time.Time{}, 0)
+		s.setCookie(w, s.csrfCookie, rand.Text(), time.Time{}, 0)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := s.view.ExecuteTemplate(w, "admin", page); err != nil {

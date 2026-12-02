@@ -24,22 +24,23 @@ import (
 	"github.com/kpirnie/wp-maintainer/internal/schedule"
 )
 
-const sessionCookie = "__Host-wpm-session"
-const csrfCookie = "__Host-wpm-csrf"
-
 //go:embed account.html
 var accountHTML string
 
 type server struct {
-	auth        *auth.Service
-	inventory   *inventory.Service
-	schedules   *schedule.Service
-	inspections chan struct{}
-	broker      *broker.Client
-	sitesRoot   string
-	origin      string
-	host        string
-	view        *template.Template
+	auth          *auth.Service
+	inventory     *inventory.Service
+	schedules     *schedule.Service
+	inspections   chan struct{}
+	broker        *broker.Client
+	sitesRoot     string
+	origin        string
+	host          string
+	secure        bool
+	proxyIP       net.IP
+	sessionCookie string
+	csrfCookie    string
+	view          *template.Template
 }
 
 type accountPage struct {
@@ -51,16 +52,24 @@ type accountPage struct {
 	ClientAfter, SiteAfter, NextClient, NextSite int64
 }
 
-// New builds the authenticated web interface for a fixed HTTPS origin.
-func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Service, execution *broker.Client, origin, sitesRoot string) (http.Handler, error) {
+// New builds the authenticated web interface for a fixed HTTPS or loopback HTTP origin.
+func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Service, execution *broker.Client, origin, sitesRoot string, proxyIP net.IP) (http.Handler, error) {
 	if !filepath.IsAbs(sitesRoot) || filepath.Clean(sitesRoot) != sitesRoot || sitesRoot == "/" {
 		return nil, errors.New("sites directory must be an absolute path below the filesystem root")
 	}
 	publicURL, err := url.Parse(origin)
-	if err != nil || publicURL.Scheme != "https" || publicURL.Hostname() == "" ||
+	if err != nil || publicURL.Hostname() == "" ||
 		publicURL.User != nil || publicURL.Path != "" || publicURL.RawQuery != "" ||
-		publicURL.ForceQuery || publicURL.Fragment != "" || origin != "https://"+publicURL.Host {
-		return nil, errors.New("public origin must be an HTTPS origin without a path")
+		publicURL.ForceQuery || publicURL.Fragment != "" || origin != publicURL.Scheme+"://"+publicURL.Host {
+		return nil, errors.New("public origin must have a scheme and host without a path")
+	}
+	secure := publicURL.Scheme == "https"
+	if !secure && (publicURL.Scheme != "http" || !loopbackHost(publicURL.Hostname())) {
+		return nil, errors.New("plain HTTP requires a localhost or loopback IP origin")
+	}
+	prefix := "__Host-wpm-"
+	if !secure {
+		prefix = "wpm-local-"
 	}
 	view, err := template.New("account").Parse(accountHTML)
 	if err == nil {
@@ -81,7 +90,7 @@ func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Se
 	if err != nil {
 		return nil, err
 	}
-	s := &server{auth: service, inventory: sites, schedules: schedules, broker: execution, inspections: make(chan struct{}, 2), sitesRoot: sitesRoot, origin: origin, host: publicURL.Host, view: view}
+	s := &server{auth: service, inventory: sites, schedules: schedules, broker: execution, inspections: make(chan struct{}, 2), sitesRoot: sitesRoot, origin: origin, host: publicURL.Host, secure: secure, proxyIP: proxyIP, sessionCookie: prefix + "session", csrfCookie: prefix + "csrf", view: view}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.account)
@@ -109,7 +118,7 @@ func (s *server) protect(next http.Handler) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
-		if r.TLS == nil || r.Host != s.host {
+		if r.Host != s.host || !s.validTransport(r) {
 			http.Error(w, "Invalid request origin", http.StatusMisdirectedRequest)
 			return
 		}
@@ -124,7 +133,7 @@ func (s *server) protect(next http.Handler) http.Handler {
 				http.Error(w, "Invalid form", http.StatusBadRequest)
 				return
 			}
-			expected := cookieValue(r, csrfCookie)
+			expected := cookieValue(r, s.csrfCookie)
 			actual := r.PostForm.Get("csrf")
 			if len(expected) != 26 || subtle.ConstantTimeCompare([]byte(expected), []byte(actual)) != 1 {
 				http.Error(w, "Invalid form token", http.StatusForbidden)
@@ -137,7 +146,7 @@ func (s *server) protect(next http.Handler) http.Handler {
 
 func (s *server) account(w http.ResponseWriter, r *http.Request) {
 	var page accountPage
-	if token := cookieValue(r, sessionCookie); token != "" {
+	if token := cookieValue(r, s.sessionCookie); token != "" {
 		actor, err := s.auth.Authenticate(r.Context(), token)
 		switch {
 		case err == nil:
@@ -147,7 +156,7 @@ func (s *server) account(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		case errors.Is(err, auth.ErrCredentials):
-			setCookie(w, sessionCookie, "", time.Time{}, -1)
+			s.setCookie(w, s.sessionCookie, "", time.Time{}, -1)
 		default:
 			s.internalError(w, err)
 			return
@@ -157,14 +166,14 @@ func (s *server) account(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) login(w http.ResponseWriter, r *http.Request) {
-	source, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
+	source := s.clientIP(r)
+	if source == nil {
 		http.Error(w, "Invalid client address", http.StatusBadRequest)
 		return
 	}
 	password := []byte(r.PostForm.Get("password"))
 	defer clear(password)
-	token, expires, err := s.auth.Login(r.Context(), source, r.PostForm.Get("username"), password, r.PostForm.Get("factor"))
+	token, expires, err := s.auth.Login(r.Context(), source.String(), r.PostForm.Get("username"), password, r.PostForm.Get("factor"))
 	switch {
 	case errors.Is(err, auth.ErrCredentials):
 		s.render(w, r, http.StatusUnauthorized, accountPage{Message: "Check your username, password, and verification code."})
@@ -174,24 +183,24 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		s.internalError(w, err)
 	default:
-		setCookie(w, sessionCookie, token, expires, 0)
-		setCookie(w, csrfCookie, rand.Text(), time.Time{}, 0)
+		s.setCookie(w, s.sessionCookie, token, expires, 0)
+		s.setCookie(w, s.csrfCookie, rand.Text(), time.Time{}, 0)
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 	}
 }
 
 func (s *server) logout(w http.ResponseWriter, r *http.Request) {
-	if err := s.auth.Logout(r.Context(), cookieValue(r, sessionCookie)); err != nil {
+	if err := s.auth.Logout(r.Context(), cookieValue(r, s.sessionCookie)); err != nil {
 		s.internalError(w, err)
 		return
 	}
-	setCookie(w, sessionCookie, "", time.Time{}, -1)
-	setCookie(w, csrfCookie, "", time.Time{}, -1)
+	s.setCookie(w, s.sessionCookie, "", time.Time{}, -1)
+	s.setCookie(w, s.csrfCookie, "", time.Time{}, -1)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
 func (s *server) render(w http.ResponseWriter, r *http.Request, status int, page accountPage) {
-	page.CSRF = csrfToken(w, r)
+	page.CSRF = s.csrfToken(w, r)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	if err := s.view.Execute(w, page); err != nil {
@@ -212,18 +221,50 @@ func cookieValue(r *http.Request, name string) string {
 	return cookie.Value
 }
 
-func setCookie(w http.ResponseWriter, name, value string, expires time.Time, maxAge int) {
+func (s *server) setCookie(w http.ResponseWriter, name, value string, expires time.Time, maxAge int) {
 	http.SetCookie(w, &http.Cookie{
 		Name: name, Value: value, Path: "/", Expires: expires, MaxAge: maxAge,
-		Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode,
+		Secure: s.secure, HttpOnly: true, SameSite: http.SameSiteStrictMode,
 	})
 }
 
-func csrfToken(w http.ResponseWriter, r *http.Request) string {
-	token := cookieValue(r, csrfCookie)
+func (s *server) csrfToken(w http.ResponseWriter, r *http.Request) string {
+	token := cookieValue(r, s.csrfCookie)
 	if len(token) != 26 {
 		token = rand.Text()
-		setCookie(w, csrfCookie, token, time.Time{}, 0)
+		s.setCookie(w, s.csrfCookie, token, time.Time{}, 0)
 	}
 	return token
+}
+
+func loopbackHost(host string) bool {
+	return host == "localhost" || net.ParseIP(host).IsLoopback()
+}
+
+func peerIP(address string) net.IP {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return nil
+	}
+	return net.ParseIP(host)
+}
+
+func (s *server) validTransport(r *http.Request) bool {
+	if s.proxyIP != nil {
+		protocol := r.Header.Values("X-Forwarded-Proto")
+		return r.TLS == nil && s.proxyIP.Equal(peerIP(r.RemoteAddr)) &&
+			len(protocol) == 1 && protocol[0] == "https" && s.clientIP(r) != nil
+	}
+	return (r.TLS != nil) == s.secure && (s.secure || peerIP(r.RemoteAddr).IsLoopback())
+}
+
+func (s *server) clientIP(r *http.Request) net.IP {
+	if s.proxyIP == nil {
+		return peerIP(r.RemoteAddr)
+	}
+	values := r.Header.Values("X-Real-IP")
+	if len(values) != 1 {
+		return nil
+	}
+	return net.ParseIP(values[0])
 }

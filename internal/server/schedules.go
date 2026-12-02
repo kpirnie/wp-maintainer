@@ -151,7 +151,7 @@ func (s *server) calendar(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) renderSchedule(w http.ResponseWriter, r *http.Request, status int, page schedulePage) {
-	page.CSRF = csrfToken(w, r)
+	page.CSRF = s.csrfToken(w, r)
 	page.Controls.CSRF = page.CSRF
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)

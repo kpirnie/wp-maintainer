@@ -9,10 +9,12 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -25,8 +27,21 @@ import (
 	"github.com/kpirnie/wp-maintainer/internal/store"
 )
 
-func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot, brokerSocket, brokerToken string) error {
-	if cert == "" || certKey == "" {
+func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot, brokerSocket, brokerToken, trustedProxy string) error {
+	proxyIP := net.ParseIP(trustedProxy)
+	if trustedProxy != "" && (proxyIP == nil || !strings.HasPrefix(origin, "https://") || cert != "" || certKey != "") {
+		return fmt.Errorf("reverse proxy mode requires a trusted proxy IP and HTTPS origin without TLS certificate flags")
+	}
+	localHTTP := strings.HasPrefix(origin, "http://")
+	if localHTTP {
+		host, _, err := net.SplitHostPort(addr)
+		if err != nil || !net.ParseIP(host).IsLoopback() {
+			return fmt.Errorf("plain HTTP requires a loopback listen address such as 127.0.0.1:8443")
+		}
+		if cert != "" || certKey != "" {
+			return fmt.Errorf("omit TLS certificate flags when using local HTTP")
+		}
+	} else if proxyIP == nil && (cert == "" || certKey == "") {
 		return fmt.Errorf("serve requires a TLS certificate and private key")
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -54,7 +69,7 @@ func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot, broke
 		}
 		execution = broker.NewClient(brokerSocket, token)
 	}
-	handler, err := server.New(auth.New(db, vault), inventory.New(db), schedule.NewService(db), execution, origin, sitesRoot)
+	handler, err := server.New(auth.New(db, vault), inventory.New(db), schedule.NewService(db), execution, origin, sitesRoot, proxyIP)
 	if err != nil {
 		return err
 	}
@@ -71,21 +86,25 @@ func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot, broke
 	}
 	done := make(chan error, 1)
 	go func() {
+		if localHTTP || proxyIP != nil {
+			done <- web.ListenAndServe()
+			return
+		}
 		done <- web.ListenAndServeTLS(cert, certKey)
 	}()
 
 	select {
 	case err := <-done:
-		return fmt.Errorf("serve HTTPS: %w", err)
+		return fmt.Errorf("serve web interface: %w", err)
 	case <-ctx.Done():
 		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if err := web.Shutdown(shutdown); err != nil {
 			web.Close()
-			return fmt.Errorf("shut down HTTPS: %w", err)
+			return fmt.Errorf("shut down web interface: %w", err)
 		}
 		if err := <-done; !errors.Is(err, http.ErrServerClosed) {
-			return fmt.Errorf("serve HTTPS: %w", err)
+			return fmt.Errorf("serve web interface: %w", err)
 		}
 		return nil
 	}
