@@ -156,7 +156,7 @@
 {{with .Inspection}}
 {{template "inspection-result" .}}
 {{if .Result}}{{if .Result.HasFileReport}}
-<p><a class="button secondary" href="/sites/{{$.SiteInfo.ID}}/inspection/{{.ID}}/files">{{template "icon" "list"}}Download file changes</a></p>
+<p><a class="button secondary" href="/sites/{{$.SiteInfo.ID}}/inspection/{{.ID}}/files">{{template "icon" "download"}}Download file changes</a></p>
 {{end}}{{end}}
 {{end}}
 {{with .InspectionHistory}}
@@ -165,7 +165,7 @@
 <details><summary>{{.QueuedAt.Format "Jan 2, 2006 15:04:05 MST"}} · {{.State}}</summary>
 {{template "inspection-result" .}}
 {{if .Result}}{{if .Result.HasFileReport}}
-<p><a class="button secondary" href="/sites/{{$.SiteInfo.ID}}/inspection/{{.ID}}/files">{{template "icon" "list"}}Download file changes</a></p>
+<p><a class="button secondary" href="/sites/{{$.SiteInfo.ID}}/inspection/{{.ID}}/files">{{template "icon" "download"}}Download file changes</a></p>
 {{end}}{{end}}
 </details>
 {{end}}
@@ -208,7 +208,7 @@
 <ul>
 {{range .FilePaths}}<li>{{.Kind}} · <code>{{.Path}}</code></li>{{end}}
 </ul>
-{{if gt .OmittedFilePaths 0}}<p>{{.OmittedFilePaths}} additional managed paths are included in the totals.</p>{{end}}
+{{if gt .OmittedFilePaths 0}}<p>{{.OmittedFilePaths}} additional managed paths are included in the totals.</p>{{if not .HasFileReport}}<p>Only the path preview is available for this inspection.</p>{{end}}{{end}}
 </details>
 {{end}}
 {{else if eq .ComparisonState "failed"}}Could not compare managed files
