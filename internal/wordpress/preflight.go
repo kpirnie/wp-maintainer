@@ -19,7 +19,7 @@ func InspectionExecutor(queue *workflow.Queue, execution *broker.Client, siteRoo
 	return workflow.StageExecutor{
 		Demand: resources.Demand{MemoryMiB: 160},
 		Execute: func(ctx context.Context, attempt workflow.Attempt) workflow.Outcome {
-			stageCtx, cancel := context.WithTimeout(ctx, 170*time.Second)
+			stageCtx, cancel := context.WithTimeout(ctx, 205*time.Second)
 			defer cancel()
 			var result workflow.Inspection
 			installed, err := Inspect(stageCtx, siteRoot, attempt.Workspace)
@@ -38,6 +38,18 @@ func InspectionExecutor(queue *workflow.Queue, execution *broker.Client, siteRoo
 					result.OperationPending = state.OperationPending
 					result.Ahead, result.Behind, result.HasCounts = state.Ahead, state.Behind, state.HasCounts
 					checkRemoteRefs(stageCtx, queue, execution, attempt, &result)
+					files, err := execution.CompareFiles(stageCtx, attempt.SiteID, attempt.Workspace)
+					switch {
+					case err != nil:
+						result.ComparisonState = "failed"
+						log.Printf("staging inspection for site %d could not compare the production snapshot", attempt.SiteID)
+					case !files.Configured:
+						result.ComparisonState = "not_configured"
+					default:
+						result.ComparisonState = "compared"
+						result.FilesAdded, result.FilesModified = files.Added, files.Modified
+						result.FilesRemoved, result.FilesReplaced = files.Removed, files.Replaced
+					}
 				}
 			}
 			if ctx.Err() != nil {

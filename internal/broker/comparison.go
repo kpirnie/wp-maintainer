@@ -1,0 +1,66 @@
+// WP Maintainer - WordPress maintenance orchestration.
+// Copyright (c) 2026 Kevin Pirnie <iam`kevinpirnie.com>
+// Licensed under the MIT License. See LICENSE for the full license text.
+
+package broker
+
+import (
+	"context"
+	"time"
+
+	"github.com/kpirnie/wp-maintainer/internal/managedfiles"
+)
+
+const comparisonRoute = "/v1/files/comparison"
+
+// FileComparison summarizes managed file changes against a registered production snapshot.
+type FileComparison struct {
+	Configured bool `json:"configured"`
+	Added      int  `json:"added"`
+	Modified   int  `json:"modified"`
+	Removed    int  `json:"removed"`
+	Replaced   int  `json:"replaced"`
+}
+
+func compareSnapshot(ctx context.Context, site Site) (FileComparison, error) {
+	if site.Source == "" {
+		return FileComparison{}, nil
+	}
+	if err := safeDirectory(site.Source); err != nil {
+		return FileComparison{}, err
+	}
+	if err := safeWorkspace(site.Host); err != nil {
+		return FileComparison{}, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+
+	changes, err := managedfiles.Compare(ctx, site.Source, site.Host, managedfiles.Budget{
+		Entries: 100000,
+		Bytes:   2 << 30,
+	})
+	if err != nil {
+		return FileComparison{}, err
+	}
+	result := FileComparison{Configured: true}
+	for _, change := range changes {
+		switch change.Kind {
+		case managedfiles.Added:
+			result.Added++
+		case managedfiles.Modified:
+			result.Modified++
+		case managedfiles.Removed:
+			result.Removed++
+		case managedfiles.Replaced:
+			result.Replaced++
+		}
+	}
+	return result, nil
+}
+
+// CompareFiles requests a read-only comparison with the site's registered snapshot.
+func (c *Client) CompareFiles(ctx context.Context, siteID int64, path string) (FileComparison, error) {
+	var result FileComparison
+	err := c.call(ctx, comparisonRoute, request{SiteID: siteID, Path: path}, &result)
+	return result, err
+}

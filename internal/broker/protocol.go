@@ -28,6 +28,7 @@ type Site struct {
 	ID          int64   `json:"id"`
 	Application string  `json:"application_path"`
 	Host        string  `json:"host_path"`
+	Source      string  `json:"source_path,omitempty"`
 	Remote      *Remote `json:"remote,omitempty"`
 }
 
@@ -79,8 +80,15 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		if err := safeWorkspace(site.Host); err != nil {
 			return nil, fmt.Errorf("validate broker site %d: %w", site.ID, err)
 		}
+		if site.Source != "" {
+			if err := safeDirectory(site.Source); err != nil || overlap(site.Source, site.Host) {
+				return nil, fmt.Errorf("validate production snapshot registration for site %d", site.ID)
+			}
+		}
 		for _, previous := range registered {
-			if overlap(site.Host, previous.Host) || overlap(site.Application, previous.Application) {
+			if overlap(site.Host, previous.Host) || overlap(site.Application, previous.Application) ||
+				(site.Source != "" && overlap(site.Source, previous.Host)) ||
+				(previous.Source != "" && overlap(previous.Source, site.Host)) {
 				return nil, errors.New("overlapping broker site registrations")
 			}
 		}
@@ -182,6 +190,24 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		}
 		state.LocalUpdates = localUpdates
 		writeBrokerJSON(w, state)
+	})
+	handle(comparisonRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
+		var input request
+		if err := decode(bytes.NewReader(data), &input); err != nil {
+			http.Error(w, "Invalid comparison request", http.StatusBadRequest)
+			return
+		}
+		site, ok := siteFor(w, input)
+		if !ok {
+			return
+		}
+		result, err := compareSnapshot(r.Context(), site)
+		if err != nil {
+			log.Printf("broker production comparison for site %d: %v", site.ID, err)
+			http.Error(w, "Production comparison failed", http.StatusBadGateway)
+			return
+		}
+		writeBrokerJSON(w, result)
 	})
 	return mux, nil
 }

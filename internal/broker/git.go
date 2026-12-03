@@ -232,7 +232,7 @@ func (e Engine) remove(ctx context.Context, name string) error {
 	return exec.CommandContext(ctx, e.Binary, "rm", "--force", "--ignore", name).Run()
 }
 
-func safeWorkspace(workspace string) error {
+func safeDirectory(workspace string) error {
 	if !filepath.IsAbs(workspace) || filepath.Clean(workspace) != workspace || workspace == "/" ||
 		strings.ContainsAny(workspace, ",:\"\r\n\x00") {
 		return errors.New("invalid broker workspace")
@@ -254,11 +254,20 @@ func safeWorkspace(workspace string) error {
 		}
 		path = filepath.Dir(path)
 	}
-	for _, path := range []string{workspace, filepath.Join(workspace, ".git")} {
-		info, err := os.Lstat(path)
-		if err != nil || !info.IsDir() {
-			return errors.New("broker requires a real checkout directory and Git directory")
-		}
+	info, err := os.Lstat(workspace)
+	if err != nil || !info.IsDir() {
+		return errors.New("broker requires a real workspace directory")
+	}
+	return nil
+}
+
+func safeWorkspace(workspace string) error {
+	if err := safeDirectory(workspace); err != nil {
+		return err
+	}
+	info, err := os.Lstat(filepath.Join(workspace, ".git"))
+	if err != nil || !info.IsDir() {
+		return errors.New("broker requires a real Git directory")
 	}
 	if _, err := os.Lstat(filepath.Join(workspace, ".gitmodules")); !os.IsNotExist(err) {
 		return errors.New("broker preflight requires a checkout without submodules")

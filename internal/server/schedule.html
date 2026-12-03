@@ -193,6 +193,14 @@
 <dl class="profile"><dt>Status</dt><dd><span class="badge">{{.State}}</span>{{if .Blackout}} · Held by a blackout{{end}}</dd>
 <dt>Queued</dt><dd><time datetime="{{.QueuedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{.QueuedAt.Format "Jan 2, 2006 15:04:05 MST"}}</time></dd>
 {{with .Result}}
+{{if .ComparisonState}}
+<dt>Production snapshot</dt><dd>
+{{if eq .ComparisonState "compared"}}
+{{.FilesAdded}} to add · {{.FilesModified}} to update · {{.FilesRemoved}} to remove · {{.FilesReplaced}} to replace
+{{else if eq .ComparisonState "failed"}}Could not compare managed files
+{{else}}No snapshot registered in the broker{{end}}
+</dd>
+{{end}}
 {{if .CoreVersion}}<dt>WordPress</dt><dd>{{.CoreVersion}} · {{.Plugins}} plugins · {{.Themes}} themes</dd>{{end}}
 {{if eq .Failure "wordpress"}}<dt>WordPress</dt><dd>Could not read the staging installation.</dd>{{end}}
 {{if eq .Failure "git"}}<dt>Git</dt><dd>The execution broker could not inspect the checkout.</dd>{{end}}

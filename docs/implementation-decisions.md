@@ -133,6 +133,10 @@ Replace the example address with the approved endpoint's IP. The checkout's conf
 
 The inspection displays the advertised commits and marks missing branches or failed verification as unsuccessful while retaining the local checkout result. Sites without a remote registration still receive local inspection results. Checkout readiness flags pending changes, detached or unborn HEAD, an unexpected staging branch, missing or unverified remote heads, and a local commit that differs from public staging. The inspection also checks the exact dated updates branch locally and in the remote advertisement. Its name uses the saved updates prefix and the date the inspection was queued in UTC, in MMDDYYYY format. This is an observation for the inspection date. A maintenance run will need to check its own branch immediately before creating it. Branch discovery makes a read-only request for refs. The broker compares the advertised staging commit against the inspected local commit using the checkout’s existing Git objects. A shallow checkout or missing objects leave the relationship unknown for differing commits. Fetching objects and Docker-based broker execution remain pending.
 
+## Compare a production snapshot
+
+The broker registry can also specify a site’s source_path. Point it to a host-managed, read-only WordPress snapshot with protected ancestors, outside all registered staging workspaces. Restart the broker after updating its registry. Staging inspections compare the snapshot to the checkout and report how many managed paths would be added, updated, removed, or replaced. Unmanaged paths are excluded. The comparison reads up to 100,000 directory entries and hashes up to 2 GiB across both trees within a 30-second budget. Maintenance preflight fails if a configured comparison cannot complete.
+
 ## Milestone status
 
 - Complete — repository inventory, application boundaries, and source-level inspection of both integrations.

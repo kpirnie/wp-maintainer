@@ -16,6 +16,8 @@ const StagingInspection = "inspect_staging"
 
 // Inspection contains a site's collected WordPress and Git observations.
 type Inspection struct {
+	ComparisonState                                        string
+	FilesAdded, FilesModified, FilesRemoved, FilesReplaced int
 	OperationPending                                       bool
 	UpdatesBranch, LocalUpdates, RemoteUpdates             string
 	StagingRelation                                        string
@@ -72,7 +74,7 @@ func (i Inspection) CheckoutIssues() []string {
 
 // BlocksMaintenance reports whether the saved staging checks allow maintenance to proceed.
 func (i Inspection) BlocksMaintenance() bool {
-	return i.Failure != "" || i.RemoteState != "verified" || i.Head == "" ||
+	return i.Failure != "" || i.ComparisonState == "failed" || i.RemoteState != "verified" || i.Head == "" ||
 		len(i.CheckoutIssues()) != 0 || i.LocalUpdates != "clear" || i.RemoteUpdates != "clear"
 }
 
@@ -95,13 +97,15 @@ func (q *Queue) SaveInspection(ctx context.Context, attemptID int64, value Inspe
 			attempt_id, core_version, plugin_count, theme_count, git_head, git_branch,
 			git_dirty, git_detached, git_unborn, git_upstream, git_ahead, git_behind, git_has_counts, failure,
 			remote_state, production_ref, staging_ref, production_head, staging_head, staging_relation,
-			updates_branch, local_updates, remote_updates, preflight_blocked, git_operation_pending
+			updates_branch, local_updates, remote_updates, preflight_blocked, git_operation_pending,
+			comparison_state, files_added, files_modified, files_removed, files_replaced
 		)
-		SELECT a.id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+		SELECT a.id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
 		FROM run_attempts a JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
 		WHERE a.id = ? AND a.status = 'running' AND s.name IN (?, ?)`,
 		value.CoreVersion, value.Plugins, value.Themes, value.Head, value.Branch, value.Dirty, value.Detached,
-		value.Unborn, value.Upstream, value.Ahead, value.Behind, value.HasCounts, value.Failure, value.RemoteState, value.ProductionRef, value.StagingRef, value.ProductionHead, value.StagingHead, value.StagingRelation, value.UpdatesBranch, value.LocalUpdates, value.RemoteUpdates, value.BlocksMaintenance(), value.OperationPending, attemptID, StagingInspection, MaintenancePreflight)
+		value.Unborn, value.Upstream, value.Ahead, value.Behind, value.HasCounts, value.Failure, value.RemoteState, value.ProductionRef, value.StagingRef, value.ProductionHead, value.StagingHead, value.StagingRelation, value.UpdatesBranch, value.LocalUpdates, value.RemoteUpdates, value.BlocksMaintenance(), value.OperationPending,
+		value.ComparisonState, value.FilesAdded, value.FilesModified, value.FilesRemoved, value.FilesReplaced, attemptID, StagingInspection, MaintenancePreflight)
 	if err != nil {
 		return err
 	}
@@ -181,11 +185,13 @@ func readInspection(ctx context.Context, tx *sql.Tx, attempt int64) (*Inspection
 		SELECT core_version,plugin_count,theme_count,git_head,git_branch,git_dirty,git_detached,
 			git_unborn,git_upstream,git_ahead,git_behind,git_has_counts,failure,
 			remote_state,production_ref,staging_ref,production_head,staging_head,staging_relation,
-			updates_branch,local_updates,remote_updates,git_operation_pending
+			updates_branch,local_updates,remote_updates,git_operation_pending,
+			comparison_state,files_added,files_modified,files_removed,files_replaced
 		FROM staging_inspections WHERE attempt_id = ?`, attempt).
 		Scan(&i.CoreVersion, &i.Plugins, &i.Themes, &i.Head, &i.Branch, &i.Dirty, &i.Detached,
 			&i.Unborn, &i.Upstream, &i.Ahead, &i.Behind, &i.HasCounts, &i.Failure,
-			&i.RemoteState, &i.ProductionRef, &i.StagingRef, &i.ProductionHead, &i.StagingHead, &i.StagingRelation, &i.UpdatesBranch, &i.LocalUpdates, &i.RemoteUpdates, &i.OperationPending)
+			&i.RemoteState, &i.ProductionRef, &i.StagingRef, &i.ProductionHead, &i.StagingHead, &i.StagingRelation, &i.UpdatesBranch, &i.LocalUpdates, &i.RemoteUpdates, &i.OperationPending,
+			&i.ComparisonState, &i.FilesAdded, &i.FilesModified, &i.FilesRemoved, &i.FilesReplaced)
 	if err != nil {
 		return nil, err
 	}
