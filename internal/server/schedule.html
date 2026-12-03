@@ -3,45 +3,143 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Schedule · {{.Title}} · WP Maintainer</title>
+<title>{{.Title}} · WP Maintainer</title>
 {{template "styles"}}
 </head>
 <body>
-{{template "masthead" "site"}}
-<main class="narrow">
-<div class="panel">
-<a href="/">Sites</a>
-<h1>{{.Title}} schedule</h1>
+{{template "masthead" (printf "sites-%s" .ActorRole)}}
+<main class="workspace">
+{{template "sidebar" .Sidebar}}
+<div class="stack">
+<section class="panel">
+<header class="panel-heading">
+<div><p class="muted">{{if .Site}}Site · {{.SiteInfo.ClientName}}{{else}}Client{{end}}</p><h1>{{.Title}}</h1></div>
+<div class="actions">
+{{if and .CanEdit (not .Archived)}}<button class="secondary" type="button" data-dialog="edit-details">{{template "icon" "edit"}}Edit details</button>{{end}}
+{{template "status-controls" .Controls}}
+</div>
+</header>
+<dl class="profile">
+<dt>Status</dt><dd><span class="badge">{{if .Site}}{{.SiteInfo.Status}}{{else}}{{.Controls.State}}{{end}}</span></dd>
+{{if .Site}}
+<dt>Client</dt><dd>{{.SiteInfo.ClientName}}</dd>
+{{if .CanEdit}}
+<dt>Production</dt><dd>{{if .SiteSettings.Settings.LiveURL}}{{.SiteSettings.Settings.LiveURL}}{{else}}Unconfigured{{end}}</dd>
+<dt>Local staging</dt><dd>{{if .SiteSettings.Settings.LocalURL}}{{.SiteSettings.Settings.LocalURL}}{{else}}Unconfigured{{end}}</dd>
+<dt>Public staging</dt><dd>{{if .SiteSettings.Settings.PublicStagingURL}}{{.SiteSettings.Settings.PublicStagingURL}}{{else}}Unconfigured{{end}}</dd>
+{{end}}
+{{else}}
+<dt>Contact</dt><dd>{{if .Profile.ContactName}}{{.Profile.ContactName}}{{else}}—{{end}}</dd>
+<dt>Email</dt><dd>{{if .Profile.ContactEmail}}{{.Profile.ContactEmail}}{{else}}—{{end}}</dd>
+{{if .Profile.Notes}}<dt>Notes</dt><dd class="notes">{{.Profile.Notes}}</dd>{{end}}
+{{end}}
+</dl>
+</section>
+
+{{if .CanEdit}}
+<section class="panel">
+<header class="panel-heading"><h2>Scheduling</h2>
+{{if not .Archived}}<button class="secondary" type="button" data-dialog="schedule-editor">{{template "icon" "calendar"}}Edit schedule</button>{{end}}
+</header>
+<dl class="profile">
+<dt>Schedule</dt><dd>{{if eq .Mode "inherit"}}Inherited from client{{else if eq .Mode "on"}}Custom{{else}}Off{{end}}</dd>
+<dt>Next occurrence</dt><dd>{{if .Next}}<time datetime="{{.Next}}">{{.Next}}</time> (UTC){{else}}None scheduled{{end}}</dd>
+</dl>
+</section>
+{{end}}
+
+{{if .Site}}
+{{if .CanEdit}}
+<section class="panel">
+<header class="panel-heading"><h2>WordPress &amp; Git</h2>
+{{if not .Archived}}<button class="secondary" type="button" data-dialog="site-settings">{{template "icon" "settings"}}Edit configuration</button>{{end}}</header>
+{{with .SiteSettings.Settings}}
+<dl class="profile"><dt>Workspace</dt><dd>{{if .Workspace}}<code>{{.Workspace}}</code>{{else}}Unconfigured{{end}}</dd>
+<dt>Remote</dt><dd>{{.GitRemote}}</dd><dt>Production branch</dt><dd>{{.ProductionBranch}}</dd>
+<dt>Staging branch</dt><dd>{{.StagingBranch}}</dd><dt>Updates prefix</dt><dd>{{.UpdatesPrefix}}</dd></dl>
+{{if .Workspace}}
+<div class="actions"><a class="button secondary" href="/sites/{{$.SiteInfo.ID}}/installation">{{template "icon" "sites"}}Installed versions</a>
+{{if and $.SiteSettings.HasBroker (not $.Archived)}}<button type="button" class="secondary" data-dialog="git-check">{{template "icon" "check"}}Check Git checkout</button>{{end}}</div>
+{{end}}
+{{end}}
+</section>
+{{end}}
+{{else}}
+<section class="panel">
+<header class="panel-heading"><h2>Sites</h2>{{if not .Archived}}<button type="button" data-dialog="client-site">{{template "icon" "plus"}}Add site</button>{{end}}</header>
+{{template "site-table" .Sites}}
+</section>
+{{end}}
+</div>
+
+{{if and .CanEdit (not .Archived)}}
+<dialog id="edit-details" aria-labelledby="edit-details-title">
+<header class="panel-heading"><h2 id="edit-details-title">Edit {{if .Site}}site{{else}}client{{end}} details</h2>{{template "dialog-close"}}</header>
+<form method="post" action="{{if .Site}}/sites/{{.SiteInfo.ID}}{{else}}/clients/{{.ClientID}}{{end}}/details">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<label>Name<input name="name" value="{{.Title}}" maxlength="128" required></label>
+{{if not .Site}}
+<label>Contact name<input name="contact_name" value="{{.Profile.ContactName}}" maxlength="128"></label>
+<label>Contact email<input type="email" name="contact_email" value="{{.Profile.ContactEmail}}" maxlength="254"></label>
+<label>Notes<textarea name="notes" maxlength="2000" rows="4">{{.Profile.Notes}}</textarea></label>
+{{end}}
+<button type="submit">{{template "icon" "check"}}Save details</button>
+</form>
+</dialog>
+<dialog id="schedule-editor" aria-labelledby="schedule-editor-title"{{if .Message}} data-reopen{{end}}>
+<header class="panel-heading"><h2 id="schedule-editor-title">Edit schedule</h2>{{template "dialog-close"}}</header>
 {{if .Message}}<p role="alert">{{.Message}}</p>{{end}}
-{{if .Next}}<p>Next occurrence <time datetime="{{.Next}}">{{.Next}}</time> (UTC)</p>{{else}}<p>No upcoming occurrence.</p>{{end}}
+{{template "schedule-form" .}}
+</dialog>
+{{if .Site}}
+<dialog id="site-settings" aria-labelledby="site-settings-title">
+<header class="panel-heading"><h2 id="site-settings-title">Edit site configuration</h2>{{template "dialog-close"}}</header>
+{{template "configuration-form" .SiteSettings}}
+</dialog>
+{{if and .SiteSettings.HasBroker .SiteSettings.Settings.Workspace}}
+<dialog id="git-check" aria-labelledby="git-check-title">
+<header class="panel-heading"><h2 id="git-check-title">Check Git checkout</h2>{{template "dialog-close"}}</header>
+<form method="post" action="/sites/{{.SiteInfo.ID}}/git-preflight">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<button type="submit">{{template "icon" "check"}}Run Git check</button>
+</form>
+</dialog>
+{{end}}
+{{else}}
+<dialog id="client-site" aria-labelledby="client-site-title">
+<header class="panel-heading"><h2 id="client-site-title">Add site</h2>{{template "dialog-close"}}</header>
+<form method="post" action="/sites">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="client" value="{{.ClientID}}">
+<label>Site name<input name="name" maxlength="128" required></label>
+<button type="submit">{{template "icon" "plus"}}Add site</button>
+</form>
+</dialog>
+{{end}}
+{{end}}
+</main>
+</body>
+</html>
+
+{{define "schedule-form"}}
 <form method="post" action="{{.Path}}">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
-<fieldset{{if .Archived}} disabled{{end}}>
 <label for="mode">Schedule</label>
 <select id="mode" name="mode">
 {{if .Site}}<option value="inherit"{{if eq .Mode "inherit"}} selected{{end}}>Inherit the client schedule</option>{{end}}
 <option value="off"{{if eq .Mode "off"}} selected{{end}}>Off</option>
 <option value="on"{{if eq .Mode "on"}} selected{{end}}>Use the recurrence below</option>
 </select>
-<label for="first-date">First date</label>
-<input id="first-date" type="date" name="first_date" value="{{.Spec.FirstDate}}">
-<label for="local-time">Local time</label>
-<input id="local-time" type="time" name="local_time" value="{{.Spec.LocalTime}}">
-<label for="time-zone">IANA time zone</label>
-<input id="time-zone" name="time_zone" value="{{.Spec.TimeZone}}" maxlength="128">
+<label>First date <input type="date" name="first_date" value="{{.Spec.FirstDate}}"></label>
+<label>Local time <input type="time" name="local_time" value="{{.Spec.LocalTime}}"></label>
+<label>IANA time zone <input name="time_zone" value="{{.Spec.TimeZone}}" maxlength="128"></label>
 <label for="frequency">Frequency</label>
 <select id="frequency" name="frequency">
 <option value="daily"{{if eq .Spec.Frequency "daily"}} selected{{end}}>Daily</option>
 <option value="weekly"{{if eq .Spec.Frequency "weekly"}} selected{{end}}>Weekly</option>
 <option value="monthly"{{if eq .Spec.Frequency "monthly"}} selected{{end}}>Monthly</option>
 </select>
-<label for="interval">Repeat every</label>
-<input id="interval" type="number" name="interval" value="{{.Spec.Interval}}" min="1" max="366">
-<button type="submit">Save schedule</button>
-</fieldset>
+<label>Repeat every <input type="number" name="interval" value="{{.Spec.Interval}}" min="1" max="366"></label>
+<button type="submit">{{template "icon" "check"}}Save schedule</button>
 </form>
-{{template "status-controls" .Controls}}
-</div>
-</main>
-</body>
-</html>
+{{end}}

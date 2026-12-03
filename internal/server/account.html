@@ -29,64 +29,58 @@
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <label for="setup-password">Password</label>
 <input id="setup-password" name="password" type="password" autocomplete="new-password" minlength="12" required>
-<button type="submit">Set password</button>
+<button type="submit">{{template "icon" "check"}}Set password</button>
 </form>
 {{else if .Actor}}
+<div class="workspace">
+{{template "sidebar" .Sidebar}}
+<div class="stack">
 <header class="page-heading">
 <div><h1>Sites</h1><p>Signed in as <strong>{{.Actor.Username}}</strong> · {{.Actor.Role}}</p></div>
+<div class="actions">
+{{if eq .Actor.Role "admin"}}<button type="button" data-dialog="new-client">{{template "icon" "plus"}}Add client</button>{{end}}
+{{if .Sidebar.Clients}}<button class="secondary" type="button" data-dialog="new-site">{{template "icon" "plus"}}Add site</button>{{end}}
 <form action="/logout" method="post">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
-<button class="secondary" type="submit">Sign out</button>
+<button class="secondary" type="submit">{{template "icon" "exit"}}Sign out</button>
 </form>
+</div>
 </header>
 {{if .Message}}<p role="alert">{{.Message}}</p>{{end}}
-<div class="layout">
-<section class="panel" aria-labelledby="sites-heading">
-<h2 id="sites-heading">Site inventory</h2>
-{{if .Sites}}
-<div class="table-scroll"><table>
-<thead><tr><th scope="col">Site</th><th scope="col">Client</th><th scope="col">Status</th><th scope="col">Access</th></tr></thead>
-<tbody>{{range .Sites}}<tr><td>{{.Name}}</td><td>{{.ClientName}}</td><td>{{if eq .ClientStatus "active"}}{{.Status}}{{else}}Client {{.ClientStatus}}{{end}}</td><td>{{if .CanManage}}<a href="/sites/{{.ID}}/configuration">Settings</a> · <a href="/sites/{{.ID}}/schedule">Schedule</a> · <a href="/sites/{{.ID}}/installation">Installed versions</a>{{else}}Read only{{end}}</td></tr>{{end}}</tbody>
-</table></div>
-{{else}}<p>No sites on this page.</p>{{end}}
-{{if .SiteAfter}}<a href="/?clients_after={{.ClientAfter}}">First site page</a>{{end}}
-{{if .NextSite}}<a href="/?sites_after={{.NextSite}}&amp;clients_after={{.ClientAfter}}">Next site page</a>{{end}}
+<section class="panel">
+<h2>Site inventory</h2>
+{{template "site-table" .Sites}}
+<nav class="page-links" aria-label="Site pages">
+{{if .SiteAfter}}<a href="/">First page</a>{{end}}
+{{if .NextSite}}<a href="/?sites_after={{.NextSite}}">Next page</a>{{end}}
+</nav>
 </section>
-<div class="stack">
-{{if .Clients}}
-<section class="panel" aria-labelledby="client-schedules">
-<h2 id="client-schedules">Client schedules</h2>
-<ul>{{range .Clients}}<li><a href="/clients/{{.ID}}/schedule">{{.Name}}</a></li>{{end}}</ul>
-</section>
-<section class="panel" aria-labelledby="add-site">
-<h2 id="add-site">Add site</h2>
+</div>
+</div>
+{{if eq .Actor.Role "admin"}}
+<dialog id="new-client" aria-labelledby="new-client-title">
+<header class="panel-heading"><h2 id="new-client-title">Add client</h2>{{template "dialog-close"}}</header>
+<form action="/clients" method="post">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<label>Client name<input name="name" maxlength="128" required></label>
+<button type="submit">{{template "icon" "plus"}}Add client</button>
+</form>
+</dialog>
+{{end}}
+{{if .Sidebar.Clients}}
+<dialog id="new-site" aria-labelledby="new-site-title">
+<header class="panel-heading"><h2 id="new-site-title">Add site</h2>{{template "dialog-close"}}</header>
 <form action="/sites" method="post">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <label for="client">Client</label>
 <select id="client" name="client" required>
-{{range .Clients}}<option value="{{.ID}}"{{if eq .Status "archived"}} disabled{{end}}>{{.Name}}</option>{{end}}
+{{range .Sidebar.Clients}}<option value="{{.ID}}"{{if eq .Status "archived"}} disabled{{end}}>{{.Name}}</option>{{end}}
 </select>
-<label for="site-name">Site name</label>
-<input id="site-name" name="name" maxlength="128" required>
-<button type="submit">Add site</button>
+<label>Site name<input name="name" maxlength="128" required></label>
+<button type="submit">{{template "icon" "plus"}}Add site</button>
 </form>
-</section>
+</dialog>
 {{end}}
-{{if .ClientAfter}}<a href="/?sites_after={{.SiteAfter}}">First client page</a>{{end}}
-{{if .NextClient}}<a href="/?clients_after={{.NextClient}}&amp;sites_after={{.SiteAfter}}">Next client page</a>{{end}}
-{{if eq .Actor.Role "admin"}}
-<section class="panel" aria-labelledby="add-client">
-<h2 id="add-client">Add client</h2>
-<form action="/clients" method="post">
-<input type="hidden" name="csrf" value="{{.CSRF}}">
-<label for="client-name">Client name</label>
-<input id="client-name" name="name" maxlength="128" required>
-<button type="submit">Add client</button>
-</form>
-</section>
-{{end}}
-</div>
-</div>
 {{else}}
 {{if .Message}}<p role="alert">{{.Message}}</p>{{end}}
 <form action="/login" method="post">
@@ -98,7 +92,7 @@
 {{if .LocalPreview}}<p>The initial admin can leave the code blank for localhost preview.</p>{{end}}
 <label for="factor">Authenticator or recovery code</label>
 <input id="factor" name="factor" autocomplete="one-time-code" maxlength="64"{{if not .LocalPreview}} required{{end}}>
-<button type="submit">Sign in</button>
+<button type="submit">{{template "icon" "exit"}}Sign in</button>
 </form>
 {{end}}
 {{if not .Actor}}</section>{{end}}
@@ -108,6 +102,7 @@
 
 {{define "styles"}}
 <link rel="stylesheet" href="/assets/theme.css">
+<script src="/assets/dialogs.js" defer></script>
 <link rel="icon" href="/assets/icon.png" type="image/png">
 {{end}}
 
@@ -125,17 +120,69 @@
 </header>
 {{end}}
 
+{{define "sidebar"}}
+<aside class="panel sidebar" aria-label="Workspace navigation">
+<nav aria-label="Workspace"><a href="/">{{template "icon" "sites"}}All sites</a>{{if .Accounts}}<a href="/accounts" aria-current="page">{{template "icon" "account"}}Accounts</a>{{end}}</nav>
+{{if .Clients}}
+<label for="sidebar-search">Find a client</label>
+<input id="sidebar-search" type="search" placeholder="Search clients" data-nav-search>
+{{end}}
+<h2>Client schedules</h2>
+<nav aria-label="Clients">{{range .Clients}}<a data-nav-item href="/clients/{{.ID}}"{{if eq .ID $.ClientID}} aria-current="page"{{end}}>{{.Name}}</a>{{else}}<p class="muted">No clients to show.</p>{{end}}</nav>
+</aside>
+{{end}}
+
+{{define "site-table"}}
+{{if .}}
+<div class="table-scroll"><table>
+<thead><tr><th scope="col">Site</th><th scope="col">Client</th><th scope="col">Status</th></tr></thead>
+<tbody>{{range .}}<tr><td><a href="/sites/{{.ID}}">{{.Name}}</a></td><td>{{.ClientName}}</td>
+<td><span class="badge">{{if eq .ClientStatus "active"}}{{.Status}}{{else}}Client {{.ClientStatus}}{{end}}</span></td></tr>{{end}}</tbody>
+</table></div>
+{{else}}<p class="muted">No sites yet.</p>{{end}}
+{{end}}
+
 {{define "status-controls"}}
 {{if .Allowed}}
+<button type="button" class="secondary" data-dialog="change-status">{{template "icon" "settings"}}{{if eq .State "archived"}}Restore{{else}}Change status{{end}}</button>
+{{if ne .State "archived"}}<button type="button" class="danger" data-dialog="delete-record">{{template "icon" "delete"}}Delete</button>{{end}}
+<dialog id="change-status" aria-labelledby="change-status-title">
+<header class="panel-heading"><h2 id="change-status-title">Change maintenance status</h2>{{template "dialog-close"}}</header>
 <form action="{{.Path}}" method="post">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
-{{if eq .State "archived"}}
-<button name="status" value="disabled" type="submit">Restore as disabled</button>
-{{else}}
-{{if eq .State "active"}}<button name="status" value="disabled" type="submit">Disable maintenance</button>
-{{else}}<button name="status" value="active" type="submit">Enable maintenance</button>{{end}}
-<button name="status" value="archived" type="submit">Archive</button>
-{{end}}
+{{if eq .State "archived"}}<button name="status" value="disabled" type="submit">{{template "icon" "check"}}Restore as disabled</button>
+{{else if eq .State "active"}}<button name="status" value="disabled" type="submit">{{template "icon" "check"}}Disable maintenance</button>
+{{else}}<button name="status" value="active" type="submit">{{template "icon" "check"}}Enable maintenance</button>{{end}}
 </form>
+</dialog>
+{{if ne .State "archived"}}
+<dialog id="delete-record" aria-labelledby="delete-record-title">
+<header class="panel-heading"><h2 id="delete-record-title">Delete from maintenance</h2>{{template "dialog-close"}}</header>
+<p>This archives the record and pauses future maintenance. Existing data and history are kept for restoration.</p>
+<form action="{{.Path}}" method="post">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<button class="danger" name="status" value="archived" type="submit">{{template "icon" "delete"}}Archive record</button>
+</form>
+</dialog>
 {{end}}
+{{end}}
+{{end}}
+
+{{define "dialog-close"}}
+<form method="dialog"><button class="secondary icon-button" type="submit" aria-label="Close dialog">{{template "icon" "close"}}</button></form>
+{{end}}
+
+{{define "icon"}}
+<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+{{if eq . "plus"}}<path d="M12 5v14M5 12h14"/>
+{{else if eq . "edit"}}<path d="m14 6 4 4M4 20l4-.8L20 7l-3-3L5 16z"/>
+{{else if eq . "delete"}}<path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/>
+{{else if eq . "calendar"}}<rect x="4" y="6" width="16" height="14" rx="2"/><path d="M8 4v4m8-4v4M4 11h16"/>
+{{else if eq . "sites"}}<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18m-14-2h.01"/>
+{{else if eq . "account"}}<circle cx="12" cy="8" r="3"/><path d="M5 19c0-4 3-6 7-6s7 2 7 6"/>
+{{else if eq . "settings"}}<path d="M4 7h16M4 12h16M4 17h16M8 5v4m8 1v4m-5 1v4"/>
+{{else if eq . "exit"}}<path d="M13 5h6v14h-6M4 12h11m-3-3 3 3-3 3"/>
+{{else if eq . "close"}}<path d="m6 6 12 12M18 6 6 18"/>
+{{else}}<path d="m5 12 4 4L19 6"/>{{end}}
+</svg>
 {{end}}

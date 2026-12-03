@@ -7,13 +7,37 @@
 {{template "styles"}}
 </head>
 <body>
-{{template "masthead" "site"}}
-<main class="narrow">
+{{template "masthead" (printf "sites-%s" .ActorRole)}}
+<main class="workspace">
+{{template "sidebar" .Sidebar}}
 <div class="panel">
-<a href="/">Sites</a>
+<a href="/sites/{{.Site.ID}}">Site details</a>
 <h1>{{.Site.Name}}</h1>
 <p>{{.Site.ClientName}} · {{.Site.Status}}{{if ne .Site.ClientStatus "active"}} · Client {{.Site.ClientStatus}}{{end}}</p>
 {{if .Message}}<p role="alert">{{.Message}}</p>{{end}}
+<button type="button" class="secondary" data-dialog="site-settings">{{template "icon" "settings"}}Edit configuration</button>
+<dialog id="site-settings" aria-labelledby="site-settings-title"{{if .Message}} data-reopen{{end}}>
+<header class="panel-heading"><h2 id="site-settings-title">Edit site configuration</h2>{{template "dialog-close"}}</header>
+{{template "configuration-form" .}}
+</dialog>
+
+{{if .Settings.Revision}}
+<p>Saved revision {{.Settings.Revision}}</p>
+{{if and .HasBroker (not .Archived)}}
+<button type="button" class="secondary" data-dialog="legacy-git-check">{{template "icon" "check"}}Check Git checkout</button>
+<dialog id="legacy-git-check" aria-label="Check Git checkout"><header class="panel-heading"><h2>Check Git checkout</h2>{{template "dialog-close"}}</header><form action="/sites/{{.Site.ID}}/git-preflight" method="post">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<button type="submit">{{template "icon" "check"}}Check Git checkout</button>
+</form>
+{{end}}
+{{end}}
+{{template "status-controls" .Controls}}
+</div>
+</main>
+</body>
+</html>
+
+{{define "configuration-form"}}
 <form action="/sites/{{.Site.ID}}/configuration" method="post">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <input type="hidden" name="revision" value="{{.Settings.Revision}}">
@@ -35,20 +59,7 @@
 <input id="staging-branch" name="staging_branch" value="{{.Settings.StagingBranch}}" maxlength="128" required>
 <label for="updates-prefix">Updates branch prefix</label>
 <input id="updates-prefix" name="updates_prefix" value="{{.Settings.UpdatesPrefix}}" maxlength="128" required>
-<button type="submit">Save settings</button>
+<button type="submit">{{template "icon" "check"}}Save settings</button>
 </fieldset>
 </form>
-{{if .Settings.Revision}}
-<p>Saved revision {{.Settings.Revision}}</p>
-{{if and .HasBroker (not .Archived)}}
-<form action="/sites/{{.Site.ID}}/git-preflight" method="post">
-<input type="hidden" name="csrf" value="{{.CSRF}}">
-<button type="submit">Check Git checkout</button>
-</form>
 {{end}}
-{{end}}
-{{template "status-controls" .Controls}}
-</div>
-</main>
-</body>
-</html>

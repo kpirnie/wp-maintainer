@@ -5,6 +5,7 @@
 package server
 
 import (
+	"context"
 	_ "embed"
 	"errors"
 	"log"
@@ -20,16 +21,24 @@ import (
 var scheduleHTML string
 
 type schedulePage struct {
-	Title    string
-	Path     string
-	CSRF     string
-	Mode     string
-	Site     bool
-	Spec     schedule.Spec
-	Next     string
-	Message  string
-	Archived bool
-	Controls statusControls
+	Title        string
+	Path         string
+	CSRF         string
+	Mode         string
+	Site         bool
+	Spec         schedule.Spec
+	Next         string
+	Message      string
+	Archived     bool
+	Controls     statusControls
+	Sidebar      sidebarView
+	Profile      inventory.ClientDetails
+	SiteInfo     inventory.Site
+	SiteSettings configurationPage
+	Sites        []inventory.Site
+	ClientID     int64
+	CanEdit      bool
+	ActorRole    string
 }
 
 func (s *server) calendar(w http.ResponseWriter, r *http.Request) {
@@ -49,30 +58,52 @@ func (s *server) calendar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	page := schedulePage{Path: r.URL.Path, Site: isSite}
+	page := schedulePage{Path: detailPath(r.PathValue("scope"), id) + "/schedule", Site: isSite, ActorRole: actor.Role}
+	page.Sidebar, err = s.sidebar(r, actor.ID)
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
 	var selected, inherited *schedule.Entry
 	var maintenanceEnabled bool
 	if isSite {
 		var site inventory.Site
 		site, err = s.inventory.SiteAccess(r.Context(), actor.ID, id)
-		if err == nil && !site.CanManage {
-			err = inventory.ErrForbidden
-		}
 		if err == nil {
-			page.Title = site.Name
+			page.SiteInfo, page.Title, page.Sidebar.ClientID = site, site.Name, site.ClientID
 			maintenanceEnabled = site.Status == inventory.Active && site.ClientStatus == inventory.Active
 			page.Archived = site.Status == inventory.Archived || site.ClientStatus == inventory.Archived
-			var effective schedule.Effective
-			effective, err = s.schedules.ForSite(r.Context(), actor.ID, id)
-			selected, inherited = effective.Site, effective.Client
+			page.CanEdit = site.CanManage
+			if site.CanManage {
+				var effective schedule.Effective
+				effective, err = s.schedules.ForSite(r.Context(), actor.ID, id)
+				selected, inherited = effective.Site, effective.Client
+				if err == nil {
+					var settings inventory.Configuration
+					settings, err = s.inventory.Configuration(r.Context(), actor.ID, id)
+					page.SiteSettings = configurationView(actor.Role, site, settings, "")
+					page.SiteSettings.Root, page.SiteSettings.HasBroker = s.sitesRoot, s.broker != nil
+					page.Controls = page.SiteSettings.Controls
+				}
+			} else if r.Method != http.MethodGet {
+				err = inventory.ErrForbidden
+			}
 		}
 	} else {
 		var client inventory.Client
 		client, selected, err = s.schedules.ForClient(r.Context(), actor.ID, id)
-		page.Title = client.Name
-		maintenanceEnabled = client.Status == inventory.Active
-		page.Archived = client.Status == inventory.Archived
-		page.Controls = statusControls{Path: "/clients/" + strconv.FormatInt(id, 10) + "/status", State: client.Status, Allowed: actor.Role == "admin"}
+		if err == nil {
+			page.Title, page.ClientID, page.Sidebar.ClientID = client.Name, id, id
+			maintenanceEnabled = client.Status == inventory.Active
+			page.Archived, page.CanEdit = client.Status == inventory.Archived, true
+			page.Controls = statusControls{Path: detailPath("clients", id) + "/status", State: client.Status, Allowed: actor.Role == "admin"}
+			page.Profile, err = s.inventory.ClientDetails(r.Context(), actor.ID, id)
+		}
+		if err == nil {
+			page.Sites, err = collectOptions(r.Context(), actor.ID, func(ctx context.Context, memberID, after int64) ([]inventory.Site, error) {
+				return s.inventory.ClientSites(ctx, memberID, id, after)
+			}, func(site inventory.Site) int64 { return site.ID })
+		}
 	}
 	if errors.Is(err, inventory.ErrForbidden) {
 		http.NotFound(w, r)
@@ -140,7 +171,7 @@ func (s *server) calendar(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case err == nil:
-		http.Redirect(w, r, page.Path, http.StatusSeeOther)
+		http.Redirect(w, r, detailPath(r.PathValue("scope"), id), http.StatusSeeOther)
 	case errors.Is(err, inventory.ErrForbidden):
 		http.NotFound(w, r)
 	case errors.Is(err, inventory.ErrActiveRun), errors.Is(err, inventory.ErrArchived):
@@ -153,6 +184,7 @@ func (s *server) calendar(w http.ResponseWriter, r *http.Request) {
 func (s *server) renderSchedule(w http.ResponseWriter, r *http.Request, status int, page schedulePage) {
 	page.CSRF = s.csrfToken(w, r)
 	page.Controls.CSRF = page.CSRF
+	page.SiteSettings.CSRF = page.CSRF
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	if err := s.view.ExecuteTemplate(w, "schedule", page); err != nil {

@@ -15,18 +15,14 @@ import (
 
 func (s *server) loadInventory(r *http.Request, page *accountPage) error {
 	var err error
-	page.ClientAfter, _ = strconv.ParseInt(r.URL.Query().Get("clients_after"), 10, 64)
-	page.SiteAfter, _ = strconv.ParseInt(r.URL.Query().Get("sites_after"), 10, 64)
-	page.Clients, err = s.inventory.Clients(r.Context(), page.Actor.ID, page.ClientAfter)
+	page.Sidebar, err = s.sidebar(r, page.Actor.ID)
 	if err != nil {
 		return err
 	}
+	page.SiteAfter, _ = strconv.ParseInt(r.URL.Query().Get("sites_after"), 10, 64)
 	page.Sites, err = s.inventory.Sites(r.Context(), page.Actor.ID, page.SiteAfter)
 	if err != nil {
 		return err
-	}
-	if len(page.Clients) == 100 {
-		page.NextClient = page.Clients[len(page.Clients)-1].ID
 	}
 	if len(page.Sites) == 100 {
 		page.NextSite = page.Sites[len(page.Sites)-1].ID
@@ -39,7 +35,11 @@ func (s *server) createClient(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	_, err := s.inventory.CreateClient(r.Context(), actor.ID, r.PostForm.Get("name"))
+	id, err := s.inventory.CreateClient(r.Context(), actor.ID, r.PostForm.Get("name"))
+	if err == nil {
+		http.Redirect(w, r, detailPath("clients", id), http.StatusSeeOther)
+		return
+	}
 	s.inventoryResponse(w, r, actor, err)
 }
 
@@ -53,7 +53,11 @@ func (s *server) createSite(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Select a client", http.StatusBadRequest)
 		return
 	}
-	_, err = s.inventory.CreateSite(r.Context(), actor.ID, id, r.PostForm.Get("name"))
+	siteID, err := s.inventory.CreateSite(r.Context(), actor.ID, id, r.PostForm.Get("name"))
+	if err == nil {
+		http.Redirect(w, r, detailPath("sites", siteID), http.StatusSeeOther)
+		return
+	}
 	s.inventoryResponse(w, r, actor, err)
 }
 

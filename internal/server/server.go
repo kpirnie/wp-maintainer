@@ -45,15 +45,16 @@ type server struct {
 }
 
 type accountPage struct {
-	Actor                                        *auth.Principal
-	Setup                                        bool
-	LocalPreview                                 bool
-	Enrollment                                   *auth.Enrollment
-	CSRF                                         string
-	Message                                      string
-	Clients                                      []inventory.Client
-	Sites                                        []inventory.Site
-	ClientAfter, SiteAfter, NextClient, NextSite int64
+	Actor        *auth.Principal
+	Setup        bool
+	LocalPreview bool
+	Sidebar      sidebarView
+	Enrollment   *auth.Enrollment
+	CSRF         string
+	Message      string
+
+	Sites               []inventory.Site
+	SiteAfter, NextSite int64
 }
 
 // New builds the authenticated web interface for a fixed HTTPS or loopback HTTP origin.
@@ -99,6 +100,7 @@ func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Se
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.account)
 	mux.HandleFunc("GET /assets/theme.css", serveTheme)
+	mux.HandleFunc("GET /assets/dialogs.js", serveDialogs)
 	mux.Handle("GET /assets/logo.png", brandingHandler())
 	mux.Handle("GET /assets/icon.png", brandingHandler())
 	mux.HandleFunc("POST /login", s.login)
@@ -109,12 +111,16 @@ func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Se
 	mux.HandleFunc("GET /accounts", s.accounts)
 	mux.HandleFunc("POST /accounts", s.createAccount)
 	mux.HandleFunc("POST /accounts/{id}/reset", s.resetAccount)
+	mux.HandleFunc("POST /accounts/{id}/profile", s.saveAccountProfile)
+	mux.HandleFunc("POST /accounts/{id}/status", s.accountStatus)
 	mux.HandleFunc("POST /assignments", s.assign)
 	mux.HandleFunc("GET /sites/{id}/configuration", s.siteConfiguration)
 	mux.HandleFunc("GET /sites/{id}/installation", s.installation)
 	mux.HandleFunc("POST /sites/{id}/git-preflight", s.gitPreflight)
 	mux.HandleFunc("POST /sites/{id}/configuration", s.saveConfiguration)
 	mux.HandleFunc("GET /{scope}/{id}/schedule", s.calendar)
+	mux.HandleFunc("GET /{scope}/{id}", s.calendar)
+	mux.HandleFunc("POST /{scope}/{id}/details", s.saveDetails)
 	mux.HandleFunc("POST /{scope}/{id}/schedule", s.calendar)
 	mux.HandleFunc("POST /{scope}/{id}/status", s.lifecycle)
 	return s.protect(mux), nil
@@ -126,7 +132,7 @@ func (s *server) protect(next http.Handler) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		// Keep the Origin header on same-origin browser form submissions.
 		w.Header().Set("Referrer-Policy", "same-origin")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 		origin := s.requestOrigin(r.Host)
 		if origin == "" || !s.validTransport(r) {
 			http.Error(w, "Invalid request origin", http.StatusMisdirectedRequest)

@@ -20,6 +20,8 @@ var configurationHTML string
 
 type configurationPage struct {
 	Site      inventory.Site
+	Sidebar   sidebarView
+	ActorRole string
 	Settings  inventory.Configuration
 	Root      string
 	CSRF      string
@@ -30,20 +32,10 @@ type configurationPage struct {
 }
 
 func (s *server) siteConfiguration(w http.ResponseWriter, r *http.Request) {
-	actor, site, ok := s.requireSiteManager(w, r)
-	if !ok {
-		return
+	_, site, ok := s.requireSiteManager(w, r)
+	if ok {
+		http.Redirect(w, r, detailPath("sites", site.ID), http.StatusSeeOther)
 	}
-	settings, err := s.inventory.Configuration(r.Context(), actor.ID, site.ID)
-	if errors.Is(err, inventory.ErrForbidden) {
-		http.NotFound(w, r)
-		return
-	}
-	if err != nil {
-		s.internalError(w, err)
-		return
-	}
-	s.renderConfiguration(w, r, http.StatusOK, configurationView(actor.Role, site, settings, ""))
 }
 
 func (s *server) saveConfiguration(w http.ResponseWriter, r *http.Request) {
@@ -65,7 +57,7 @@ func (s *server) saveConfiguration(w http.ResponseWriter, r *http.Request) {
 	_, err = s.inventory.SaveConfiguration(r.Context(), actor.ID, site.ID, s.sitesRoot, settings)
 	switch {
 	case err == nil:
-		http.Redirect(w, r, "/sites/"+strconv.FormatInt(site.ID, 10)+"/configuration", http.StatusSeeOther)
+		http.Redirect(w, r, detailPath("sites", site.ID), http.StatusSeeOther)
 	case errors.Is(err, inventory.ErrForbidden):
 		http.NotFound(w, r)
 	case errors.Is(err, inventory.ErrConfiguration):
@@ -79,7 +71,14 @@ func (s *server) saveConfiguration(w http.ResponseWriter, r *http.Request) {
 			s.internalError(w, readErr)
 			return
 		}
-		s.renderConfiguration(w, r, http.StatusBadRequest, configurationView(actor.Role, site, current, err.Error()))
+		page := configurationView(actor.Role, site, current, err.Error())
+		page.Sidebar, readErr = s.sidebar(r, actor.ID)
+		if readErr != nil {
+			s.internalError(w, readErr)
+			return
+		}
+		page.Sidebar.ClientID = site.ClientID
+		s.renderConfiguration(w, r, http.StatusBadRequest, page)
 	case errors.Is(err, inventory.ErrArchived), errors.Is(err, inventory.ErrActiveRun), errors.Is(err, inventory.ErrStaleConfiguration), errors.Is(err, inventory.ErrWorkspaceOverlap):
 		http.Error(w, err.Error(), http.StatusConflict)
 	default:
@@ -123,7 +122,7 @@ func (s *server) renderConfiguration(w http.ResponseWriter, r *http.Request, sta
 
 func configurationView(role string, site inventory.Site, settings inventory.Configuration, message string) configurationPage {
 	return configurationPage{
-		Site: site, Settings: settings, Message: message,
+		ActorRole: role, Site: site, Settings: settings, Message: message,
 		Archived: site.Status == inventory.Archived || site.ClientStatus == inventory.Archived,
 		Controls: statusControls{
 			Path:  "/sites/" + strconv.FormatInt(site.ID, 10) + "/status",

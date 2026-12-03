@@ -85,12 +85,21 @@ func (s *Service) Clients(ctx context.Context, actorID, afterID int64) ([]Client
 
 // Sites lists only sites currently visible to the actor.
 func (s *Service) Sites(ctx context.Context, actorID, afterID int64) ([]Site, error) {
+	return s.listSites(ctx, actorID, 0, afterID)
+}
+
+// ClientSites lists accessible sites belonging to one client.
+func (s *Service) ClientSites(ctx context.Context, actorID, clientID, afterID int64) ([]Site, error) {
+	return s.listSites(ctx, actorID, clientID, afterID)
+}
+
+func (s *Service) listSites(ctx context.Context, actorID, clientID, afterID int64) ([]Site, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT s.id, c.id, s.name, c.name, a.role IN ('admin', 'manager'), s.status, c.status
 		FROM sites s JOIN clients c ON c.id = s.client_id
 		JOIN accounts a ON a.id = ? AND a.disabled_at IS NULL
-		WHERE s.id > ? AND (`+siteAccess+`)
-		ORDER BY s.id LIMIT 100`, actorID, afterID)
+		WHERE s.id > ? AND (?3 = 0 OR s.client_id = ?3) AND (`+siteAccess+`)
+		ORDER BY s.id LIMIT 100`, actorID, afterID, clientID)
 	if err != nil {
 		return nil, err
 	}

@@ -41,11 +41,7 @@ func (s *server) lifecycle(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case err == nil:
-		destination := "/clients/" + strconv.FormatInt(id, 10) + "/schedule"
-		if r.PathValue("scope") == "sites" {
-			destination = "/sites/" + strconv.FormatInt(id, 10) + "/configuration"
-		}
-		http.Redirect(w, r, destination, http.StatusSeeOther)
+		http.Redirect(w, r, detailPath(r.PathValue("scope"), id), http.StatusSeeOther)
 	case errors.Is(err, inventory.ErrForbidden):
 		http.Error(w, "Access denied", http.StatusForbidden)
 	case errors.Is(err, inventory.ErrLifecycle):

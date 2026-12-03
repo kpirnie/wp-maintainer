@@ -8,8 +8,15 @@
 </head>
 <body>
 {{template "masthead" "accounts"}}
-<main>
-<header class="page-heading"><div><h1>Accounts</h1><p>Manage sign-in and access to clients and sites.</p></div></header>
+<main class="workspace">
+{{template "sidebar" .Sidebar}}
+<div class="stack">
+<header class="page-heading"><div><h1>Accounts</h1><p>Manage sign-in and access to clients and sites.</p></div>
+{{if not .Enrollment}}<div class="actions">
+<button type="button" data-dialog="create-account">{{template "icon" "plus"}}Add account</button>
+<button class="secondary" type="button" data-dialog="assign-access">{{template "icon" "settings"}}Access assignments</button>
+</div>{{end}}
+</header>
 {{if .Enrollment}}
 <section class="panel">
 <h2>Authenticator enrollment</h2>
@@ -20,34 +27,74 @@
 <a href="/accounts">Return to accounts</a>
 </section>
 {{else}}
-<div class="layout">
+{{with .Selected}}
+<section class="panel">
+<header class="panel-heading">
+<div><p class="muted">Account details</p><h2>{{.Username}}</h2></div>
+<div class="actions">
+<button type="button" class="secondary" data-dialog="edit-account">{{template "icon" "edit"}}Edit profile</button>
+<button type="button" class="secondary" data-dialog="reset-account">{{template "icon" "settings"}}Reset sign-in</button>
+</div>
+</header>
+<dl class="profile">
+<dt>Role</dt><dd><span class="badge">{{.Role}}</span></dd>
+<dt>Status</dt><dd>{{if .Disabled}}Inactive{{else}}Active{{end}}</dd>
+<dt>Full name</dt><dd>{{if .FullName}}{{.FullName}}{{else}}—{{end}}</dd>
+<dt>Email</dt><dd>{{if .Email}}{{.Email}}{{else}}—{{end}}</dd>
+<dt>Address</dt><dd class="notes">{{if .Address}}{{.Address}}{{else}}—{{end}}</dd>
+<dt>Phone</dt><dd>{{if .Phone}}{{.Phone}}{{else}}—{{end}}</dd>
+<dt>Alternate phone</dt><dd>{{if .AlternativePhone}}{{.AlternativePhone}}{{else}}—{{end}}</dd>
+</dl>
+</section>
+<dialog id="edit-account" aria-labelledby="edit-account-title"{{if $.Message}} data-reopen{{end}}>
+<header class="panel-heading"><h2 id="edit-account-title">Edit profile</h2>{{template "dialog-close"}}</header>
+{{if $.Message}}<p role="alert">{{$.Message}}</p>{{end}}
+<form method="post" action="/accounts/{{.ID}}/profile">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<input type="hidden" name="original_username" value="{{.Username}}">
+<label>Username<input name="username" value="{{.Username}}" maxlength="64" required></label>
+<label>Full name<input name="full_name" value="{{.FullName}}" autocomplete="name" maxlength="128"></label>
+<label>Email<input name="email" type="email" value="{{.Email}}" autocomplete="email" maxlength="254"></label>
+<label>Address<textarea name="address" autocomplete="street-address" maxlength="512" rows="3">{{.Address}}</textarea></label>
+<label>Phone<input name="phone" type="tel" value="{{.Phone}}" autocomplete="tel" maxlength="64"></label>
+<label>Alternate phone<input name="alternative_phone" type="tel" value="{{.AlternativePhone}}" maxlength="64"></label>
+<button type="submit">{{template "icon" "check"}}Save profile</button>
+</form>
+</dialog>
+{{if ne .ID $.ActorID}}
+<dialog id="account-status" aria-labelledby="account-status-title">
+<header class="panel-heading"><h2 id="account-status-title">{{if .Disabled}}Restore account{{else}}Deactivate account{{end}}</h2>{{template "dialog-close"}}</header>
+<p>{{if .Disabled}}This account will be able to sign in again.{{else}}This revokes active sessions and blocks sign-in. The profile and history are kept.{{end}}</p>
+<form method="post" action="/accounts/{{.ID}}/status">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+{{if .Disabled}}<button name="status" value="restore" type="submit">{{template "icon" "check"}}Restore account</button>
+{{else}}<button class="danger" name="status" value="disable" type="submit">{{template "icon" "delete"}}Deactivate account</button>{{end}}
+</form>
+</dialog>
+{{end}}
+<dialog id="reset-account" aria-labelledby="reset-account-title">
+<header class="panel-heading"><h2 id="reset-account-title">Reset sign-in</h2>{{template "dialog-close"}}</header>
+<p>Revokes active sessions and requires a new authenticator setup.</p>
+<form method="post" action="/accounts/{{.ID}}/reset">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<label>New password<input name="password" type="password" autocomplete="new-password" minlength="12" required></label>
+<button type="submit">{{template "icon" "settings"}}Reset password and authenticator</button>
+</form>
+</dialog>
+{{end}}
 <section class="panel">
 <h2>Local accounts</h2>
 <div class="table-scroll"><table>
-<thead><tr><th scope="col">Username</th><th scope="col">Role</th><th scope="col">Security</th></tr></thead>
-<tbody>
-{{range .Accounts}}
-<tr><td><strong>{{.Username}}</strong></td><td><span class="badge">{{.Role}}</span></td><td>
-<details><summary>Reset sign-in</summary>
-<form method="post" action="/accounts/{{.ID}}/reset">
-<input type="hidden" name="csrf" value="{{$.CSRF}}">
-<p class="muted">Revokes active sessions and requires a new authenticator setup.</p>
-<label>New password
-<input name="password" type="password" autocomplete="new-password" minlength="12" required></label>
-<button class="secondary" type="submit">Reset password and authenticator</button>
-</form>
-</details>
-</td></tr>
-{{else}}<tr><td colspan="3">No accounts on this page.</td></tr>{{end}}
-</tbody></table></div>
+<thead><tr><th scope="col">Username</th><th scope="col">Role</th></tr></thead>
+<tbody>{{range .Accounts}}<tr><td><a href="/accounts?account={{.Username}}">{{.Username}}</a></td><td><span class="badge">{{.Role}}</span></td></tr>{{else}}<tr><td colspan="2">No accounts on this page.</td></tr>{{end}}</tbody>
+</table></div>
 <nav class="page-links" aria-label="Account pages">
 {{if .After}}<a href="/accounts">First page</a>{{end}}
 {{if .Next}}<a href="/accounts?after={{.Next}}">Next page</a>{{end}}
 </nav>
 </section>
-<div class="stack">
-<section class="panel">
-<h2>Add account</h2>
+<dialog id="create-account" aria-labelledby="create-account-title">
+<header class="panel-heading"><h2 id="create-account-title">Add account</h2>{{template "dialog-close"}}</header>
 <form method="post" action="/accounts">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <label for="username">Username</label>
@@ -56,11 +103,11 @@
 <select id="role" name="role"><option value="user">User</option><option value="manager">Manager</option><option value="admin">Admin</option></select>
 <label for="password">Password</label>
 <input id="password" name="password" type="password" autocomplete="new-password" minlength="12" required>
-<button type="submit">Create account</button>
+<button type="submit">{{template "icon" "plus"}}Create account</button>
 </form>
-</section>
-<section class="panel">
-<h2>Access assignments</h2>
+</dialog>
+<dialog id="assign-access" aria-labelledby="assign-access-title">
+<header class="panel-heading"><h2 id="assign-access-title">Access assignments</h2>{{template "dialog-close"}}</header>
 {{if or (and .Managers .Clients) (and .Assignable .Sites)}}
 {{if and .Managers .Clients}}
 <details open><summary>Client access</summary>
@@ -91,17 +138,16 @@
 {{else}}
 <p class="muted">Add a manager or user and a client or site to assign access.</p>
 {{end}}
-</section>
-</div>
-</div>
+</dialog>
 {{end}}
+</div>
 </main>
 </body>
 </html>
 
 {{define "assignment-actions"}}
 <div class="actions">
-<button name="action" value="grant" type="submit">Grant access</button>
-<button class="secondary" name="action" value="revoke" type="submit">Revoke access</button>
+<button name="action" value="grant" type="submit">{{template "icon" "plus"}}Grant access</button>
+<button class="secondary" name="action" value="revoke" type="submit">{{template "icon" "delete"}}Revoke access</button>
 </div>
 {{end}}

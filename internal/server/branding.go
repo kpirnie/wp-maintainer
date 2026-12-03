@@ -22,3 +22,11 @@ func serveTheme(w http.ResponseWriter, _ *http.Request) {
 func brandingHandler() http.Handler {
 	return http.StripPrefix("/assets/", http.FileServerFS(assets.Branding))
 }
+
+//go:embed dialogs.js
+var dialogsJS string
+
+func serveDialogs(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	_, _ = w.Write([]byte(dialogsJS))
+}

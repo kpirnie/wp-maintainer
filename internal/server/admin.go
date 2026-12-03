@@ -11,6 +11,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 
@@ -28,6 +29,11 @@ type adminPage struct {
 	Sites      []inventory.Site
 	Clients    []inventory.Client
 	Enrollment *auth.Enrollment
+	Sidebar    sidebarView
+	Selected   *auth.Profile
+	Message    string
+	Status     int
+	ActorID    int64
 	CSRF       string
 	After      int64
 	Next       int64
@@ -38,13 +44,25 @@ func (s *server) accounts(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	s.accountOverview(w, r, actor, r.URL.Query().Get("account"), "", http.StatusOK)
+}
+
+func (s *server) accountOverview(w http.ResponseWriter, r *http.Request, actor auth.Principal, username, message string, status int) {
 	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
 	accounts, err := s.auth.Accounts(r.Context(), actor.ID, after)
 	if err != nil {
 		s.adminError(w, err)
 		return
 	}
-	page := adminPage{Accounts: accounts, After: after}
+	page := adminPage{Accounts: accounts, After: after, ActorID: actor.ID, Status: status, Message: message}
+	if username != "" {
+		profile, err := s.auth.Profile(r.Context(), actor.ID, username)
+		if err != nil {
+			s.adminError(w, err)
+			return
+		}
+		page.Selected = &profile
+	}
 	if len(accounts) == 100 {
 		page.Next = accounts[len(accounts)-1].ID
 	}
@@ -111,6 +129,69 @@ func (s *server) resetAccount(w http.ResponseWriter, r *http.Request) {
 	s.renderAdmin(w, r, adminPage{Enrollment: &enrollment})
 }
 
+func (s *server) saveAccountProfile(w http.ResponseWriter, r *http.Request) {
+	actor, ok := s.requireAdmin(w, r)
+	if !ok {
+		return
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	profile := auth.Profile{
+		Principal: auth.Principal{ID: id, Username: r.PostForm.Get("username")},
+		FullName:  r.PostForm.Get("full_name"), Email: r.PostForm.Get("email"),
+		Address: r.PostForm.Get("address"), Phone: r.PostForm.Get("phone"),
+		AlternativePhone: r.PostForm.Get("alternative_phone"),
+	}
+	username, err := s.auth.UpdateProfile(r.Context(), actor.ID, profile)
+	if errors.Is(err, auth.ErrProfileInput) || errors.Is(err, auth.ErrUsernameTaken) {
+		status := http.StatusBadRequest
+		if errors.Is(err, auth.ErrUsernameTaken) {
+			status = http.StatusConflict
+		}
+		if r.PostForm.Get("original_username") != "" {
+			s.accountOverview(w, r, actor, r.PostForm.Get("original_username"), err.Error(), status)
+		} else {
+			http.Error(w, err.Error(), status)
+		}
+		return
+	}
+	if err != nil {
+		s.adminError(w, err)
+		return
+	}
+	http.Redirect(w, r, "/accounts?account="+url.QueryEscape(username), http.StatusSeeOther)
+}
+
+func (s *server) accountStatus(w http.ResponseWriter, r *http.Request) {
+	actor, ok := s.requireAdmin(w, r)
+	if !ok {
+		return
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	action := r.PostForm.Get("status")
+	if action != "disable" && action != "restore" {
+		http.Error(w, "Invalid account status", http.StatusBadRequest)
+		return
+	}
+	username, err := s.auth.SetAccountDisabled(r.Context(), actor.ID, id, action == "disable")
+	if errors.Is(err, auth.ErrSelfDisable) {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	}
+	if err != nil {
+		s.adminError(w, err)
+		return
+	}
+	http.Redirect(w, r, "/accounts?account="+url.QueryEscape(username), http.StatusSeeOther)
+}
+
 func (s *server) assign(w http.ResponseWriter, r *http.Request) {
 	actor, ok := s.requireAdmin(w, r)
 	if !ok {
@@ -168,6 +249,14 @@ func (s *server) adminError(w http.ResponseWriter, err error) {
 }
 
 func (s *server) renderAdmin(w http.ResponseWriter, r *http.Request, page adminPage) {
+	if actor, err := s.authenticate(r, cookieValue(r, s.sessionCookie)); err == nil && actor.Role == "admin" {
+		page.Sidebar, err = s.sidebar(r, actor.ID)
+		if err != nil {
+			s.internalError(w, err)
+			return
+		}
+	}
+	page.Sidebar.Accounts = true
 	if page.Enrollment == nil {
 		page.CSRF = s.csrfToken(w, r)
 	} else {
@@ -175,6 +264,9 @@ func (s *server) renderAdmin(w http.ResponseWriter, r *http.Request, page adminP
 		s.setCookie(w, s.csrfCookie, rand.Text(), time.Time{}, 0)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if page.Status != 0 {
+		w.WriteHeader(page.Status)
+	}
 	if err := s.view.ExecuteTemplate(w, "admin", page); err != nil {
 		log.Printf("account administration page: %v", err)
 	}
