@@ -38,7 +38,7 @@
 <header class="page-heading">
 <div><h1>Sites</h1><p>Signed in as <strong>{{.Actor.Username}}</strong> · {{.Actor.Role}}</p></div>
 <div class="actions">
-{{if eq .Actor.Role "admin"}}<button type="button" data-dialog="new-client">{{template "icon" "plus"}}Add client</button>{{end}}
+{{if eq .Actor.Role "admin"}}<a class="button secondary" href="/blackouts">{{template "icon" "calendar"}}Global blackouts</a><button type="button" data-dialog="new-client">{{template "icon" "plus"}}Add client</button>{{end}}
 {{if .Sidebar.Clients}}<button class="secondary" type="button" data-dialog="new-site">{{template "icon" "plus"}}Add site</button>{{end}}
 <form action="/logout" method="post">
 <input type="hidden" name="csrf" value="{{.CSRF}}">

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} blackouts · WP Maintainer</title>
+{{template "styles"}}
+</head>
+<body>
+{{template "masthead" (printf "sites-%s" .ActorRole)}}
+<main class="workspace">
+{{template "sidebar" .Sidebar}}
+<div class="stack">
+<header class="page-heading">
+<div><a href="{{.Back}}">{{.Title}}</a><h1>Maintenance blackouts</h1></div>
+{{if .Editable}}<div class="actions">
+<button type="button" data-dialog="fixed-blackout">{{template "icon" "plus"}}Add date range</button>
+<button type="button" class="secondary" data-dialog="recurring-blackout">{{template "icon" "calendar"}}Add recurring window</button>
+</div>{{end}}
+</header>
+<section class="panel">
+{{if .Message}}<p role="alert">{{.Message}}</p>{{end}}
+{{if .Windows}}
+<div class="table-scroll"><table>
+<thead><tr><th scope="col">Name</th><th scope="col">Window</th>{{if .Editable}}<th scope="col">Action</th>{{end}}</tr></thead>
+<tbody>{{range $index, $window := .Windows}}
+<tr><td>{{$window.Name}}</td><td>
+{{if $window.Recurrence.Frequency}}
+Every {{$window.Recurrence.Interval}} {{if eq $window.Recurrence.Frequency "daily"}}day(s){{else if eq $window.Recurrence.Frequency "weekly"}}week(s){{else}}month(s){{end}}
+at {{$window.Recurrence.LocalTime}} ({{$window.Recurrence.TimeZone}}), starting {{$window.Recurrence.FirstDate}}, for {{$window.DurationMinutes}} minutes
+{{else}}
+{{($window.Start.Format "Jan 2, 2006 15:04")}} – {{($window.End.Format "Jan 2, 2006 15:04")}} UTC
+{{end}}</td>
+{{if $.Editable}}<td><button type="button" class="secondary" data-dialog="remove-window-{{$index}}">{{template "icon" "delete"}}Remove</button></td>{{end}}
+</tr>
+{{end}}</tbody></table></div>
+{{else}}<p class="muted">No blackout windows configured at this level.</p>{{end}}
+</section>
+</div>
+
+{{if .Editable}}
+<dialog id="fixed-blackout" aria-labelledby="fixed-title">
+<header class="panel-heading"><h2 id="fixed-title">Add a blackout date range</h2>{{template "dialog-close"}}</header>
+<form action="{{.Path}}" method="post">
+{{template "blackout-name" .CSRF}}<input type="hidden" name="mode" value="fixed">
+<label>Starts (UTC)<input type="datetime-local" name="start" required></label>
+<label>Ends (UTC)<input type="datetime-local" name="end" required></label>
+<button type="submit">{{template "icon" "check"}}Save blackout</button>
+</form></dialog>
+<dialog id="recurring-blackout" aria-labelledby="recurring-title">
+<header class="panel-heading"><h2 id="recurring-title">Add a recurring blackout</h2>{{template "dialog-close"}}</header>
+<form action="{{.Path}}" method="post">
+{{template "blackout-name" .CSRF}}<input type="hidden" name="mode" value="recurring">
+<label>First date<input type="date" name="first_date" required></label>
+<label>Local start time<input type="time" name="local_time" required></label>
+<label>IANA time zone<input name="time_zone" value="UTC" maxlength="128" required></label>
+<label>Frequency<select name="frequency"><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></label>
+<label>Repeat interval<input type="number" name="interval" min="1" max="366" value="1" required></label>
+<label>Length in minutes<input type="number" name="duration" min="1" max="527040" value="60" required></label>
+<button type="submit">{{template "icon" "check"}}Save blackout</button>
+</form></dialog>
+{{range $index, $window := .Windows}}
+<dialog id="remove-window-{{$index}}" aria-label="Remove blackout">
+<header class="panel-heading"><h2>Remove blackout</h2>{{template "dialog-close"}}</header>
+<p>Remove {{$window.Name}} from this scope?</p>
+<form action="{{$.Path}}" method="post">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<input type="hidden" name="action" value="remove">
+<input type="hidden" name="window" value="{{$window.ID}}">
+<button type="submit" class="danger">{{template "icon" "delete"}}Remove blackout</button>
+</form></dialog>
+{{end}}
+{{end}}
+</main>
+</body>
+</html>
+
+{{define "blackout-name"}}
+<input type="hidden" name="csrf" value="{{.}}">
+<input type="hidden" name="action" value="add">
+<label>Name<input name="name" maxlength="128" required></label>
+{{end}}

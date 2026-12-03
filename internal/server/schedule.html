@@ -39,7 +39,8 @@
 {{if .CanEdit}}
 <section class="panel">
 <header class="panel-heading"><h2>Scheduling</h2>
-{{if not .Archived}}<button class="secondary" type="button" data-dialog="schedule-editor">{{template "icon" "calendar"}}Edit schedule</button>{{end}}
+<div class="actions"><a class="button secondary" href="{{if .Site}}/sites/{{.SiteInfo.ID}}{{else}}/clients/{{.ClientID}}{{end}}/blackouts">{{template "icon" "calendar"}}Blackouts</a>
+{{if not .Archived}}<button class="secondary" type="button" data-dialog="schedule-editor">{{template "icon" "calendar"}}Edit schedule</button>{{end}}</div>
 </header>
 <dl class="profile">
 <dt>Schedule</dt><dd>{{if eq .Mode "inherit"}}Inherited from client{{else if eq .Mode "on"}}Custom{{else}}Off{{end}}</dd>

@@ -210,25 +210,50 @@ func (q *Queue) Claim(ctx context.Context, limit int) (*Attempt, error) {
 	var attempt Attempt
 	var position int
 	now := time.Now().Unix()
+	var used int
+	var exclusiveRunning bool
 	err = tx.QueryRowContext(ctx, `
-		WITH workers AS (
-			SELECT count(*) AS active, COALESCE(max(exclusive), 0) AS exclusive
-			FROM runs WHERE status IN ('running', 'pausing', 'cancelling')
-		), candidate AS (
-			SELECT id FROM runs WHERE status = 'queued' AND not_before <= ?
-			ORDER BY priority DESC, not_before, id LIMIT 1
-		)
-		SELECT r.id, r.site_id, r.workspace, r.configuration_revision, r.current_step, p.name, p.approval_required
-		FROM runs r JOIN run_steps p ON p.run_id = r.id AND p.position = r.current_step
-		JOIN candidate ON candidate.id = r.id CROSS JOIN workers
-		WHERE workers.active < ? AND workers.exclusive = 0 AND (r.exclusive = 0 OR workers.active = 0)`, now, limit).
-		Scan(&attempt.RunID, &attempt.SiteID, &attempt.Workspace, &attempt.ConfigurationRevision,
-			&position, &attempt.Step.Name, &attempt.Step.ApprovalRequired)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
+		SELECT count(*), COALESCE(max(exclusive), 0) FROM runs
+		WHERE status IN ('running', 'pausing', 'cancelling')`).Scan(&used, &exclusiveRunning)
 	if err != nil {
 		return nil, err
+	}
+	if used >= limit || exclusiveRunning {
+		return nil, nil
+	}
+
+	var previousID, previousDue int64
+	var previousPriority int
+	for {
+		var exclusive bool
+		err = tx.QueryRowContext(ctx, `
+			SELECT r.id, r.site_id, r.workspace, r.configuration_revision, r.current_step,
+				p.name, p.approval_required, r.priority, r.not_before, r.exclusive
+			FROM runs r JOIN run_steps p ON p.run_id = r.id AND p.position = r.current_step
+			WHERE r.status = 'queued' AND r.not_before <= ?1 AND
+				(?2 = 0 OR r.priority < ?3 OR
+					(r.priority = ?3 AND (r.not_before > ?4 OR (r.not_before = ?4 AND r.id > ?2))))
+			ORDER BY r.priority DESC, r.not_before, r.id LIMIT 1`, now, previousID, previousPriority, previousDue).
+			Scan(&attempt.RunID, &attempt.SiteID, &attempt.Workspace, &attempt.ConfigurationRevision,
+				&position, &attempt.Step.Name, &attempt.Step.ApprovalRequired, &previousPriority, &previousDue, &exclusive)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, tx.Commit()
+		}
+		if err != nil {
+			return nil, err
+		}
+		held, err := refreshBlackoutHold(ctx, tx, attempt.RunID, attempt.SiteID, now)
+		if err != nil {
+			return nil, err
+		}
+		if held {
+			previousID = attempt.RunID
+			continue
+		}
+		if exclusive && used > 0 {
+			return nil, tx.Commit()
+		}
+		break
 	}
 	err = tx.QueryRowContext(ctx, `
 		INSERT INTO run_attempts (run_id, step, status, started_at)
@@ -250,8 +275,8 @@ func (q *Queue) Claim(ctx context.Context, limit int) (*Attempt, error) {
 
 func move(ctx context.Context, tx *sql.Tx, runID int64, status, reason string, step int, now int64) error {
 	_, err := tx.ExecContext(ctx, `
-		UPDATE runs SET status = ?, pause_reason = NULLIF(?, ''), interrupted_status = NULL, current_step = ?, updated_at = ? WHERE id = ?`,
-		status, reason, step, now, runID)
+		UPDATE runs SET status = ?, pause_reason = NULLIF(?, ''), interrupted_status = NULL, current_step = ?, updated_at = ?, blackout_held_at = CASE WHEN ? IN ('cancelled','completed','failed') THEN NULL ELSE blackout_held_at END WHERE id = ?`,
+		status, reason, step, now, status, runID)
 	return err
 }
 

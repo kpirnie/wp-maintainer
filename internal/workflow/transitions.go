@@ -124,7 +124,15 @@ func advance(ctx context.Context, tx *sql.Tx, runID int64, step int, pause bool,
 	case pause:
 		return move(ctx, tx, runID, "paused", "operator", step, now)
 	default:
-		return move(ctx, tx, runID, "queued", "", step, now)
+		if err := move(ctx, tx, runID, "queued", "", step, now); err != nil {
+			return err
+		}
+		var siteID int64
+		if err := tx.QueryRowContext(ctx, "SELECT site_id FROM runs WHERE id = ?", runID).Scan(&siteID); err != nil {
+			return err
+		}
+		_, err := refreshBlackoutHold(ctx, tx, runID, siteID, now)
+		return err
 	}
 }
 

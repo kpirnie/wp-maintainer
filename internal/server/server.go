@@ -92,6 +92,9 @@ func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Se
 	if err == nil {
 		_, err = view.New("git-preflight").Parse(gitPreflightHTML)
 	}
+	if err == nil {
+		_, err = view.New("blackouts").Parse(blackoutsHTML)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -121,6 +124,10 @@ func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Se
 	mux.HandleFunc("GET /{scope}/{id}/schedule", s.calendar)
 	mux.HandleFunc("GET /{scope}/{id}", s.calendar)
 	mux.HandleFunc("POST /{scope}/{id}/details", s.saveDetails)
+	mux.HandleFunc("GET /blackouts", s.blackouts)
+	mux.HandleFunc("POST /blackouts", s.blackouts)
+	mux.HandleFunc("GET /{scope}/{id}/blackouts", s.blackouts)
+	mux.HandleFunc("POST /{scope}/{id}/blackouts", s.blackouts)
 	mux.HandleFunc("POST /{scope}/{id}/schedule", s.calendar)
 	mux.HandleFunc("POST /{scope}/{id}/status", s.lifecycle)
 	return s.protect(mux), nil
