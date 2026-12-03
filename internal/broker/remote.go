@@ -154,6 +154,10 @@ func validBranch(name string) bool {
 	return true
 }
 
+func refsCollide(candidate, existing string) bool {
+	return candidate == existing || strings.HasPrefix(candidate, existing+"/") || strings.HasPrefix(existing, candidate+"/")
+}
+
 func validUpdatesBranch(branch string) bool {
 	if branch == "" {
 		return true
@@ -279,9 +283,9 @@ func readAdvertisement(r *bufio.Reader, production, staging, updates string) (Re
 		if !ok || !validObjectID(object) {
 			return RefCheck{}, errors.New("invalid Git ref advertisement record")
 		}
-		if updates != "" && name == "refs/heads/"+updates {
-			if refs.RemoteUpdates == "exists" || strings.Trim(object, "0") == "" {
-				return RefCheck{}, errors.New("invalid or repeated Git updates branch advertisement")
+		if updates != "" && refsCollide("refs/heads/"+updates, name) {
+			if strings.Trim(object, "0") == "" {
+				return RefCheck{}, errors.New("invalid conflicting Git branch advertisement")
 			}
 			refs.RemoteUpdates = "exists"
 		}

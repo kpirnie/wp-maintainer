@@ -224,8 +224,8 @@
 {{if .UpdatesBranch}}
 <dt>Dated updates branch</dt><dd><code>{{.UpdatesBranch}}</code> (UTC)
 <ul>
-<li>Local checkout · {{if eq .LocalUpdates "exists"}}Branch already exists{{else if eq .LocalUpdates "clear"}}No matching branch{{else}}Availability unknown{{end}}</li>
-<li>Remote · {{if eq .RemoteUpdates "exists"}}Branch already exists{{else if eq .RemoteUpdates "clear"}}No matching branch advertised{{else}}Availability unknown{{end}}</li>
+<li>Local checkout · {{if eq .LocalUpdates "exists"}}Branch name is in use{{else if eq .LocalUpdates "clear"}}No conflicting branch{{else}}Availability unknown{{end}}</li>
+<li>Remote · {{if eq .RemoteUpdates "exists"}}Branch name is in use{{else if eq .RemoteUpdates "clear"}}No conflicting branch advertised{{else}}Availability unknown{{end}}</li>
 </ul></dd>
 {{end}}
 {{if .HasCounts}}<dt>Cached upstream</dt><dd>{{.Ahead}} ahead, {{.Behind}} behind <code>{{.Upstream}}</code></dd>{{end}}

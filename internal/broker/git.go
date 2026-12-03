@@ -15,7 +15,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -118,12 +117,15 @@ func (e Engine) updatesBranch(ctx context.Context, workspace, branch string) (st
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	ref := "refs/heads/" + branch
-	data, err := e.runGit(ctx, workspace, "for-each-ref", "--format=%(refname)", "--", ref)
+	namespace, _, _ := strings.Cut(branch, "/")
+	data, err := e.runGit(ctx, workspace, "for-each-ref", "--format=%(refname)", "--", "refs/heads/"+namespace)
 	if err != nil {
 		return "", err
 	}
-	if slices.Contains(strings.Split(string(data), "\n"), ref) {
-		return "exists", nil
+	for existing := range strings.SplitSeq(string(data), "\n") {
+		if refsCollide(ref, existing) {
+			return "exists", nil
+		}
 	}
 	return "clear", nil
 }
