@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 )
 
 // StagingInspection is the isolated, read-only staging verification stage.
@@ -16,6 +17,7 @@ const StagingInspection = "inspect_staging"
 
 // Inspection contains a site's collected WordPress and Git observations.
 type Inspection struct {
+	UpdatesBranch, LocalUpdates, RemoteUpdates             string
 	StagingRelation                                        string
 	RemoteState                                            string
 	ProductionRef, StagingRef, ProductionHead, StagingHead string
@@ -82,13 +84,14 @@ func (q *Queue) SaveInspection(ctx context.Context, attemptID int64, value Inspe
 		INSERT INTO staging_inspections (
 			attempt_id, core_version, plugin_count, theme_count, git_head, git_branch,
 			git_dirty, git_detached, git_unborn, git_upstream, git_ahead, git_behind, git_has_counts, failure,
-			remote_state, production_ref, staging_ref, production_head, staging_head, staging_relation
+			remote_state, production_ref, staging_ref, production_head, staging_head, staging_relation,
+			updates_branch, local_updates, remote_updates
 		)
-		SELECT a.id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+		SELECT a.id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
 		FROM run_attempts a JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
 		WHERE a.id = ? AND a.status = 'running' AND s.name = ?`,
 		value.CoreVersion, value.Plugins, value.Themes, value.Head, value.Branch, value.Dirty, value.Detached,
-		value.Unborn, value.Upstream, value.Ahead, value.Behind, value.HasCounts, value.Failure, value.RemoteState, value.ProductionRef, value.StagingRef, value.ProductionHead, value.StagingHead, value.StagingRelation, attemptID, StagingInspection)
+		value.Unborn, value.Upstream, value.Ahead, value.Behind, value.HasCounts, value.Failure, value.RemoteState, value.ProductionRef, value.StagingRef, value.ProductionHead, value.StagingHead, value.StagingRelation, value.UpdatesBranch, value.LocalUpdates, value.RemoteUpdates, attemptID, StagingInspection)
 	if err != nil {
 		return err
 	}
@@ -132,11 +135,12 @@ func (q *Queue) LatestInspection(ctx context.Context, actorID, siteID int64) (*I
 		err = tx.QueryRowContext(ctx, `
 			SELECT core_version,plugin_count,theme_count,git_head,git_branch,git_dirty,git_detached,
 				git_unborn,git_upstream,git_ahead,git_behind,git_has_counts,failure,
-				remote_state,production_ref,staging_ref,production_head,staging_head,staging_relation
+				remote_state,production_ref,staging_ref,production_head,staging_head,staging_relation,
+				updates_branch,local_updates,remote_updates
 			FROM staging_inspections WHERE attempt_id = ?`, attempt.Int64).
 			Scan(&i.CoreVersion, &i.Plugins, &i.Themes, &i.Head, &i.Branch, &i.Dirty, &i.Detached,
 				&i.Unborn, &i.Upstream, &i.Ahead, &i.Behind, &i.HasCounts, &i.Failure,
-				&i.RemoteState, &i.ProductionRef, &i.StagingRef, &i.ProductionHead, &i.StagingHead, &i.StagingRelation)
+				&i.RemoteState, &i.ProductionRef, &i.StagingRef, &i.ProductionHead, &i.StagingHead, &i.StagingRelation, &i.UpdatesBranch, &i.LocalUpdates, &i.RemoteUpdates)
 		if err != nil {
 			return nil, err
 		}
@@ -146,14 +150,19 @@ func (q *Queue) LatestInspection(ctx context.Context, actorID, siteID int64) (*I
 }
 
 // InspectionGitSettings returns the immutable Git choices captured by a running inspection.
-func (q *Queue) InspectionGitSettings(ctx context.Context, attemptID int64) (remote, production, staging string, err error) {
+func (q *Queue) InspectionGitSettings(ctx context.Context, attemptID int64) (remote, production, staging, updates string, err error) {
+	var prefix string
+	var created int64
 	err = q.db.QueryRowContext(ctx, `
-		SELECT c.git_remote,c.production_branch,c.staging_branch FROM run_attempts a
+		SELECT c.git_remote,c.production_branch,c.staging_branch,c.updates_prefix,r.created_at FROM run_attempts a
 		JOIN runs r ON r.id = a.run_id
 		JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
 		JOIN site_configurations c ON c.site_id = r.site_id AND c.revision = r.configuration_revision
 		WHERE a.id = ? AND a.status = 'running' AND s.name = ?`, attemptID, StagingInspection).
-		Scan(&remote, &production, &staging)
+		Scan(&remote, &production, &staging, &prefix, &created)
+	if err == nil {
+		updates = prefix + "/" + time.Unix(created, 0).UTC().Format("01022006")
+	}
 	return
 }
 

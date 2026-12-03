@@ -44,13 +44,17 @@ type Remote struct {
 
 // RefCheck shows the advertised commits for the requested branch heads.
 type RefCheck struct {
-	Relation   string `json:"relation,omitempty"`
-	Configured bool   `json:"configured"`
-	Production string `json:"production,omitempty"`
-	Staging    string `json:"staging,omitempty"`
+	Failed        bool   `json:"failed,omitempty"`
+	LocalUpdates  string `json:"local_updates,omitempty"`
+	RemoteUpdates string `json:"remote_updates,omitempty"`
+	Relation      string `json:"relation,omitempty"`
+	Configured    bool   `json:"configured"`
+	Production    string `json:"production,omitempty"`
+	Staging       string `json:"staging,omitempty"`
 }
 
 type refRequest struct {
+	Updates   string `json:"updates,omitempty"`
 	LocalHead string `json:"local_head,omitempty"`
 	request
 	Remote     string `json:"remote"`
@@ -135,20 +139,31 @@ func gitRepositoryURL(raw string) (*url.URL, error) {
 }
 
 func validBranches(production, staging string) bool {
-	if production == staging {
+	return production != staging && validBranch(production) && validBranch(staging)
+}
+
+func validBranch(name string) bool {
+	if !gitRefName.MatchString(name) || strings.Contains(name, "..") || strings.HasSuffix(name, ".") {
 		return false
 	}
-	for _, name := range []string{production, staging} {
-		if !gitRefName.MatchString(name) || strings.Contains(name, "..") || strings.HasSuffix(name, ".") {
+	for part := range strings.SplitSeq(name, "/") {
+		if part == "" || strings.HasPrefix(part, ".") || strings.HasSuffix(part, ".lock") {
 			return false
-		}
-		for part := range strings.SplitSeq(name, "/") {
-			if part == "" || strings.HasPrefix(part, ".") || strings.HasSuffix(part, ".lock") {
-				return false
-			}
 		}
 	}
 	return true
+}
+
+func validUpdatesBranch(branch string) bool {
+	if branch == "" {
+		return true
+	}
+	separator := strings.LastIndexByte(branch, '/')
+	if separator < 1 || len(branch)-separator != 9 || !validBranch(branch[:separator]) {
+		return false
+	}
+	_, err := time.Parse("01022006", branch[separator+1:])
+	return err == nil
 }
 
 func (p *remoteProbe) check(ctx context.Context, e Engine, workspace string, input refRequest) (RefCheck, error) {
@@ -195,7 +210,7 @@ func (p *remoteProbe) check(ctx context.Context, e Engine, workspace string, inp
 		return RefCheck{}, errors.New("Git ref advertisement exceeds its size limit")
 	}
 	limited := &io.LimitedReader{R: resp.Body, N: maxAdvertisement + 1}
-	result, err := readAdvertisement(bufio.NewReader(limited), input.Production, input.Staging)
+	result, err := readAdvertisement(bufio.NewReader(limited), input.Production, input.Staging, input.Updates)
 	if limited.N == 0 {
 		return RefCheck{}, errors.New("Git ref advertisement exceeds its size limit")
 	}
@@ -232,7 +247,7 @@ func readGitToken(name string) ([]byte, error) {
 	return token, nil
 }
 
-func readAdvertisement(r *bufio.Reader, production, staging string) (RefCheck, error) {
+func readAdvertisement(r *bufio.Reader, production, staging, updates string) (RefCheck, error) {
 	p, err := readPacket(r)
 	if err != nil || p != "# service=git-upload-pack\n" {
 		return RefCheck{}, errors.New("invalid Git ref advertisement header")
@@ -242,6 +257,9 @@ func readAdvertisement(r *bufio.Reader, production, staging string) (RefCheck, e
 		return RefCheck{}, errors.New("invalid Git ref advertisement separator")
 	}
 	refs := RefCheck{Configured: true}
+	if updates != "" {
+		refs.RemoteUpdates = "clear"
+	}
 	for index := 0; ; index++ {
 		packet, err := readPacket(r)
 		if err != nil {
@@ -260,6 +278,12 @@ func readAdvertisement(r *bufio.Reader, production, staging string) (RefCheck, e
 		object, name, ok := strings.Cut(record, " ")
 		if !ok || !validObjectID(object) {
 			return RefCheck{}, errors.New("invalid Git ref advertisement record")
+		}
+		if updates != "" && name == "refs/heads/"+updates {
+			if refs.RemoteUpdates == "exists" || strings.Trim(object, "0") == "" {
+				return RefCheck{}, errors.New("invalid or repeated Git updates branch advertisement")
+			}
+			refs.RemoteUpdates = "exists"
 		}
 		var target *string
 		switch name {

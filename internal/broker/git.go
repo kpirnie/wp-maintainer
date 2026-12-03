@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -85,6 +86,20 @@ func (e Engine) stagingRelation(ctx context.Context, workspace, local, remote st
 	default:
 		return "unknown"
 	}
+}
+
+func (e Engine) updatesBranch(ctx context.Context, workspace, branch string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	ref := "refs/heads/" + branch
+	data, err := e.runGit(ctx, workspace, "for-each-ref", "--format=%(refname)", "--", ref)
+	if err != nil {
+		return "", err
+	}
+	if slices.Contains(strings.Split(string(data), "\n"), ref) {
+		return "exists", nil
+	}
+	return "clear", nil
 }
 
 func (e Engine) remoteURL(ctx context.Context, workspace, remote string) (string, error) {

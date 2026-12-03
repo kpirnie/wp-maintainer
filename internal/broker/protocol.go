@@ -148,7 +148,7 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		var input refRequest
 		if err := decode(bytes.NewReader(data), &input); err != nil ||
 			!gitRemoteName.MatchString(input.Remote) || !validBranches(input.Production, input.Staging) ||
-			(input.LocalHead != "" && !validObjectID(input.LocalHead)) {
+			(input.LocalHead != "" && !validObjectID(input.LocalHead)) || !validUpdatesBranch(input.Updates) {
 			http.Error(w, "Invalid Git reference request", http.StatusBadRequest)
 			return
 		}
@@ -156,17 +156,31 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		if !ok {
 			return
 		}
+		var localUpdates string
+		if input.Updates != "" {
+			var err error
+			localUpdates, err = engine.updatesBranch(r.Context(), site.Host, input.Updates)
+			if err != nil {
+				localUpdates = "unknown"
+				log.Printf("broker Git updates branch check for site %d: %v", site.ID, err)
+			}
+		}
 		probe := probes[site.ID]
 		if probe == nil {
-			writeBrokerJSON(w, RefCheck{})
+			writeBrokerJSON(w, RefCheck{LocalUpdates: localUpdates})
 			return
 		}
 		state, err := probe.check(r.Context(), engine, site.Host, input)
 		if err != nil {
 			log.Printf("broker Git reference check for site %d: %v", site.ID, err)
-			http.Error(w, "Remote Git verification failed", http.StatusBadGateway)
+			if input.Updates != "" {
+				writeBrokerJSON(w, RefCheck{Configured: true, Failed: true, LocalUpdates: localUpdates})
+			} else {
+				http.Error(w, "Remote Git verification failed", http.StatusBadGateway)
+			}
 			return
 		}
+		state.LocalUpdates = localUpdates
 		writeBrokerJSON(w, state)
 	})
 	return mux, nil
@@ -218,11 +232,11 @@ func NewClient(socket, token string) *Client {
 		},
 		MaxIdleConns:          2,
 		IdleConnTimeout:       15 * time.Second,
-		ResponseHeaderTimeout: 75 * time.Second,
+		ResponseHeaderTimeout: 105 * time.Second,
 	}
 	return &Client{http: &http.Client{
 		Transport: transport,
-		Timeout:   80 * time.Second,
+		Timeout:   110 * time.Second,
 		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
@@ -237,9 +251,9 @@ func (c *Client) Preflight(ctx context.Context, siteID int64, path string) (Chec
 }
 
 // RemoteRefs verifies both branch heads against the broker's registered HTTPS repository.
-func (c *Client) RemoteRefs(ctx context.Context, siteID int64, path, remote, production, staging, localHead string) (RefCheck, error) {
+func (c *Client) RemoteRefs(ctx context.Context, siteID int64, path, remote, production, staging, localHead, updates string) (RefCheck, error) {
 	var state RefCheck
-	err := c.call(ctx, refsRoute, refRequest{request: request{SiteID: siteID, Path: path}, Remote: remote, Production: production, Staging: staging, LocalHead: localHead}, &state)
+	err := c.call(ctx, refsRoute, refRequest{request: request{SiteID: siteID, Path: path}, Remote: remote, Production: production, Staging: staging, LocalHead: localHead, Updates: updates}, &state)
 	return state, err
 }
 

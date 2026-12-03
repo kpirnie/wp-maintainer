@@ -19,7 +19,7 @@ func InspectionExecutor(queue *workflow.Queue, execution *broker.Client, siteRoo
 	return workflow.StageExecutor{
 		Demand: resources.Demand{MemoryMiB: 160},
 		Execute: func(ctx context.Context, attempt workflow.Attempt) workflow.Outcome {
-			stageCtx, cancel := context.WithTimeout(ctx, 140*time.Second)
+			stageCtx, cancel := context.WithTimeout(ctx, 170*time.Second)
 			defer cancel()
 			var result workflow.Inspection
 			installed, err := Inspect(stageCtx, siteRoot, attempt.Workspace)
@@ -55,15 +55,15 @@ func InspectionExecutor(queue *workflow.Queue, execution *broker.Client, siteRoo
 }
 
 func checkRemoteRefs(ctx context.Context, queue *workflow.Queue, execution *broker.Client, attempt workflow.Attempt, result *workflow.Inspection) {
-	remote, production, staging, err := queue.InspectionGitSettings(ctx, attempt.ID)
+	remote, production, staging, updates, err := queue.InspectionGitSettings(ctx, attempt.ID)
 	if err != nil {
 		result.RemoteState = "failed"
 		return
 	}
-	result.ProductionRef, result.StagingRef = production, staging
-	refs, err := execution.RemoteRefs(ctx, attempt.SiteID, attempt.Workspace, remote, production, staging, result.Head)
+	result.ProductionRef, result.StagingRef, result.UpdatesBranch = production, staging, updates
+	refs, err := execution.RemoteRefs(ctx, attempt.SiteID, attempt.Workspace, remote, production, staging, result.Head, updates)
 	switch {
-	case err != nil:
+	case err != nil || refs.Failed:
 		result.RemoteState = "failed"
 		log.Printf("staging inspection for site %d could not verify remote Git refs", attempt.SiteID)
 	case !refs.Configured:
@@ -73,6 +73,7 @@ func checkRemoteRefs(ctx context.Context, queue *workflow.Queue, execution *brok
 	default:
 		result.RemoteState = "verified"
 	}
+	result.LocalUpdates, result.RemoteUpdates = refs.LocalUpdates, refs.RemoteUpdates
 	result.StagingRelation = refs.Relation
 	result.ProductionHead, result.StagingHead = refs.Production, refs.Staging
 }

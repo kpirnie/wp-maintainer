@@ -23,7 +23,7 @@ func serve(listener net.Listener, handler http.Handler) error {
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
-		WriteTimeout:      75 * time.Second,
+		WriteTimeout:      105 * time.Second,
 		IdleTimeout:       15 * time.Second,
 		MaxHeaderBytes:    8192,
 	}
@@ -33,7 +33,7 @@ func serve(listener net.Listener, handler http.Handler) error {
 	case err := <-done:
 		return err
 	case <-ctx.Done():
-		drain, cancel := context.WithTimeout(context.Background(), 72*time.Second)
+		drain, cancel := context.WithTimeout(context.Background(), 102*time.Second)
 		defer cancel()
 		err := web.Shutdown(drain)
 		if err != nil {
