@@ -131,7 +131,7 @@ Open the configured site's **Check Git checkout** action. It reports the local w
 
 Replace the example address with the approved endpoint's IP. The checkout's configured Git remote must match the registered repository URL. The broker connects to the pinned address, validates TLS for the URL hostname, and rejects redirects. For a public repository, omit username and token_file. For a private repository, use a regular file with mode 0600 owned by root or the broker account and a repository-scoped read-only token. The isolated Git workload reads the checkout configuration without the token.
 
-The inspection displays the advertised commits and marks missing branches or failed verification as unsuccessful while retaining the local checkout result. Sites without a remote registration still receive local inspection results. Branch discovery makes a read-only request for refs. Fetching objects, comparing remote ancestry, and Docker-based broker execution remain pending.
+The inspection displays the advertised commits and marks missing branches or failed verification as unsuccessful while retaining the local checkout result. Sites without a remote registration still receive local inspection results. Checkout readiness flags pending changes, detached or unborn HEAD, an unexpected staging branch, missing or unverified remote heads, and a local commit that differs from public staging. Branch discovery makes a read-only request for refs. Fetching objects, comparing remote ancestry, and Docker-based broker execution remain pending.
 
 ## Milestone status
 

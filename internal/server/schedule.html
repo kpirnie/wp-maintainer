@@ -163,6 +163,11 @@
 <dt>Git branch</dt><dd>{{if .Detached}}Detached HEAD{{else}}<code>{{.Branch}}</code>{{end}}</dd>
 <dt>Commit</dt><dd>{{if .Unborn}}No commits{{else}}<code>{{.Head}}</code>{{end}}</dd>
 <dt>Working tree</dt><dd>{{if .Dirty}}Pending changes{{else}}Clean{{end}}</dd>
+<dt>Checkout readiness</dt><dd>
+{{with .CheckoutIssues}}
+<ul>{{range .}}<li>{{.}}</li>{{end}}</ul>
+{{else}}Clean staging checkout matches the advertised commit.{{end}}
+</dd>
 {{if .HasCounts}}<dt>Cached upstream</dt><dd>{{.Ahead}} ahead, {{.Behind}} behind <code>{{.Upstream}}</code></dd>{{end}}
 <dt>Remote branches</dt><dd>
 {{if eq .RemoteState "verified"}}Verified by Git HTTPS

@@ -27,6 +27,34 @@ type Inspection struct {
 	Failure                                                string
 }
 
+// CheckoutIssues reports the staging checkout conditions that require attention.
+func (i Inspection) CheckoutIssues() []string {
+	var issues []string
+	if i.Dirty {
+		issues = append(issues, "The working tree has pending changes.")
+	}
+	switch {
+	case i.Unborn:
+		issues = append(issues, "The checkout has no commits.")
+	case i.Detached:
+		issues = append(issues, "The checkout has a detached HEAD.")
+	case i.StagingRef != "" && i.Branch != i.StagingRef:
+		issues = append(issues, fmt.Sprintf("Switch the staging checkout to %s before maintenance.", i.StagingRef))
+	}
+	switch {
+	case i.StagingHead == "" && i.RemoteState == "missing":
+		issues = append(issues, "The public staging branch is missing from the remote.")
+	case i.StagingHead == "":
+		issues = append(issues, "The public staging commit could not be verified.")
+	case !i.Unborn && i.Head != i.StagingHead:
+		issues = append(issues, "The local commit differs from public staging. The commit relationship is unknown.")
+	}
+	if i.StagingHead != "" && i.RemoteState == "missing" {
+		issues = append(issues, "The production branch is missing from the remote.")
+	}
+	return issues
+}
+
 // InspectionRun is the last queued staging inspection visible to a site manager.
 type InspectionRun struct {
 	ID       int64
