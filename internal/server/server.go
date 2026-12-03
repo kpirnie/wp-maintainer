@@ -22,27 +22,29 @@ import (
 	"github.com/kpirnie/wp-maintainer/internal/broker"
 	"github.com/kpirnie/wp-maintainer/internal/inventory"
 	"github.com/kpirnie/wp-maintainer/internal/schedule"
+	"github.com/kpirnie/wp-maintainer/internal/workflow"
 )
 
 //go:embed account.html
 var accountHTML string
 
 type server struct {
-	capacity      Capacity
-	auth          *auth.Service
-	inventory     *inventory.Service
-	schedules     *schedule.Service
-	inspections   chan struct{}
-	broker        *broker.Client
-	sitesRoot     string
-	origin        string
-	host          string
-	localPort     string
-	secure        bool
-	proxyIP       net.IP
-	sessionCookie string
-	csrfCookie    string
-	view          *template.Template
+	inspections    *workflow.Queue
+	capacity       Capacity
+	auth           *auth.Service
+	inventory      *inventory.Service
+	schedules      *schedule.Service
+	inventorySlots chan struct{}
+	broker         *broker.Client
+	sitesRoot      string
+	origin         string
+	host           string
+	localPort      string
+	secure         bool
+	proxyIP        net.IP
+	sessionCookie  string
+	csrfCookie     string
+	view           *template.Template
 }
 
 type accountPage struct {
@@ -59,7 +61,7 @@ type accountPage struct {
 }
 
 // New builds the authenticated web interface for a fixed HTTPS or loopback HTTP origin.
-func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Service, execution *broker.Client, origin, sitesRoot string, proxyIP net.IP, capacity Capacity) (http.Handler, error) {
+func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Service, execution *broker.Client, origin, sitesRoot string, proxyIP net.IP, capacity Capacity, inspections *workflow.Queue) (http.Handler, error) {
 	if !filepath.IsAbs(sitesRoot) || filepath.Clean(sitesRoot) != sitesRoot || sitesRoot == "/" {
 		return nil, errors.New("sites directory must be an absolute path below the filesystem root")
 	}
@@ -102,7 +104,7 @@ func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Se
 	if err != nil {
 		return nil, err
 	}
-	s := &server{capacity: capacity, auth: service, inventory: sites, schedules: schedules, broker: execution, inspections: make(chan struct{}, 2), sitesRoot: sitesRoot, origin: origin, host: publicURL.Host, localPort: publicURL.Port(), secure: secure, proxyIP: proxyIP, sessionCookie: prefix + "session", csrfCookie: prefix + "csrf", view: view}
+	s := &server{capacity: capacity, inspections: inspections, auth: service, inventory: sites, schedules: schedules, broker: execution, inventorySlots: make(chan struct{}, 2), sitesRoot: sitesRoot, origin: origin, host: publicURL.Host, localPort: publicURL.Port(), secure: secure, proxyIP: proxyIP, sessionCookie: prefix + "session", csrfCookie: prefix + "csrf", view: view}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.account)
@@ -124,6 +126,7 @@ func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Se
 	mux.HandleFunc("GET /sites/{id}/configuration", s.siteConfiguration)
 	mux.HandleFunc("GET /sites/{id}/installation", s.installation)
 	mux.HandleFunc("POST /sites/{id}/git-preflight", s.gitPreflight)
+	mux.HandleFunc("POST /sites/{id}/inspection", s.stagingInspection)
 	mux.HandleFunc("POST /sites/{id}/configuration", s.saveConfiguration)
 	mux.HandleFunc("GET /{scope}/{id}/schedule", s.calendar)
 	mux.HandleFunc("GET /{scope}/{id}", s.calendar)

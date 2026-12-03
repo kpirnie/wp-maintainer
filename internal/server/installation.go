@@ -48,8 +48,8 @@ func (s *server) installation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	select {
-	case s.inspections <- struct{}{}:
-		defer func() { <-s.inspections }()
+	case s.inventorySlots <- struct{}{}:
+		defer func() { <-s.inventorySlots }()
 	default:
 		http.Error(w, "Installation inspection is busy. Try again shortly.", http.StatusServiceUnavailable)
 		return

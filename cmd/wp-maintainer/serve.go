@@ -26,6 +26,8 @@ import (
 	"github.com/kpirnie/wp-maintainer/internal/secrets"
 	"github.com/kpirnie/wp-maintainer/internal/server"
 	"github.com/kpirnie/wp-maintainer/internal/store"
+	"github.com/kpirnie/wp-maintainer/internal/wordpress"
+	"github.com/kpirnie/wp-maintainer/internal/workflow"
 )
 
 func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot, brokerSocket, brokerToken, trustedProxy, workDir string) error {
@@ -76,11 +78,35 @@ func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot, broke
 	monitor := resources.NewMonitor(workDir)
 	go monitor.Run(ctx)
 	capacity := server.Capacity{Service: resources.NewService(db), Monitor: monitor}
-	handler, err := server.New(auth.New(db, vault), inventory.New(db), schedule.NewService(db), execution, origin, sitesRoot, proxyIP, capacity)
+	inspections := workflow.New(db)
+	var dispatcher *workflow.Dispatcher
+	if execution != nil {
+		dispatcher, err = workflow.NewDispatcher(inspections, capacity.Service, monitor,
+			map[string]workflow.StageExecutor{
+				workflow.StagingInspection: wordpress.InspectionExecutor(inspections, execution, sitesRoot),
+			})
+		if err != nil {
+			return err
+		}
+	}
+	handler, err := server.New(auth.New(db, vault), inventory.New(db), schedule.NewService(db), execution, origin, sitesRoot, proxyIP, capacity, inspections)
 	if err != nil {
 		return err
 	}
 
+	var workerErrors chan error
+	if dispatcher != nil {
+		workerErrors = make(chan error, 1)
+		workerStopped := make(chan struct{})
+		go func() {
+			defer close(workerStopped)
+			workerErrors <- dispatcher.Run(ctx, dataDir)
+		}()
+		defer func() {
+			stop()
+			<-workerStopped
+		}()
+	}
 	web := &http.Server{
 		Addr:              addr,
 		Handler:           handler,
@@ -101,6 +127,15 @@ func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot, broke
 	}()
 
 	select {
+	case err := <-workerErrors:
+		if err == nil && ctx.Err() != nil {
+			err = http.ErrServerClosed
+		}
+		web.Close()
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return fmt.Errorf("maintenance dispatcher: %w", err)
 	case err := <-done:
 		return fmt.Errorf("serve web interface: %w", err)
 	case <-ctx.Done():

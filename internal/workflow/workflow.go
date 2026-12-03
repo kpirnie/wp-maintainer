@@ -181,6 +181,10 @@ func validatePlan(plan Plan) error {
 			return fmt.Errorf("invalid scheduled date: %w", err)
 		}
 	}
+	if len(plan.Steps) == 1 && plan.Steps[0].Name == StagingInspection &&
+		!plan.Steps[0].ApprovalRequired && plan.ScheduledDate == "" {
+		return nil
+	}
 	if len(plan.Steps) == 0 || plan.Steps[0].Name != "preflight" {
 		return fmt.Errorf("a maintenance plan must begin with preflight")
 	}

@@ -51,6 +51,7 @@
 
 {{if .Site}}
 {{if .CanEdit}}
+{{template "staging-inspection" .}}
 <section class="panel">
 <header class="panel-heading"><h2>WordPress &amp; Git</h2>
 {{if not .Archived}}<button class="secondary" type="button" data-dialog="site-settings">{{template "icon" "settings"}}Edit configuration</button>{{end}}</header>
@@ -60,7 +61,6 @@
 <dt>Staging branch</dt><dd>{{.StagingBranch}}</dd><dt>Updates prefix</dt><dd>{{.UpdatesPrefix}}</dd></dl>
 {{if .Workspace}}
 <div class="actions"><a class="button secondary" href="/sites/{{$.SiteInfo.ID}}/installation">{{template "icon" "sites"}}Installed versions</a>
-{{if and $.SiteSettings.HasBroker (not $.Archived)}}<button type="button" class="secondary" data-dialog="git-check">{{template "icon" "check"}}Check Git checkout</button>{{end}}</div>
 {{end}}
 {{end}}
 </section>
@@ -97,15 +97,7 @@
 <header class="panel-heading"><h2 id="site-settings-title">Edit site configuration</h2>{{template "dialog-close"}}</header>
 {{template "configuration-form" .SiteSettings}}
 </dialog>
-{{if and .SiteSettings.HasBroker .SiteSettings.Settings.Workspace}}
-<dialog id="git-check" aria-labelledby="git-check-title">
-<header class="panel-heading"><h2 id="git-check-title">Check Git checkout</h2>{{template "dialog-close"}}</header>
-<form method="post" action="/sites/{{.SiteInfo.ID}}/git-preflight">
-<input type="hidden" name="csrf" value="{{.CSRF}}">
-<button type="submit">{{template "icon" "check"}}Run Git check</button>
-</form>
-</dialog>
-{{end}}
+
 {{else}}
 <dialog id="client-site" aria-labelledby="client-site-title">
 <header class="panel-heading"><h2 id="client-site-title">Add site</h2>{{template "dialog-close"}}</header>
@@ -143,4 +135,59 @@
 <label>Repeat every <input type="number" name="interval" value="{{.Spec.Interval}}" min="1" max="366"></label>
 <button type="submit">{{template "icon" "check"}}Save schedule</button>
 </form>
+{{end}}
+
+{{define "staging-inspection"}}
+<section class="panel" id="staging-inspection">
+<header class="panel-heading"><h2>Staging inspection</h2>
+<div class="actions">
+{{if .Inspection}}
+{{if or (eq .Inspection.State "queued") (eq .Inspection.State "running") (eq .Inspection.State "paused") (eq .Inspection.State "pausing") (eq .Inspection.State "cancelling")}}
+<a class="button secondary" href="/sites/{{.SiteInfo.ID}}#staging-inspection">{{template "icon" "check"}}Refresh status</a>
+{{if ne .Inspection.State "cancelling"}}<button class="secondary" type="button" data-dialog="cancel-inspection">{{template "icon" "close"}}Cancel</button>{{end}}
+{{else if .InspectionEnabled}}<button type="button" data-dialog="start-inspection">{{template "icon" "check"}}Run inspection</button>{{end}}
+{{else if .InspectionEnabled}}<button type="button" data-dialog="start-inspection">{{template "icon" "check"}}Run inspection</button>{{end}}
+</div>
+</header>
+<p class="muted">Checks the local WordPress versions and Git checkout. Remote refs are outside this inspection.</p>
+{{if not .InspectionBroker}}<p>Connect the Git execution broker to run an inspection.</p>
+{{else if not .SiteSettings.Settings.Workspace}}<p>Save a staging workspace to run an inspection.</p>
+{{else if and (not .InspectionEnabled) (not .Inspection)}}<p>Enable maintenance for this client and site to run an inspection.</p>{{end}}
+{{with .Inspection}}
+<dl class="profile"><dt>Status</dt><dd><span class="badge">{{.State}}</span>{{if .Blackout}} · Held by a blackout{{end}}</dd>
+{{with .Result}}
+{{if .CoreVersion}}<dt>WordPress</dt><dd>{{.CoreVersion}} · {{.Plugins}} plugins · {{.Themes}} themes</dd>{{end}}
+{{if eq .Failure "wordpress"}}<dt>WordPress</dt><dd>Could not read the staging installation.</dd>{{end}}
+{{if eq .Failure "git"}}<dt>Git</dt><dd>The execution broker could not inspect the checkout.</dd>{{end}}
+{{if eq .Failure ""}}
+<dt>Git branch</dt><dd>{{if .Detached}}Detached HEAD{{else}}<code>{{.Branch}}</code>{{end}}</dd>
+<dt>Commit</dt><dd>{{if .Unborn}}No commits{{else}}<code>{{.Head}}</code>{{end}}</dd>
+<dt>Working tree</dt><dd>{{if .Dirty}}Pending changes{{else}}Clean{{end}}</dd>
+{{if .HasCounts}}<dt>Cached upstream</dt><dd>{{.Ahead}} ahead, {{.Behind}} behind <code>{{.Upstream}}</code></dd>{{end}}
+{{end}}
+{{end}}
+</dl>
+{{end}}
+</section>
+{{if .InspectionEnabled}}
+<dialog id="start-inspection" aria-labelledby="start-inspection-title">
+<header class="panel-heading"><h2 id="start-inspection-title">Run staging inspection</h2>{{template "dialog-close"}}</header>
+<p>The inspection checks local files and Git status when the site and capacity are available.</p>
+<form method="post" action="/sites/{{.SiteInfo.ID}}/inspection">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<button name="action" value="start" type="submit">{{template "icon" "check"}}Queue inspection</button>
+</form>
+</dialog>
+{{end}}
+{{if .Inspection}}
+<dialog id="cancel-inspection" aria-labelledby="cancel-inspection-title">
+<header class="panel-heading"><h2 id="cancel-inspection-title">Cancel staging inspection</h2>{{template "dialog-close"}}</header>
+<p>A running check stops at a safe boundary. Observations already collected are preserved.</p>
+<form method="post" action="/sites/{{.SiteInfo.ID}}/inspection">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="run" value="{{.Inspection.ID}}">
+<button name="action" value="cancel" class="danger" type="submit">{{template "icon" "close"}}Cancel inspection</button>
+</form>
+</dialog>
+{{end}}
 {{end}}

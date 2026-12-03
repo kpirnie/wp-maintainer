@@ -15,30 +15,34 @@ import (
 
 	"github.com/kpirnie/wp-maintainer/internal/inventory"
 	"github.com/kpirnie/wp-maintainer/internal/schedule"
+	"github.com/kpirnie/wp-maintainer/internal/workflow"
 )
 
 //go:embed schedule.html
 var scheduleHTML string
 
 type schedulePage struct {
-	Title        string
-	Path         string
-	CSRF         string
-	Mode         string
-	Site         bool
-	Spec         schedule.Spec
-	Next         string
-	Message      string
-	Archived     bool
-	Controls     statusControls
-	Sidebar      sidebarView
-	Profile      inventory.ClientDetails
-	SiteInfo     inventory.Site
-	SiteSettings configurationPage
-	Sites        []inventory.Site
-	ClientID     int64
-	CanEdit      bool
-	ActorRole    string
+	Inspection        *workflow.InspectionRun
+	InspectionEnabled bool
+	InspectionBroker  bool
+	Title             string
+	Path              string
+	CSRF              string
+	Mode              string
+	Site              bool
+	Spec              schedule.Spec
+	Next              string
+	Message           string
+	Archived          bool
+	Controls          statusControls
+	Sidebar           sidebarView
+	Profile           inventory.ClientDetails
+	SiteInfo          inventory.Site
+	SiteSettings      configurationPage
+	Sites             []inventory.Site
+	ClientID          int64
+	CanEdit           bool
+	ActorRole         string
 }
 
 func (s *server) calendar(w http.ResponseWriter, r *http.Request) {
@@ -84,6 +88,11 @@ func (s *server) calendar(w http.ResponseWriter, r *http.Request) {
 					page.SiteSettings = configurationView(actor.Role, site, settings, "")
 					page.SiteSettings.Root, page.SiteSettings.HasBroker = s.sitesRoot, s.broker != nil
 					page.Controls = page.SiteSettings.Controls
+					if err == nil && s.inspections != nil && r.Method == http.MethodGet {
+						page.InspectionBroker = s.broker != nil
+						page.InspectionEnabled = page.InspectionBroker && maintenanceEnabled && settings.Revision != 0
+						page.Inspection, err = s.inspections.LatestInspection(r.Context(), actor.ID, id)
+					}
 				}
 			} else if r.Method != http.MethodGet {
 				err = inventory.ErrForbidden

@@ -54,6 +54,9 @@ func NewDispatcher(queue *Queue, limits *resources.Service, monitor *resources.M
 }
 
 func knownStage(name string) bool {
+	if name == StagingInspection {
+		return true
+	}
 	for _, stage := range stageOrder {
 		if stage == name {
 			return true
@@ -74,6 +77,11 @@ func (d *Dispatcher) Run(ctx context.Context, stateDir string) error {
 		return fmt.Errorf("recover maintenance queue: %w", err)
 	}
 
+	if _, ok := d.stages[StagingInspection]; ok {
+		if err := d.queue.recoverInspections(ctx); err != nil {
+			return err
+		}
+	}
 	ctx, stop := context.WithCancel(ctx)
 	var tasks sync.WaitGroup
 	defer func() { stop(); tasks.Wait() }()
