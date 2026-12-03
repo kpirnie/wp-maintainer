@@ -7,7 +7,6 @@ package workflow
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"time"
 )
@@ -72,6 +71,7 @@ type InspectionRun struct {
 	ID       int64
 	State    string
 	Blackout bool
+	QueuedAt time.Time
 	Result   *Inspection
 }
 
@@ -107,6 +107,19 @@ func (q *Queue) SaveInspection(ctx context.Context, attemptID int64, value Inspe
 
 // LatestInspection returns the latest staging inspection and any durable observations.
 func (q *Queue) LatestInspection(ctx context.Context, actorID, siteID int64) (*InspectionRun, error) {
+	runs, err := q.inspectionRuns(ctx, actorID, siteID, 1)
+	if err != nil || len(runs) == 0 {
+		return nil, err
+	}
+	return &runs[0], nil
+}
+
+// RecentInspections returns the ten most recent inspections the actor can manage.
+func (q *Queue) RecentInspections(ctx context.Context, actorID, siteID int64) ([]InspectionRun, error) {
+	return q.inspectionRuns(ctx, actorID, siteID, 10)
+}
+
+func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID int64, limit int) ([]InspectionRun, error) {
 	tx, err := q.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -115,38 +128,58 @@ func (q *Queue) LatestInspection(ctx context.Context, actorID, siteID int64) (*I
 	if err := authorize(ctx, tx, actorID, siteID); err != nil {
 		return nil, err
 	}
-	var run InspectionRun
-	var attempt sql.NullInt64
-	err = tx.QueryRowContext(ctx, `
-		SELECT r.id, r.status, r.blackout_held_at IS NOT NULL,
+	rows, err := tx.QueryContext(ctx, `
+		SELECT r.id, r.status, r.blackout_held_at IS NOT NULL, r.created_at,
 			(SELECT max(a.id) FROM run_attempts a
 			 JOIN staging_inspections i ON i.attempt_id = a.id WHERE a.run_id = r.id)
 		FROM runs r JOIN run_steps s ON s.run_id = r.id AND s.position = 0
-		WHERE r.site_id = ? AND s.name = ? ORDER BY r.id DESC LIMIT 1`, siteID, StagingInspection).
-		Scan(&run.ID, &run.State, &run.Blackout, &attempt)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
+		WHERE r.site_id = ? AND s.name = ? ORDER BY r.id DESC LIMIT ?`, siteID, StagingInspection, limit)
 	if err != nil {
 		return nil, err
 	}
-	if attempt.Valid {
-		var i Inspection
-		err = tx.QueryRowContext(ctx, `
-			SELECT core_version,plugin_count,theme_count,git_head,git_branch,git_dirty,git_detached,
-				git_unborn,git_upstream,git_ahead,git_behind,git_has_counts,failure,
-				remote_state,production_ref,staging_ref,production_head,staging_head,staging_relation,
-				updates_branch,local_updates,remote_updates
-			FROM staging_inspections WHERE attempt_id = ?`, attempt.Int64).
-			Scan(&i.CoreVersion, &i.Plugins, &i.Themes, &i.Head, &i.Branch, &i.Dirty, &i.Detached,
-				&i.Unborn, &i.Upstream, &i.Ahead, &i.Behind, &i.HasCounts, &i.Failure,
-				&i.RemoteState, &i.ProductionRef, &i.StagingRef, &i.ProductionHead, &i.StagingHead, &i.StagingRelation, &i.UpdatesBranch, &i.LocalUpdates, &i.RemoteUpdates)
-		if err != nil {
+	defer rows.Close()
+	var runs []InspectionRun
+	var attempts []sql.NullInt64
+	for rows.Next() {
+		var run InspectionRun
+		var attempt sql.NullInt64
+		var created int64
+		if err := rows.Scan(&run.ID, &run.State, &run.Blackout, &created, &attempt); err != nil {
 			return nil, err
 		}
-		run.Result = &i
+		run.QueuedAt = time.Unix(created, 0).UTC()
+		runs = append(runs, run)
+		attempts = append(attempts, attempt)
 	}
-	return &run, tx.Commit()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for index, attempt := range attempts {
+		if attempt.Valid {
+			runs[index].Result, err = readInspection(ctx, tx, attempt.Int64)
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
+	return runs, tx.Commit()
+}
+
+func readInspection(ctx context.Context, tx *sql.Tx, attempt int64) (*Inspection, error) {
+	var i Inspection
+	err := tx.QueryRowContext(ctx, `
+		SELECT core_version,plugin_count,theme_count,git_head,git_branch,git_dirty,git_detached,
+			git_unborn,git_upstream,git_ahead,git_behind,git_has_counts,failure,
+			remote_state,production_ref,staging_ref,production_head,staging_head,staging_relation,
+			updates_branch,local_updates,remote_updates
+		FROM staging_inspections WHERE attempt_id = ?`, attempt).
+		Scan(&i.CoreVersion, &i.Plugins, &i.Themes, &i.Head, &i.Branch, &i.Dirty, &i.Detached,
+			&i.Unborn, &i.Upstream, &i.Ahead, &i.Behind, &i.HasCounts, &i.Failure,
+			&i.RemoteState, &i.ProductionRef, &i.StagingRef, &i.ProductionHead, &i.StagingHead, &i.StagingRelation, &i.UpdatesBranch, &i.LocalUpdates, &i.RemoteUpdates)
+	if err != nil {
+		return nil, err
+	}
+	return &i, nil
 }
 
 // InspectionGitSettings returns the immutable Git choices captured by a running inspection.

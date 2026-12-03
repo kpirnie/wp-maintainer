@@ -23,6 +23,7 @@ var scheduleHTML string
 
 type schedulePage struct {
 	Inspection        *workflow.InspectionRun
+	InspectionHistory []workflow.InspectionRun
 	InspectionEnabled bool
 	InspectionBroker  bool
 	Title             string
@@ -91,7 +92,11 @@ func (s *server) calendar(w http.ResponseWriter, r *http.Request) {
 					if err == nil && s.inspections != nil && r.Method == http.MethodGet {
 						page.InspectionBroker = s.broker != nil
 						page.InspectionEnabled = page.InspectionBroker && maintenanceEnabled && settings.Revision != 0
-						page.Inspection, err = s.inspections.LatestInspection(r.Context(), actor.ID, id)
+						var runs []workflow.InspectionRun
+						runs, err = s.inspections.RecentInspections(r.Context(), actor.ID, id)
+						if len(runs) > 0 {
+							page.Inspection, page.InspectionHistory = &runs[0], runs[1:]
+						}
 					}
 				}
 			} else if r.Method != http.MethodGet {
