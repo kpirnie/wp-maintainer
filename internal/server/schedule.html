@@ -149,7 +149,7 @@
 {{else if .InspectionEnabled}}<button type="button" data-dialog="start-inspection">{{template "icon" "check"}}Run inspection</button>{{end}}
 </div>
 </header>
-<p class="muted">Checks the local WordPress versions and Git checkout. Remote refs are outside this inspection.</p>
+<p class="muted">Checks the WordPress versions, local Git checkout, and remote branches when an HTTPS repository is approved in the broker.</p>
 {{if not .InspectionBroker}}<p>Connect the Git execution broker to run an inspection.</p>
 {{else if not .SiteSettings.Settings.Workspace}}<p>Save a staging workspace to run an inspection.</p>
 {{else if and (not .InspectionEnabled) (not .Inspection)}}<p>Enable maintenance for this client and site to run an inspection.</p>{{end}}
@@ -164,6 +164,16 @@
 <dt>Commit</dt><dd>{{if .Unborn}}No commits{{else}}<code>{{.Head}}</code>{{end}}</dd>
 <dt>Working tree</dt><dd>{{if .Dirty}}Pending changes{{else}}Clean{{end}}</dd>
 {{if .HasCounts}}<dt>Cached upstream</dt><dd>{{.Ahead}} ahead, {{.Behind}} behind <code>{{.Upstream}}</code></dd>{{end}}
+<dt>Remote branches</dt><dd>
+{{if eq .RemoteState "verified"}}Verified by Git HTTPS
+{{else if eq .RemoteState "missing"}}One or more configured branches are missing
+{{else if eq .RemoteState "failed"}}Remote verification failed
+{{else if eq .RemoteState "not_configured"}}No HTTPS repository registered in the broker
+{{else}}Not checked{{end}}</dd>
+{{if or (eq .RemoteState "verified") (eq .RemoteState "missing")}}
+<dt>Production · {{.ProductionRef}}</dt><dd>{{if .ProductionHead}}<code>{{.ProductionHead}}</code>{{else}}Missing{{end}}</dd>
+<dt>Public staging · {{.StagingRef}}</dt><dd>{{if .StagingHead}}<code>{{.StagingHead}}</code>{{else}}Missing{{end}}</dd>
+{{end}}
 {{end}}
 {{end}}
 </dl>

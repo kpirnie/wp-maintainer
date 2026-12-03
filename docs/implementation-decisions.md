@@ -113,7 +113,25 @@ go build -o wp-maintainer-broker ./cmd/wp-maintainer-broker
 
 The allowlist is a host-managed JSON array with a numeric id, the application_path shown in site settings, and the canonical host_path seen by Podman. Use one entry per standalone checkout. The broker account must own the socket directory. Give the application access to the socket through a dedicated group and a read-only directory mount, and make the same private 32-byte token readable by both services through separate protected paths. Protect the checkout's ancestors from tenant writes. Pass -broker-socket and -broker-token to the primary process.
 
-Open the configured site's **Check Git checkout** action. It reports the local working tree and cached tracking divergence. The isolated operation has no network, mount writes, or Git remote credentials. Docker-based broker execution and remote Git preflight remain pending.
+Open the configured site's **Check Git checkout** action. It reports the local working tree and cached tracking divergence. The isolated operation has no network, mount writes, or Git remote credentials. Queued staging inspections can also verify the production and staging branch heads advertised by a Git smart HTTPS endpoint. To enable this for a site, add a remote to its broker registry entry and restart the broker.
+
+~~~json
+{
+  "id": 1,
+  "application_path": "/sites/stage",
+  "host_path": "/srv/maintainer/stage",
+  "remote": {
+    "url": "https://git.example.org/team/site.git",
+    "address": "192.0.2.10",
+    "username": "maintainer-readonly",
+    "token_file": "/run/wp-maintainer/git-read-token"
+  }
+}
+~~~
+
+Replace the example address with the approved endpoint's IP. The checkout's configured Git remote must match the registered repository URL. The broker connects to the pinned address, validates TLS for the URL hostname, and rejects redirects. For a public repository, omit username and token_file. For a private repository, use a regular file with mode 0600 owned by root or the broker account and a repository-scoped read-only token. The isolated Git workload reads the checkout configuration without the token.
+
+The inspection displays the advertised commits and marks missing branches or failed verification as unsuccessful while retaining the local checkout result. Sites without a remote registration still receive local inspection results. Branch discovery makes a read-only request for refs. Fetching objects, comparing remote ancestry, and Docker-based broker execution remain pending.
 
 ## Milestone status
 
@@ -135,5 +153,5 @@ Open the configured site's **Check Git checkout** action. It reports the local w
 - Complete — scoped blackout windows, durable queue holds at safe boundaries, automatic release, and audited per-run administrator overrides in the queue service.
 - Complete — Linux and cgroup v2 capacity sampling, administrator-configurable limits, conservative per-stage reservations, and a restart-safe dispatcher for registered executors.
 - Complete — bounded source and staging comparison for managed WordPress paths with immutable SHA-256 fingerprints and protected-path preservation.
-- Complete — queued read-only staging inspections with WordPress inventory and isolated local Git status. The dispatcher starts when an execution broker is configured.
+- Complete — queued read-only staging inspections with WordPress inventory, isolated local Git status, and optional Git HTTPS branch verification. The dispatcher starts when an execution broker is configured.
 - Next — remote preflight, production and staging maintenance executors, integration wiring, reporting, and retention.

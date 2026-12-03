@@ -14,12 +14,12 @@ import (
 	"github.com/kpirnie/wp-maintainer/internal/workflow"
 )
 
-// InspectionExecutor verifies staging metadata and its local Git checkout without making changes.
+// InspectionExecutor checks staging metadata, the local checkout, and approved remote branch heads.
 func InspectionExecutor(queue *workflow.Queue, execution *broker.Client, siteRoot string) workflow.StageExecutor {
 	return workflow.StageExecutor{
 		Demand: resources.Demand{MemoryMiB: 160},
 		Execute: func(ctx context.Context, attempt workflow.Attempt) workflow.Outcome {
-			stageCtx, cancel := context.WithTimeout(ctx, 65*time.Second)
+			stageCtx, cancel := context.WithTimeout(ctx, 115*time.Second)
 			defer cancel()
 			var result workflow.Inspection
 			installed, err := Inspect(stageCtx, siteRoot, attempt.Workspace)
@@ -36,6 +36,7 @@ func InspectionExecutor(queue *workflow.Queue, execution *broker.Client, siteRoo
 					result.Head, result.Branch, result.Upstream = state.Head, state.Branch, state.Upstream
 					result.Dirty, result.Detached, result.Unborn = state.Dirty, state.Detached, state.Unborn
 					result.Ahead, result.Behind, result.HasCounts = state.Ahead, state.Behind, state.HasCounts
+					checkRemoteRefs(stageCtx, queue, execution, attempt, &result)
 				}
 			}
 			if ctx.Err() != nil {
@@ -45,10 +46,32 @@ func InspectionExecutor(queue *workflow.Queue, execution *broker.Client, siteRoo
 				log.Printf("save staging inspection outcome for site %d: %v", attempt.SiteID, err)
 				return workflow.Unknown
 			}
-			if result.Failure != "" {
+			if result.Failure != "" || result.RemoteState == "failed" || result.RemoteState == "missing" {
 				return workflow.Failed
 			}
 			return workflow.Succeeded
 		},
 	}
+}
+
+func checkRemoteRefs(ctx context.Context, queue *workflow.Queue, execution *broker.Client, attempt workflow.Attempt, result *workflow.Inspection) {
+	remote, production, staging, err := queue.InspectionGitSettings(ctx, attempt.ID)
+	if err != nil {
+		result.RemoteState = "failed"
+		return
+	}
+	result.ProductionRef, result.StagingRef = production, staging
+	refs, err := execution.RemoteRefs(ctx, attempt.SiteID, attempt.Workspace, remote, production, staging)
+	switch {
+	case err != nil:
+		result.RemoteState = "failed"
+		log.Printf("staging inspection for site %d could not verify remote Git refs", attempt.SiteID)
+	case !refs.Configured:
+		result.RemoteState = "not_configured"
+	case refs.Production == "" || refs.Staging == "":
+		result.RemoteState = "missing"
+	default:
+		result.RemoteState = "verified"
+	}
+	result.ProductionHead, result.StagingHead = refs.Production, refs.Staging
 }

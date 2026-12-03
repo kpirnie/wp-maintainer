@@ -25,9 +25,10 @@ const gitRoute = "/v1/git/preflight"
 
 // Site binds an application site and path to a dedicated host checkout.
 type Site struct {
-	ID          int64  `json:"id"`
-	Application string `json:"application_path"`
-	Host        string `json:"host_path"`
+	ID          int64   `json:"id"`
+	Application string  `json:"application_path"`
+	Host        string  `json:"host_path"`
+	Remote      *Remote `json:"remote,omitempty"`
 }
 
 type request struct {
@@ -61,12 +62,13 @@ func ReadToken(name string) (string, error) {
 	return base64.RawURLEncoding.EncodeToString(token[:]), nil
 }
 
-// Handler serves only the authenticated and allowlisted local Git operation.
+// Handler serves authenticated, allowlisted Git inspection operations.
 func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 	if len(token) != 43 {
 		return nil, errors.New("invalid broker token")
 	}
 	registered := make(map[int64]Site, len(sites))
+	probes := make(map[int64]*remoteProbe)
 	for _, site := range sites {
 		if site.ID <= 0 || !filepath.IsAbs(site.Application) || filepath.Clean(site.Application) != site.Application {
 			return nil, errors.New("invalid broker site registration")
@@ -82,32 +84,56 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 				return nil, errors.New("overlapping broker site registrations")
 			}
 		}
+		if site.Remote != nil {
+			probe, err := makeRemoteProbe(*site.Remote)
+			if err != nil {
+				return nil, fmt.Errorf("validate Git endpoint for site %d: %w", site.ID, err)
+			}
+			probes[site.ID] = probe
+		}
 		registered[site.ID] = site
 	}
 
 	slots := make(chan struct{}, 2)
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST "+gitRoute, func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
-		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+token)) != 1 {
-			http.Error(w, "Unauthorized", http.StatusUnauthorized)
-			return
+	handle := func(route string, run func(http.ResponseWriter, *http.Request, []byte)) {
+		mux.HandleFunc("POST "+route, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Cache-Control", "no-store")
+			if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+token)) != 1 {
+				http.Error(w, "Unauthorized", http.StatusUnauthorized)
+				return
+			}
+			data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 8192))
+			if err != nil {
+				http.Error(w, "Invalid checkout request", http.StatusBadRequest)
+				return
+			}
+			select {
+			case slots <- struct{}{}:
+				defer func() { <-slots }()
+			default:
+				http.Error(w, "Broker is busy", http.StatusServiceUnavailable)
+				return
+			}
+			run(w, r, data)
+		})
+	}
+	siteFor := func(w http.ResponseWriter, input request) (Site, bool) {
+		site, ok := registered[input.SiteID]
+		if !ok || site.Application != input.Path {
+			http.Error(w, "Checkout is outside the broker allowlist", http.StatusForbidden)
+			return Site{}, false
 		}
+		return site, true
+	}
+	handle(gitRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
 		var input request
-		if err := decode(http.MaxBytesReader(w, r.Body, 8192), &input); err != nil {
+		if err := decode(bytes.NewReader(data), &input); err != nil {
 			http.Error(w, "Invalid checkout request", http.StatusBadRequest)
 			return
 		}
-		site, exists := registered[input.SiteID]
-		if !exists || site.Application != input.Path {
-			http.Error(w, "Checkout is outside the broker allowlist", http.StatusForbidden)
-			return
-		}
-		select {
-		case slots <- struct{}{}:
-			defer func() { <-slots }()
-		default:
-			http.Error(w, "Broker is busy", http.StatusServiceUnavailable)
+		site, ok := siteFor(w, input)
+		if !ok {
 			return
 		}
 		state, err := engine.Preflight(r.Context(), site.Host)
@@ -116,12 +142,40 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 			http.Error(w, "Isolated Git preflight failed", http.StatusBadGateway)
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
-		if err := json.NewEncoder(w).Encode(state); err != nil {
-			log.Printf("write broker Git response: %v", err)
+		writeBrokerJSON(w, state)
+	})
+	handle(refsRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
+		var input refRequest
+		if err := decode(bytes.NewReader(data), &input); err != nil ||
+			!gitRemoteName.MatchString(input.Remote) || !validBranches(input.Production, input.Staging) {
+			http.Error(w, "Invalid Git reference request", http.StatusBadRequest)
+			return
 		}
+		site, ok := siteFor(w, input.request)
+		if !ok {
+			return
+		}
+		probe := probes[site.ID]
+		if probe == nil {
+			writeBrokerJSON(w, RefCheck{})
+			return
+		}
+		state, err := probe.check(r.Context(), engine, site.Host, input)
+		if err != nil {
+			log.Printf("broker Git reference check for site %d: %v", site.ID, err)
+			http.Error(w, "Remote Git verification failed", http.StatusBadGateway)
+			return
+		}
+		writeBrokerJSON(w, state)
 	})
 	return mux, nil
+}
+
+func writeBrokerJSON(w http.ResponseWriter, value any) {
+	w.Header().Set("Content-Type", "application/json")
+	if err := json.NewEncoder(w).Encode(value); err != nil {
+		log.Printf("write broker Git response: %v", err)
+	}
 }
 
 func overlap(a, b string) bool {
@@ -176,27 +230,39 @@ func NewClient(socket, token string) *Client {
 
 // Preflight requests the broker's fixed operation for a registered site and path.
 func (c *Client) Preflight(ctx context.Context, siteID int64, path string) (Checkout, error) {
-	data, err := json.Marshal(request{SiteID: siteID, Path: path})
+	var state Checkout
+	err := c.call(ctx, gitRoute, request{SiteID: siteID, Path: path}, &state)
+	return state, err
+}
+
+// RemoteRefs verifies both branch heads against the broker's registered HTTPS repository.
+func (c *Client) RemoteRefs(ctx context.Context, siteID int64, path, remote, production, staging string) (RefCheck, error) {
+	var state RefCheck
+	err := c.call(ctx, refsRoute, refRequest{request: request{SiteID: siteID, Path: path}, Remote: remote, Production: production, Staging: staging}, &state)
+	return state, err
+}
+
+func (c *Client) call(ctx context.Context, route string, input, output any) error {
+	data, err := json.Marshal(input)
 	if err != nil {
-		return Checkout{}, err
+		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://broker"+gitRoute, bytes.NewReader(data))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://broker"+route, bytes.NewReader(data))
 	if err != nil {
-		return Checkout{}, err
+		return err
 	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	req.Header.Set("Content-Type", "application/json")
 	response, err := c.http.Do(req)
 	if err != nil {
-		return Checkout{}, fmt.Errorf("request Git preflight: %w", err)
+		return fmt.Errorf("request Git inspection: %w", err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return Checkout{}, fmt.Errorf("broker returned HTTP %d", response.StatusCode)
+		return fmt.Errorf("broker returned HTTP %d", response.StatusCode)
 	}
-	var state Checkout
-	if err := decode(io.LimitReader(response.Body, 8192), &state); err != nil {
-		return Checkout{}, fmt.Errorf("decode Git preflight: %w", err)
+	if err := decode(io.LimitReader(response.Body, 8192), output); err != nil {
+		return fmt.Errorf("decode Git inspection: %w", err)
 	}
-	return state, nil
+	return nil
 }

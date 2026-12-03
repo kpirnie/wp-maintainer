@@ -47,15 +47,40 @@ type Engine struct {
 
 // Preflight inspects a registered checkout with its own bounded, networkless container.
 func (e Engine) Preflight(ctx context.Context, workspace string) (Checkout, error) {
-	if err := safeWorkspace(workspace); err != nil {
+	data, err := e.runGit(ctx, workspace, "status", "--porcelain=v2", "--branch", "-z", "--untracked-files=normal")
+	if err != nil {
 		return Checkout{}, err
+	}
+	return parseStatus(data)
+}
+
+func (e Engine) remoteURL(ctx context.Context, workspace, remote string) (string, error) {
+	if !gitRemoteName.MatchString(remote) {
+		return "", errors.New("invalid Git remote name")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
+	defer cancel()
+	data, err := e.runGit(ctx, workspace, "config", "--local", "--no-includes", "--null", "--get-all", "remote."+remote+".url")
+	if err != nil {
+		return "", err
+	}
+	value, remaining, ok := strings.Cut(string(data), "\x00")
+	if !ok || remaining != "" || len(value) == 0 || len(value) > 2048 {
+		return "", errors.New("checkout must configure one URL for the selected remote")
+	}
+	return value, nil
+}
+
+func (e Engine) runGit(ctx context.Context, workspace string, operation ...string) ([]byte, error) {
+	if err := safeWorkspace(workspace); err != nil {
+		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 
 	var suffix [12]byte
 	if _, err := rand.Read(suffix[:]); err != nil {
-		return Checkout{}, err
+		return nil, err
 	}
 	name := e.prefix() + hex.EncodeToString(suffix[:])
 	out := cappedBuffer{limit: 1024 * 1024}
@@ -64,17 +89,18 @@ func (e Engine) Preflight(ctx context.Context, workspace string) (Checkout, erro
 	mount := "type=bind,source=" + workspace + ",target=/workspace,readonly,bind-nonrecursive"
 	uid := strconv.Itoa(os.Geteuid())
 	gid := strconv.Itoa(os.Getegid())
-	cmd := exec.CommandContext(ctx, e.Binary, "run", "--rm", "--name", name,
-		"--label", "io.podnest.wp-maintainer.broker="+e.Owner,
+	args := []string{"run", "--rm", "--name", name,
+		"--label", "io.podnest.wp-maintainer.broker=" + e.Owner,
 		"--pull=never", "--network=none", "--read-only", "--image-volume=ignore", "--cap-drop=ALL",
 		"--security-opt=no-new-privileges", "--pids-limit=32", "--memory=128m", "--cpus=0.50",
-		"--userns=keep-id", "--user", uid+":"+gid,
+		"--userns=keep-id", "--user", uid + ":" + gid,
 		"--mount", mount, "--env", "HOME=/tmp", "--env", "GIT_CONFIG_NOSYSTEM=1", "--env", "GIT_CONFIG_GLOBAL=/dev/null",
 		"--env", "GIT_TERMINAL_PROMPT=0", "--env", "GIT_OPTIONAL_LOCKS=0", "--env", "LC_ALL=C",
 		"--entrypoint", "git", GitImage,
 		"--no-pager", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
 		"-c", "core.untrackedCache=false", "-c", "status.aheadBehind=true",
-		"-C", "/workspace", "status", "--porcelain=v2", "--branch", "-z", "--untracked-files=normal")
+		"-C", "/workspace"}
+	cmd := exec.CommandContext(ctx, e.Binary, append(args, operation...)...)
 	cmd.Stdout = &out
 	cmd.Stderr = io.Discard
 	cmd.WaitDelay = 2 * time.Second
@@ -83,14 +109,14 @@ func (e Engine) Preflight(ctx context.Context, workspace string) (Checkout, erro
 		clean, stop := context.WithTimeout(context.Background(), 10*time.Second)
 		defer stop()
 		if cleanupErr := e.remove(clean, name); cleanupErr != nil {
-			return Checkout{}, fmt.Errorf("cleanup Git workload %s: %w", name, cleanupErr)
+			return nil, fmt.Errorf("cleanup Git workload %s: %w", name, cleanupErr)
 		}
-		return Checkout{}, fmt.Errorf("Git workload failed: %w", err)
+		return nil, fmt.Errorf("Git workload failed: %w", err)
 	}
 	if out.overflow {
-		return Checkout{}, fmt.Errorf("Git status exceeded its output limit")
+		return nil, fmt.Errorf("Git operation exceeded its output limit")
 	}
-	return parseStatus(out.data.Bytes())
+	return out.data.Bytes(), nil
 }
 
 // CleanAbandoned removes only workloads owned by this broker instance.
