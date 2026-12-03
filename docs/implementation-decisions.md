@@ -134,4 +134,5 @@ Open the configured site's **Check Git checkout** action. It reports the local w
 - Complete — administrator-only disable, archive, and restore controls with active-run locks and suppression of stale schedule catch-up after re-enabling.
 - Complete — scoped blackout windows, durable queue holds at safe boundaries, automatic release, and audited per-run administrator overrides in the queue service.
 - Complete — Linux and cgroup v2 capacity sampling, administrator-configurable limits, conservative per-stage reservations, and a restart-safe dispatcher for registered executors.
+- Complete — bounded source and staging comparison for managed WordPress paths with immutable SHA-256 fingerprints and protected-path preservation.
 - Next — connect production-ready maintenance executors to dispatch, then remote preflight, integration wiring, reporting, and retention.
