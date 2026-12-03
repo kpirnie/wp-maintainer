@@ -7,6 +7,7 @@ package broker
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"time"
 
@@ -25,6 +26,31 @@ type FileComparison struct {
 	Modified   int                       `json:"modified"`
 	Removed    int                       `json:"removed"`
 	Replaced   int                       `json:"replaced"`
+}
+
+type reportChange struct {
+	managedfiles.ChangePath
+	Before *reportEntry `json:"before,omitempty"`
+	After  *reportEntry `json:"after,omitempty"`
+}
+
+type reportEntry struct {
+	Type      string `json:"type"`
+	SizeBytes *int64 `json:"size_bytes,omitempty"`
+	SHA256    string `json:"sha256,omitempty"`
+}
+
+func reportFingerprint(entry *managedfiles.Entry) *reportEntry {
+	switch {
+	case entry == nil:
+		return nil
+	case entry.Directory:
+		return &reportEntry{Type: "directory"}
+	default:
+		return &reportEntry{
+			Type: "file", SizeBytes: &entry.Size, SHA256: hex.EncodeToString(entry.Digest[:]),
+		}
+	}
 }
 
 func compareSnapshot(ctx context.Context, site Site) (FileComparison, error) {
@@ -55,7 +81,11 @@ func compareSnapshot(ctx context.Context, site Site) (FileComparison, error) {
 	for index, change := range changes {
 		path := managedfiles.ChangePath{Path: change.Path, Kind: change.Kind}
 		if reportComplete {
-			row, err := json.Marshal(path)
+			row, err := json.Marshal(reportChange{
+				ChangePath: path,
+				Before:     reportFingerprint(change.Before),
+				After:      reportFingerprint(change.After),
+			})
 			if err != nil {
 				return FileComparison{}, err
 			}
