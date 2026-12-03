@@ -222,7 +222,7 @@ func (q *Queue) InspectionGitSettings(ctx context.Context, attemptID int64) (rem
 
 func (q *Queue) recoverInspections(ctx context.Context) error {
 	rows, err := q.db.QueryContext(ctx, `
-		SELECT a.id, s.name, i.failure, i.remote_state, i.preflight_blocked FROM run_attempts a
+		SELECT a.id, s.name, i.failure, i.remote_state, i.comparison_state, i.preflight_blocked FROM run_attempts a
 		JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
 		LEFT JOIN staging_inspections i ON i.attempt_id = a.id
 		WHERE a.status = 'unknown' AND s.name IN (?, ?) ORDER BY a.id`, StagingInspection, MaintenancePreflight)
@@ -238,16 +238,16 @@ func (q *Queue) recoverInspections(ctx context.Context) error {
 	for rows.Next() {
 		var id int64
 		var step string
-		var failure, remote sql.NullString
+		var failure, remote, comparison sql.NullString
 		var blocked sql.NullBool
-		if err := rows.Scan(&id, &step, &failure, &remote, &blocked); err != nil {
+		if err := rows.Scan(&id, &step, &failure, &remote, &comparison, &blocked); err != nil {
 			return err
 		}
 		// Read-only inspections can be retried when no complete observations were stored.
 		outcome := NoEffect
 		if failure.Valid {
 			outcome = Succeeded
-			if failure.String != "" || remote.String == "failed" || remote.String == "missing" ||
+			if failure.String != "" || remote.String == "failed" || remote.String == "missing" || comparison.String == "failed" ||
 				(step == MaintenancePreflight && (!blocked.Valid || blocked.Bool)) {
 				outcome = Failed
 			}
