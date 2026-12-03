@@ -29,15 +29,16 @@ const jobPrefix = "wpm-git-"
 
 // Checkout describes local Git state. Divergence refers to cached upstream refs.
 type Checkout struct {
-	Head      string `json:"head"`
-	Branch    string `json:"branch"`
-	Dirty     bool   `json:"dirty"`
-	Unborn    bool   `json:"unborn"`
-	Detached  bool   `json:"detached"`
-	Upstream  string `json:"upstream,omitempty"`
-	Ahead     int    `json:"ahead"`
-	Behind    int    `json:"behind"`
-	HasCounts bool   `json:"has_counts"`
+	OperationPending bool   `json:"operation_pending,omitempty"`
+	Head             string `json:"head"`
+	Branch           string `json:"branch"`
+	Dirty            bool   `json:"dirty"`
+	Unborn           bool   `json:"unborn"`
+	Detached         bool   `json:"detached"`
+	Upstream         string `json:"upstream,omitempty"`
+	Ahead            int    `json:"ahead"`
+	Behind           int    `json:"behind"`
+	HasCounts        bool   `json:"has_counts"`
 }
 
 // Engine launches the fixed read-only Git status operation.
@@ -52,7 +53,32 @@ func (e Engine) Preflight(ctx context.Context, workspace string) (Checkout, erro
 	if err != nil {
 		return Checkout{}, err
 	}
-	return parseStatus(data)
+	state, err := parseStatus(data)
+	if err != nil {
+		return Checkout{}, err
+	}
+	state.OperationPending, err = operationPending(workspace)
+	return state, err
+}
+
+func operationPending(workspace string) (bool, error) {
+	root, err := os.OpenRoot(workspace)
+	if err != nil {
+		return false, err
+	}
+	defer root.Close()
+
+	// Porcelain can report a clean working tree during an unfinished operation.
+	for _, marker := range []string{"MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_START", "rebase-apply", "rebase-merge", "sequencer"} {
+		_, err := root.Lstat(".git/" + marker)
+		if err == nil {
+			return true, nil
+		}
+		if !os.IsNotExist(err) {
+			return false, err
+		}
+	}
+	return false, nil
 }
 
 func (e Engine) stagingRelation(ctx context.Context, workspace, local, remote string) string {

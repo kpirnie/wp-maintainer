@@ -81,9 +81,11 @@ func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot, broke
 	inspections := workflow.New(db)
 	var dispatcher *workflow.Dispatcher
 	if execution != nil {
+		inspection := wordpress.InspectionExecutor(inspections, execution, sitesRoot)
 		dispatcher, err = workflow.NewDispatcher(inspections, capacity.Service, monitor,
 			map[string]workflow.StageExecutor{
-				workflow.StagingInspection: wordpress.InspectionExecutor(inspections, execution, sitesRoot),
+				workflow.StagingInspection:    inspection,
+				workflow.MaintenancePreflight: inspection,
 			})
 		if err != nil {
 			return err

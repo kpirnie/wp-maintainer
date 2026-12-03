@@ -154,4 +154,5 @@ The inspection displays the advertised commits and marks missing branches or fai
 - Complete — Linux and cgroup v2 capacity sampling, administrator-configurable limits, conservative per-stage reservations, and a restart-safe dispatcher for registered executors.
 - Complete — bounded source and staging comparison for managed WordPress paths with immutable SHA-256 fingerprints and protected-path preservation.
 - Complete — queued read-only staging inspections with WordPress inventory, isolated local Git status, and optional Git HTTPS branch verification. The dispatcher starts when an execution broker is configured.
-- Next — remote preflight, production and staging maintenance executors, integration wiring, reporting, and retention.
+- Complete — read-only maintenance preflight gate for WordPress inventory, checkout readiness, unfinished Git operations, and dated branch collisions. Later maintenance stages remain unavailable until their executors are wired.
+- Next — remaining remote preflight, production and staging maintenance executors, integration wiring, reporting, and retention.

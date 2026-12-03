@@ -68,8 +68,11 @@ type Attempt struct {
 
 const active = "('queued', 'running', 'pausing', 'paused', 'cancelling')"
 
+// MaintenancePreflight is the required first stage of a maintenance run.
+const MaintenancePreflight = "preflight"
+
 var stageOrder = [...]string{
-	"preflight", "production_sync", "stage_files", "refresh_database", "staging_health",
+	MaintenancePreflight, "production_sync", "stage_files", "refresh_database", "staging_health",
 	"pre_update_scan", "update_core", "update_themes", "update_plugins", "migrate_database",
 	"flush_caches", "post_update_scan", "verify_updates", "promote_staging", "public_staging_health",
 	"production_pr", "production_deploy", "production_health", "report",
@@ -185,7 +188,7 @@ func validatePlan(plan Plan) error {
 		!plan.Steps[0].ApprovalRequired && plan.ScheduledDate == "" {
 		return nil
 	}
-	if len(plan.Steps) == 0 || plan.Steps[0].Name != "preflight" {
+	if len(plan.Steps) == 0 || plan.Steps[0].Name != MaintenancePreflight || plan.Steps[0].ApprovalRequired {
 		return fmt.Errorf("a maintenance plan must begin with preflight")
 	}
 	cursor := 0

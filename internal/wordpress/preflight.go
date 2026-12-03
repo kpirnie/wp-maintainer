@@ -35,6 +35,7 @@ func InspectionExecutor(queue *workflow.Queue, execution *broker.Client, siteRoo
 				} else {
 					result.Head, result.Branch, result.Upstream = state.Head, state.Branch, state.Upstream
 					result.Dirty, result.Detached, result.Unborn = state.Dirty, state.Detached, state.Unborn
+					result.OperationPending = state.OperationPending
 					result.Ahead, result.Behind, result.HasCounts = state.Ahead, state.Behind, state.HasCounts
 					checkRemoteRefs(stageCtx, queue, execution, attempt, &result)
 				}
@@ -46,7 +47,8 @@ func InspectionExecutor(queue *workflow.Queue, execution *broker.Client, siteRoo
 				log.Printf("save staging inspection outcome for site %d: %v", attempt.SiteID, err)
 				return workflow.Unknown
 			}
-			if result.Failure != "" || result.RemoteState == "failed" || result.RemoteState == "missing" {
+			if result.Failure != "" || result.RemoteState == "failed" || result.RemoteState == "missing" ||
+				(attempt.Step.Name == workflow.MaintenancePreflight && result.BlocksMaintenance()) {
 				return workflow.Failed
 			}
 			return workflow.Succeeded
