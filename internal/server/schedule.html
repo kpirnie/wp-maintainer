@@ -155,12 +155,18 @@
 {{else if and (not .InspectionEnabled) (not .Inspection)}}<p>Enable maintenance for this client and site to run an inspection.</p>{{end}}
 {{with .Inspection}}
 {{template "inspection-result" .}}
+{{if .Result}}{{if .Result.HasFileReport}}
+<p><a class="button secondary" href="/sites/{{$.SiteInfo.ID}}/inspection/{{.ID}}/files">{{template "icon" "list"}}Download file changes</a></p>
+{{end}}{{end}}
 {{end}}
 {{with .InspectionHistory}}
 <h3>Previous inspections</h3>
 {{range .}}
 <details><summary>{{.QueuedAt.Format "Jan 2, 2006 15:04:05 MST"}} · {{.State}}</summary>
 {{template "inspection-result" .}}
+{{if .Result}}{{if .Result.HasFileReport}}
+<p><a class="button secondary" href="/sites/{{$.SiteInfo.ID}}/inspection/{{.ID}}/files">{{template "icon" "list"}}Download file changes</a></p>
+{{end}}{{end}}
 </details>
 {{end}}
 

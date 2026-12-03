@@ -5,6 +5,7 @@
 package server
 
 import (
+	"database/sql"
 	"errors"
 	"net/http"
 	"strconv"
@@ -12,6 +13,34 @@ import (
 	"github.com/kpirnie/wp-maintainer/internal/inventory"
 	"github.com/kpirnie/wp-maintainer/internal/workflow"
 )
+
+func (s *server) inspectionFileReport(w http.ResponseWriter, r *http.Request) {
+	actor, site, ok := s.requireSiteManager(w, r)
+	if !ok {
+		return
+	}
+	run, err := strconv.ParseInt(r.PathValue("run"), 10, 64)
+	if err != nil || run <= 0 || s.inspections == nil {
+		http.NotFound(w, r)
+		return
+	}
+	report, err := s.inspections.InspectionFileReport(r.Context(), actor.ID, site.ID, run)
+	switch {
+	case errors.Is(err, sql.ErrNoRows), errors.Is(err, workflow.ErrForbidden):
+		http.NotFound(w, r)
+	case err != nil:
+		s.internalError(w, err)
+	case len(report) == 0:
+		http.NotFound(w, r)
+	default:
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Disposition", `attachment; filename="production-comparison.json"`)
+		if _, err := w.Write(report); err != nil {
+			return
+		}
+	}
+}
 
 func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 	actor, site, ok := s.requireSiteManager(w, r)

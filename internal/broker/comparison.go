@@ -5,16 +5,20 @@
 package broker
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/kpirnie/wp-maintainer/internal/managedfiles"
 )
 
 const comparisonRoute = "/v1/files/comparison"
+const maxComparisonReport = 4 << 20
 
 // FileComparison summarizes managed file changes against a registered production snapshot.
 type FileComparison struct {
+	Report     json.RawMessage           `json:"report,omitempty"`
 	Paths      []managedfiles.ChangePath `json:"paths,omitempty"`
 	Configured bool                      `json:"configured"`
 	Added      int                       `json:"added"`
@@ -45,9 +49,26 @@ func compareSnapshot(ctx context.Context, site Site) (FileComparison, error) {
 	}
 	result := FileComparison{Configured: true}
 	remainingPathBytes := 8192
-	for _, change := range changes {
+	var report bytes.Buffer
+	report.WriteByte('[')
+	reportComplete := true
+	for index, change := range changes {
+		path := managedfiles.ChangePath{Path: change.Path, Kind: change.Kind}
+		if reportComplete {
+			row, err := json.Marshal(path)
+			if err != nil {
+				return FileComparison{}, err
+			}
+			reportComplete = report.Len()+len(row)+2 <= maxComparisonReport
+			if reportComplete {
+				if index > 0 {
+					report.WriteByte(',')
+				}
+				report.Write(row)
+			}
+		}
 		if len(result.Paths) < 50 && len(change.Path) <= remainingPathBytes {
-			result.Paths = append(result.Paths, managedfiles.ChangePath{Path: change.Path, Kind: change.Kind})
+			result.Paths = append(result.Paths, path)
 			remainingPathBytes -= len(change.Path)
 		}
 		switch change.Kind {
@@ -60,6 +81,10 @@ func compareSnapshot(ctx context.Context, site Site) (FileComparison, error) {
 		case managedfiles.Replaced:
 			result.Replaced++
 		}
+	}
+	if reportComplete {
+		report.WriteByte(']')
+		result.Report = report.Bytes()
 	}
 	return result, nil
 }

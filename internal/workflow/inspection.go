@@ -19,6 +19,8 @@ const StagingInspection = "inspect_staging"
 
 // Inspection contains a site's collected WordPress and Git observations.
 type Inspection struct {
+	FileReport                                             json.RawMessage
+	HasFileReport                                          bool
 	FilePaths                                              []managedfiles.ChangePath
 	ComparisonState                                        string
 	FilesAdded, FilesModified, FilesRemoved, FilesReplaced int
@@ -111,14 +113,14 @@ func (q *Queue) SaveInspection(ctx context.Context, attemptID int64, value Inspe
 			git_dirty, git_detached, git_unborn, git_upstream, git_ahead, git_behind, git_has_counts, failure,
 			remote_state, production_ref, staging_ref, production_head, staging_head, staging_relation,
 			updates_branch, local_updates, remote_updates, preflight_blocked, git_operation_pending,
-			comparison_state, files_added, files_modified, files_removed, files_replaced, file_paths
+			comparison_state, files_added, files_modified, files_removed, files_replaced, file_paths, file_report
 		)
-		SELECT a.id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+		SELECT a.id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
 		FROM run_attempts a JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
 		WHERE a.id = ? AND a.status = 'running' AND s.name IN (?, ?)`,
 		value.CoreVersion, value.Plugins, value.Themes, value.Head, value.Branch, value.Dirty, value.Detached,
 		value.Unborn, value.Upstream, value.Ahead, value.Behind, value.HasCounts, value.Failure, value.RemoteState, value.ProductionRef, value.StagingRef, value.ProductionHead, value.StagingHead, value.StagingRelation, value.UpdatesBranch, value.LocalUpdates, value.RemoteUpdates, value.BlocksMaintenance(), value.OperationPending,
-		value.ComparisonState, value.FilesAdded, value.FilesModified, value.FilesRemoved, value.FilesReplaced, string(paths), attemptID, StagingInspection, MaintenancePreflight)
+		value.ComparisonState, value.FilesAdded, value.FilesModified, value.FilesRemoved, value.FilesReplaced, string(paths), []byte(value.FileReport), attemptID, StagingInspection, MaintenancePreflight)
 	if err != nil {
 		return err
 	}
@@ -200,12 +202,12 @@ func readInspection(ctx context.Context, tx *sql.Tx, attempt int64) (*Inspection
 			git_unborn,git_upstream,git_ahead,git_behind,git_has_counts,failure,
 			remote_state,production_ref,staging_ref,production_head,staging_head,staging_relation,
 			updates_branch,local_updates,remote_updates,git_operation_pending,
-			comparison_state,files_added,files_modified,files_removed,files_replaced,file_paths
+			comparison_state,files_added,files_modified,files_removed,files_replaced,file_paths,file_report IS NOT NULL
 		FROM staging_inspections WHERE attempt_id = ?`, attempt).
 		Scan(&i.CoreVersion, &i.Plugins, &i.Themes, &i.Head, &i.Branch, &i.Dirty, &i.Detached,
 			&i.Unborn, &i.Upstream, &i.Ahead, &i.Behind, &i.HasCounts, &i.Failure,
 			&i.RemoteState, &i.ProductionRef, &i.StagingRef, &i.ProductionHead, &i.StagingHead, &i.StagingRelation, &i.UpdatesBranch, &i.LocalUpdates, &i.RemoteUpdates, &i.OperationPending,
-			&i.ComparisonState, &i.FilesAdded, &i.FilesModified, &i.FilesRemoved, &i.FilesReplaced, &paths)
+			&i.ComparisonState, &i.FilesAdded, &i.FilesModified, &i.FilesRemoved, &i.FilesReplaced, &paths, &i.HasFileReport)
 	if err != nil {
 		return nil, err
 	}
@@ -213,6 +215,30 @@ func readInspection(ctx context.Context, tx *sql.Tx, attempt int64) (*Inspection
 		return nil, err
 	}
 	return &i, nil
+}
+
+// InspectionFileReport returns the saved path report for a site inspection the actor can manage.
+func (q *Queue) InspectionFileReport(ctx context.Context, actorID, siteID, runID int64) ([]byte, error) {
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if err := authorize(ctx, tx, actorID, siteID); err != nil {
+		return nil, err
+	}
+	var report []byte
+	err = tx.QueryRowContext(ctx, `
+		SELECT i.file_report FROM runs r
+		JOIN run_steps s ON s.run_id = r.id AND s.position = 0
+		JOIN run_attempts a ON a.run_id = r.id AND a.step = s.position
+		JOIN staging_inspections i ON i.attempt_id = a.id
+		WHERE r.id = ? AND r.site_id = ? AND s.name = ?
+		ORDER BY a.id DESC LIMIT 1`, runID, siteID, StagingInspection).Scan(&report)
+	if err != nil {
+		return nil, err
+	}
+	return report, tx.Commit()
 }
 
 // InspectionGitSettings returns the immutable Git choices captured by a running inspection.

@@ -302,7 +302,11 @@ func (c *Client) call(ctx context.Context, route string, input, output any) erro
 	if response.StatusCode != http.StatusOK {
 		return fmt.Errorf("broker returned HTTP %d", response.StatusCode)
 	}
-	body := &io.LimitedReader{R: response.Body, N: 96*1024 + 1}
+	var limit int64 = 96 * 1024
+	if route == comparisonRoute {
+		limit += maxComparisonReport
+	}
+	body := &io.LimitedReader{R: response.Body, N: limit + 1}
 	if err := decode(body, output); err != nil {
 		return fmt.Errorf("decode broker response: %w", err)
 	}
