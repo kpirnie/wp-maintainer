@@ -113,6 +113,7 @@
 {{if .}}
 <nav aria-label="Main navigation">
 <a href="/"{{if or (eq . "sites-admin") (eq . "sites-manager") (eq . "sites-user")}} aria-current="page"{{end}}>Sites</a>
+{{if or (eq . "sites-admin") (eq . "sites-manager") (eq . "accounts")}}<a href="/resources">Capacity</a>{{end}}
 {{if or (eq . "accounts") (eq . "sites-admin")}}<a href="/accounts"{{if eq . "accounts"}} aria-current="page"{{end}}>Accounts</a>{{end}}
 </nav>
 {{end}}

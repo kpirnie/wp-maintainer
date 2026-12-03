@@ -28,6 +28,7 @@ import (
 var accountHTML string
 
 type server struct {
+	capacity      Capacity
 	auth          *auth.Service
 	inventory     *inventory.Service
 	schedules     *schedule.Service
@@ -58,7 +59,7 @@ type accountPage struct {
 }
 
 // New builds the authenticated web interface for a fixed HTTPS or loopback HTTP origin.
-func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Service, execution *broker.Client, origin, sitesRoot string, proxyIP net.IP) (http.Handler, error) {
+func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Service, execution *broker.Client, origin, sitesRoot string, proxyIP net.IP, capacity Capacity) (http.Handler, error) {
 	if !filepath.IsAbs(sitesRoot) || filepath.Clean(sitesRoot) != sitesRoot || sitesRoot == "/" {
 		return nil, errors.New("sites directory must be an absolute path below the filesystem root")
 	}
@@ -95,10 +96,13 @@ func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Se
 	if err == nil {
 		_, err = view.New("blackouts").Parse(blackoutsHTML)
 	}
+	if err == nil {
+		_, err = view.New("resources").Parse(resourcesHTML)
+	}
 	if err != nil {
 		return nil, err
 	}
-	s := &server{auth: service, inventory: sites, schedules: schedules, broker: execution, inspections: make(chan struct{}, 2), sitesRoot: sitesRoot, origin: origin, host: publicURL.Host, localPort: publicURL.Port(), secure: secure, proxyIP: proxyIP, sessionCookie: prefix + "session", csrfCookie: prefix + "csrf", view: view}
+	s := &server{capacity: capacity, auth: service, inventory: sites, schedules: schedules, broker: execution, inspections: make(chan struct{}, 2), sitesRoot: sitesRoot, origin: origin, host: publicURL.Host, localPort: publicURL.Port(), secure: secure, proxyIP: proxyIP, sessionCookie: prefix + "session", csrfCookie: prefix + "csrf", view: view}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.account)
@@ -126,6 +130,8 @@ func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Se
 	mux.HandleFunc("POST /{scope}/{id}/details", s.saveDetails)
 	mux.HandleFunc("GET /blackouts", s.blackouts)
 	mux.HandleFunc("POST /blackouts", s.blackouts)
+	mux.HandleFunc("GET /resources", s.resourceSettings)
+	mux.HandleFunc("POST /resources", s.resourceSettings)
 	mux.HandleFunc("GET /{scope}/{id}/blackouts", s.blackouts)
 	mux.HandleFunc("POST /{scope}/{id}/blackouts", s.blackouts)
 	mux.HandleFunc("POST /{scope}/{id}/schedule", s.calendar)

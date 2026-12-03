@@ -133,4 +133,5 @@ Open the configured site's **Check Git checkout** action. It reports the local w
 - Complete — malware scanner report validation, exercised using real output from a logs-only Podman fixture.
 - Complete — administrator-only disable, archive, and restore controls with active-run locks and suppression of stale schedule catch-up after re-enabling.
 - Complete — scoped blackout windows, durable queue holds at safe boundaries, automatic release, and audited per-run administrator overrides in the queue service.
-- Next — resource admission, remote preflight, workflow wiring for both adapters, and live maintenance execution, then reporting and retention.
+- Complete — Linux and cgroup v2 capacity sampling, administrator-configurable limits, conservative per-stage reservations, and a restart-safe dispatcher for registered executors.
+- Next — connect production-ready maintenance executors to dispatch, then remote preflight, integration wiring, reporting, and retention.

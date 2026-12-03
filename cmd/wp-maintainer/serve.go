@@ -21,13 +21,14 @@ import (
 	"github.com/kpirnie/wp-maintainer/internal/auth"
 	"github.com/kpirnie/wp-maintainer/internal/broker"
 	"github.com/kpirnie/wp-maintainer/internal/inventory"
+	"github.com/kpirnie/wp-maintainer/internal/resources"
 	"github.com/kpirnie/wp-maintainer/internal/schedule"
 	"github.com/kpirnie/wp-maintainer/internal/secrets"
 	"github.com/kpirnie/wp-maintainer/internal/server"
 	"github.com/kpirnie/wp-maintainer/internal/store"
 )
 
-func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot, brokerSocket, brokerToken, trustedProxy string) error {
+func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot, brokerSocket, brokerToken, trustedProxy, workDir string) error {
 	proxyIP := net.ParseIP(trustedProxy)
 	if trustedProxy != "" && (proxyIP == nil || !strings.HasPrefix(origin, "https://") || cert != "" || certKey != "") {
 		return fmt.Errorf("reverse proxy mode requires a trusted proxy IP and HTTPS origin without TLS certificate flags")
@@ -69,7 +70,13 @@ func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot, broke
 		}
 		execution = broker.NewClient(brokerSocket, token)
 	}
-	handler, err := server.New(auth.New(db, vault), inventory.New(db), schedule.NewService(db), execution, origin, sitesRoot, proxyIP)
+	if workDir == "" {
+		workDir = dataDir
+	}
+	monitor := resources.NewMonitor(workDir)
+	go monitor.Run(ctx)
+	capacity := server.Capacity{Service: resources.NewService(db), Monitor: monitor}
+	handler, err := server.New(auth.New(db, vault), inventory.New(db), schedule.NewService(db), execution, origin, sitesRoot, proxyIP, capacity)
 	if err != nil {
 		return err
 	}

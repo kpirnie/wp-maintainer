@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/kpirnie/wp-maintainer/internal/resources"
 )
 
 // ErrBusy indicates a conflicting active run or an already booked scheduled date.
@@ -198,6 +200,24 @@ func validatePlan(plan Plan) error {
 // Claim selects one due step and durably records its attempt before returning it.
 // It returns nil when no work may start within the current worker limit.
 func (q *Queue) Claim(ctx context.Context, limit int) (*Attempt, error) {
+	return q.claim(ctx, limit, nil)
+}
+
+// ClaimAdmitted claims a supported stage only when fresh capacity covers its request and existing reservations.
+func (q *Queue) ClaimAdmitted(ctx context.Context, policy resources.Policy, sample resources.Snapshot, demand map[string]resources.Demand) (*Attempt, error) {
+	if policy.HoldReason(sample, resources.Demand{}) != "" {
+		return nil, nil
+	}
+	return q.claim(ctx, policy.Workers, &admission{policy: policy, sample: sample, demand: demand})
+}
+
+type admission struct {
+	policy resources.Policy
+	sample resources.Snapshot
+	demand map[string]resources.Demand
+}
+
+func (q *Queue) claim(ctx context.Context, limit int, capacity *admission) (*Attempt, error) {
 	if limit < 1 {
 		return nil, fmt.Errorf("worker limit must be positive")
 	}
@@ -220,6 +240,16 @@ func (q *Queue) Claim(ctx context.Context, limit int) (*Attempt, error) {
 	}
 	if used >= limit || exclusiveRunning {
 		return nil, nil
+	}
+
+	var reserved, needed resources.Demand
+	if capacity != nil {
+		err = tx.QueryRowContext(ctx, `
+			SELECT COALESCE(sum(reserved_memory_mib),0), COALESCE(sum(reserved_disk_mib),0)
+			FROM run_attempts WHERE status IN ('running','unknown')`).Scan(&reserved.MemoryMiB, &reserved.DiskMiB)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	var previousID, previousDue int64
@@ -250,14 +280,25 @@ func (q *Queue) Claim(ctx context.Context, limit int) (*Attempt, error) {
 			previousID = attempt.RunID
 			continue
 		}
+		if capacity != nil {
+			var supported bool
+			needed, supported = capacity.demand[attempt.Step.Name]
+			if !supported || needed.MemoryMiB > 4000000 || needed.DiskMiB > 400000000 ||
+				capacity.policy.HoldReason(capacity.sample, resources.Demand{
+					MemoryMiB: reserved.MemoryMiB + needed.MemoryMiB, DiskMiB: reserved.DiskMiB + needed.DiskMiB,
+				}) != "" {
+				previousID = attempt.RunID
+				continue
+			}
+		}
 		if exclusive && used > 0 {
 			return nil, tx.Commit()
 		}
 		break
 	}
 	err = tx.QueryRowContext(ctx, `
-		INSERT INTO run_attempts (run_id, step, status, started_at)
-		VALUES (?, ?, 'running', ?) RETURNING id`, attempt.RunID, position, now).Scan(&attempt.ID)
+		INSERT INTO run_attempts (run_id, step, status, started_at, reserved_memory_mib, reserved_disk_mib)
+		VALUES (?, ?, 'running', ?, ?, ?) RETURNING id`, attempt.RunID, position, now, needed.MemoryMiB, needed.DiskMiB).Scan(&attempt.ID)
 	if err != nil {
 		return nil, err
 	}

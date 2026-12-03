@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Capacity · WP Maintainer</title>
+{{template "styles"}}
+</head>
+<body>
+{{template "masthead" (printf "sites-%s" .Role)}}
+<main class="workspace">
+{{template "sidebar" .Sidebar}}
+<div class="stack">
+<header class="page-heading">
+<div><h1>Capacity</h1><p>Resource headroom for maintenance work.</p></div>
+{{if eq .Role "admin"}}<button type="button" data-dialog="edit-limits">{{template "icon" "settings"}}Edit limits</button>{{end}}
+</header>
+<section class="panel">
+<header class="panel-heading"><h2>Current capacity</h2>{{if .Now.Ready}}<span class="badge">Sampled {{.Now.CheckedAt.UTC.Format "15:04:05"}} UTC</span>{{end}}</header>
+{{if .Now.Ready}}
+<dl class="profile"><dt>CPU usage</dt><dd>{{printf "%.1f" .Now.CPUPercent}}%</dd>
+<dt>Available memory</dt><dd>{{.Now.MemoryMiB}} MiB</dd>
+<dt>Available scratch space</dt><dd>{{.Now.DiskMiB}} MiB</dd></dl>
+{{end}}
+<p>{{if .Hold}}{{.Hold}}{{else}}Capacity meets the configured limits.{{end}}</p>
+</section>
+<section class="panel">
+<h2>Admission limits</h2>
+<dl class="profile">
+<dt>Concurrent workers</dt><dd>{{.Policy.Workers}}</dd>
+<dt>CPU ceiling</dt><dd>{{.Policy.CPUCeiling}}%</dd>
+<dt>Memory reserve</dt><dd>{{.Policy.MemoryFloorMiB}} MiB</dd>
+<dt>Scratch reserve</dt><dd>{{.Policy.DiskFloorMiB}} MiB</dd>
+</dl>
+</section>
+</div>
+{{if eq .Role "admin"}}
+<dialog id="edit-limits" aria-labelledby="limits-title"{{if .Message}} data-reopen{{end}}>
+<header class="panel-heading"><h2 id="limits-title">Edit resource limits</h2>{{template "dialog-close"}}</header>
+{{if .Message}}<p role="alert">{{.Message}}</p>{{end}}
+<form method="post" action="/resources">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<label>Concurrent workers<input type="number" name="workers" value="{{.Policy.Workers}}" min="1" max="64" required></label>
+<label>CPU ceiling (%)<input type="number" name="cpu" value="{{.Policy.CPUCeiling}}" min="1" max="100" required></label>
+<label>Memory reserve (MiB)<input type="number" name="memory" value="{{.Policy.MemoryFloorMiB}}" min="0" max="4000000" required></label>
+<label>Scratch reserve (MiB)<input type="number" name="disk" value="{{.Policy.DiskFloorMiB}}" min="0" max="400000000" required></label>
+<button type="submit">{{template "icon" "check"}}Save limits</button>
+</form>
+</dialog>
+{{end}}
+</main>
+</body>
+</html>

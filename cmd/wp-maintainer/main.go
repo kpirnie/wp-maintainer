@@ -39,6 +39,7 @@ func run(args []string) error {
 	brokerSocket := flags.String("broker-socket", "", "Unix socket for the execution broker")
 	brokerToken := flags.String("broker-token", "", "private token file for the execution broker")
 	trustedProxy := flags.String("trusted-proxy", "", "IP address of the TLS-terminating reverse proxy")
+	workDir := flags.String("work-dir", "", "filesystem for scratch capacity checks, defaults to the data directory")
 	flags.Usage = func() {
 		fmt.Fprintln(flags.Output(), "Usage: wp-maintainer [options] init-db | bootstrap-admin USERNAME | serve")
 		flags.PrintDefaults()
@@ -50,7 +51,7 @@ func run(args []string) error {
 		return err
 	}
 	if flags.NArg() == 1 && flags.Arg(0) == "serve" {
-		return serve(*addr, *origin, *cert, *certKey, *dataDir, *keyPath, *sitesRoot, *brokerSocket, *brokerToken, *trustedProxy)
+		return serve(*addr, *origin, *cert, *certKey, *dataDir, *keyPath, *sitesRoot, *brokerSocket, *brokerToken, *trustedProxy, *workDir)
 	}
 	initDB := flags.NArg() == 1 && flags.Arg(0) == "init-db"
 	bootstrap := flags.NArg() == 2 && flags.Arg(0) == "bootstrap-admin"
