@@ -19,7 +19,7 @@ func InspectionExecutor(queue *workflow.Queue, execution *broker.Client, siteRoo
 	return workflow.StageExecutor{
 		Demand: resources.Demand{MemoryMiB: 160},
 		Execute: func(ctx context.Context, attempt workflow.Attempt) workflow.Outcome {
-			stageCtx, cancel := context.WithTimeout(ctx, 115*time.Second)
+			stageCtx, cancel := context.WithTimeout(ctx, 140*time.Second)
 			defer cancel()
 			var result workflow.Inspection
 			installed, err := Inspect(stageCtx, siteRoot, attempt.Workspace)
@@ -61,7 +61,7 @@ func checkRemoteRefs(ctx context.Context, queue *workflow.Queue, execution *brok
 		return
 	}
 	result.ProductionRef, result.StagingRef = production, staging
-	refs, err := execution.RemoteRefs(ctx, attempt.SiteID, attempt.Workspace, remote, production, staging)
+	refs, err := execution.RemoteRefs(ctx, attempt.SiteID, attempt.Workspace, remote, production, staging, result.Head)
 	switch {
 	case err != nil:
 		result.RemoteState = "failed"
@@ -73,5 +73,6 @@ func checkRemoteRefs(ctx context.Context, queue *workflow.Queue, execution *brok
 	default:
 		result.RemoteState = "verified"
 	}
+	result.StagingRelation = refs.Relation
 	result.ProductionHead, result.StagingHead = refs.Production, refs.Staging
 }

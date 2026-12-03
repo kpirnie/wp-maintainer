@@ -16,6 +16,7 @@ const StagingInspection = "inspect_staging"
 
 // Inspection contains a site's collected WordPress and Git observations.
 type Inspection struct {
+	StagingRelation                                        string
 	RemoteState                                            string
 	ProductionRef, StagingRef, ProductionHead, StagingHead string
 	CoreVersion                                            string
@@ -47,7 +48,16 @@ func (i Inspection) CheckoutIssues() []string {
 	case i.StagingHead == "":
 		issues = append(issues, "The public staging commit could not be verified.")
 	case !i.Unborn && i.Head != i.StagingHead:
-		issues = append(issues, "The local commit differs from public staging. The commit relationship is unknown.")
+		switch i.StagingRelation {
+		case "ahead":
+			issues = append(issues, "The local checkout is ahead of public staging.")
+		case "behind":
+			issues = append(issues, "The local checkout is behind public staging.")
+		case "both":
+			issues = append(issues, "The local checkout and public staging each have commits absent from the other.")
+		default:
+			issues = append(issues, "The local commit differs from public staging. The commit relationship is unknown.")
+		}
 	}
 	if i.StagingHead != "" && i.RemoteState == "missing" {
 		issues = append(issues, "The production branch is missing from the remote.")
@@ -72,13 +82,13 @@ func (q *Queue) SaveInspection(ctx context.Context, attemptID int64, value Inspe
 		INSERT INTO staging_inspections (
 			attempt_id, core_version, plugin_count, theme_count, git_head, git_branch,
 			git_dirty, git_detached, git_unborn, git_upstream, git_ahead, git_behind, git_has_counts, failure,
-			remote_state, production_ref, staging_ref, production_head, staging_head
+			remote_state, production_ref, staging_ref, production_head, staging_head, staging_relation
 		)
-		SELECT a.id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+		SELECT a.id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
 		FROM run_attempts a JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
 		WHERE a.id = ? AND a.status = 'running' AND s.name = ?`,
 		value.CoreVersion, value.Plugins, value.Themes, value.Head, value.Branch, value.Dirty, value.Detached,
-		value.Unborn, value.Upstream, value.Ahead, value.Behind, value.HasCounts, value.Failure, value.RemoteState, value.ProductionRef, value.StagingRef, value.ProductionHead, value.StagingHead, attemptID, StagingInspection)
+		value.Unborn, value.Upstream, value.Ahead, value.Behind, value.HasCounts, value.Failure, value.RemoteState, value.ProductionRef, value.StagingRef, value.ProductionHead, value.StagingHead, value.StagingRelation, attemptID, StagingInspection)
 	if err != nil {
 		return err
 	}
@@ -122,11 +132,11 @@ func (q *Queue) LatestInspection(ctx context.Context, actorID, siteID int64) (*I
 		err = tx.QueryRowContext(ctx, `
 			SELECT core_version,plugin_count,theme_count,git_head,git_branch,git_dirty,git_detached,
 				git_unborn,git_upstream,git_ahead,git_behind,git_has_counts,failure,
-				remote_state,production_ref,staging_ref,production_head,staging_head
+				remote_state,production_ref,staging_ref,production_head,staging_head,staging_relation
 			FROM staging_inspections WHERE attempt_id = ?`, attempt.Int64).
 			Scan(&i.CoreVersion, &i.Plugins, &i.Themes, &i.Head, &i.Branch, &i.Dirty, &i.Detached,
 				&i.Unborn, &i.Upstream, &i.Ahead, &i.Behind, &i.HasCounts, &i.Failure,
-				&i.RemoteState, &i.ProductionRef, &i.StagingRef, &i.ProductionHead, &i.StagingHead)
+				&i.RemoteState, &i.ProductionRef, &i.StagingRef, &i.ProductionHead, &i.StagingHead, &i.StagingRelation)
 		if err != nil {
 			return nil, err
 		}

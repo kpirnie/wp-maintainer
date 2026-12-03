@@ -147,7 +147,8 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 	handle(refsRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
 		var input refRequest
 		if err := decode(bytes.NewReader(data), &input); err != nil ||
-			!gitRemoteName.MatchString(input.Remote) || !validBranches(input.Production, input.Staging) {
+			!gitRemoteName.MatchString(input.Remote) || !validBranches(input.Production, input.Staging) ||
+			(input.LocalHead != "" && !validObjectID(input.LocalHead)) {
 			http.Error(w, "Invalid Git reference request", http.StatusBadRequest)
 			return
 		}
@@ -236,9 +237,9 @@ func (c *Client) Preflight(ctx context.Context, siteID int64, path string) (Chec
 }
 
 // RemoteRefs verifies both branch heads against the broker's registered HTTPS repository.
-func (c *Client) RemoteRefs(ctx context.Context, siteID int64, path, remote, production, staging string) (RefCheck, error) {
+func (c *Client) RemoteRefs(ctx context.Context, siteID int64, path, remote, production, staging, localHead string) (RefCheck, error) {
 	var state RefCheck
-	err := c.call(ctx, refsRoute, refRequest{request: request{SiteID: siteID, Path: path}, Remote: remote, Production: production, Staging: staging}, &state)
+	err := c.call(ctx, refsRoute, refRequest{request: request{SiteID: siteID, Path: path}, Remote: remote, Production: production, Staging: staging, LocalHead: localHead}, &state)
 	return state, err
 }
 

@@ -44,12 +44,14 @@ type Remote struct {
 
 // RefCheck shows the advertised commits for the requested branch heads.
 type RefCheck struct {
+	Relation   string `json:"relation,omitempty"`
 	Configured bool   `json:"configured"`
 	Production string `json:"production,omitempty"`
 	Staging    string `json:"staging,omitempty"`
 }
 
 type refRequest struct {
+	LocalHead string `json:"local_head,omitempty"`
 	request
 	Remote     string `json:"remote"`
 	Production string `json:"production"`
@@ -196,6 +198,9 @@ func (p *remoteProbe) check(ctx context.Context, e Engine, workspace string, inp
 	result, err := readAdvertisement(bufio.NewReader(limited), input.Production, input.Staging)
 	if limited.N == 0 {
 		return RefCheck{}, errors.New("Git ref advertisement exceeds its size limit")
+	}
+	if err == nil && input.LocalHead != "" && result.Staging != "" {
+		result.Relation = e.stagingRelation(ctx, workspace, input.LocalHead, result.Staging)
 	}
 	return result, err
 }

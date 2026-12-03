@@ -54,6 +54,39 @@ func (e Engine) Preflight(ctx context.Context, workspace string) (Checkout, erro
 	return parseStatus(data)
 }
 
+func (e Engine) stagingRelation(ctx context.Context, workspace, local, remote string) string {
+	if strings.EqualFold(local, remote) {
+		return "matching"
+	}
+	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
+	defer cancel()
+
+	// A shallow boundary can hide a common ancestor and make ahead/behind misleading.
+	shallow, err := e.runGit(ctx, workspace, "rev-parse", "--is-shallow-repository")
+	if err != nil || string(shallow) != "false\n" {
+		return "unknown"
+	}
+	data, err := e.runGit(ctx, workspace, "rev-list", "--left-right", "--count", "--end-of-options", local+"..."+remote, "--")
+	if err != nil {
+		return "unknown"
+	}
+	left, right, ok := strings.Cut(strings.TrimSpace(string(data)), "\t")
+	ahead, leftErr := strconv.ParseUint(left, 10, 64)
+	behind, rightErr := strconv.ParseUint(right, 10, 64)
+	switch {
+	case !ok || leftErr != nil || rightErr != nil:
+		return "unknown"
+	case ahead > 0 && behind > 0:
+		return "both"
+	case ahead > 0:
+		return "ahead"
+	case behind > 0:
+		return "behind"
+	default:
+		return "unknown"
+	}
+}
+
 func (e Engine) remoteURL(ctx context.Context, workspace, remote string) (string, error) {
 	if !gitRemoteName.MatchString(remote) {
 		return "", errors.New("invalid Git remote name")
@@ -95,6 +128,8 @@ func (e Engine) runGit(ctx context.Context, workspace string, operation ...strin
 		"--security-opt=no-new-privileges", "--pids-limit=32", "--memory=128m", "--cpus=0.50",
 		"--userns=keep-id", "--user", uid + ":" + gid,
 		"--mount", mount, "--env", "HOME=/tmp", "--env", "GIT_CONFIG_NOSYSTEM=1", "--env", "GIT_CONFIG_GLOBAL=/dev/null",
+		// Compare actual objects without replacement or grafted history or lazy fetches.
+		"--env", "GIT_NO_REPLACE_OBJECTS=1", "--env", "GIT_GRAFT_FILE=/dev/null", "--env", "GIT_NO_LAZY_FETCH=1",
 		"--env", "GIT_TERMINAL_PROMPT=0", "--env", "GIT_OPTIONAL_LOCKS=0", "--env", "LC_ALL=C",
 		"--entrypoint", "git", GitImage,
 		"--no-pager", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
