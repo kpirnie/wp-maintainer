@@ -1,5 +1,5 @@
 // WP Maintainer - WordPress maintenance orchestration.
-// Copyright (c) 2026 Kevin Pirnie <iam`kevinpirnie.com>
+// Copyright (c) 2026 Kevin Pirnie <iam@kevinpirnie.com>
 // Licensed under the MIT License. See LICENSE for the full license text.
 
 package broker
@@ -15,11 +15,12 @@ const comparisonRoute = "/v1/files/comparison"
 
 // FileComparison summarizes managed file changes against a registered production snapshot.
 type FileComparison struct {
-	Configured bool `json:"configured"`
-	Added      int  `json:"added"`
-	Modified   int  `json:"modified"`
-	Removed    int  `json:"removed"`
-	Replaced   int  `json:"replaced"`
+	Paths      []managedfiles.ChangePath `json:"paths,omitempty"`
+	Configured bool                      `json:"configured"`
+	Added      int                       `json:"added"`
+	Modified   int                       `json:"modified"`
+	Removed    int                       `json:"removed"`
+	Replaced   int                       `json:"replaced"`
 }
 
 func compareSnapshot(ctx context.Context, site Site) (FileComparison, error) {
@@ -43,7 +44,12 @@ func compareSnapshot(ctx context.Context, site Site) (FileComparison, error) {
 		return FileComparison{}, err
 	}
 	result := FileComparison{Configured: true}
+	remainingPathBytes := 8192
 	for _, change := range changes {
+		if len(result.Paths) < 50 && len(change.Path) <= remainingPathBytes {
+			result.Paths = append(result.Paths, managedfiles.ChangePath{Path: change.Path, Kind: change.Kind})
+			remainingPathBytes -= len(change.Path)
+		}
 		switch change.Kind {
 		case managedfiles.Added:
 			result.Added++

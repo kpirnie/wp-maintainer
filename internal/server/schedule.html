@@ -197,6 +197,14 @@
 <dt>Production snapshot</dt><dd>
 {{if eq .ComparisonState "compared"}}
 {{.FilesAdded}} to add · {{.FilesModified}} to update · {{.FilesRemoved}} to remove · {{.FilesReplaced}} to replace
+{{if .FilePaths}}
+<details><summary>Changed paths</summary>
+<ul>
+{{range .FilePaths}}<li>{{.Kind}} · <code>{{.Path}}</code></li>{{end}}
+</ul>
+{{if gt .OmittedFilePaths 0}}<p>{{.OmittedFilePaths}} additional managed paths are included in the totals.</p>{{end}}
+</details>
+{{end}}
 {{else if eq .ComparisonState "failed"}}Could not compare managed files
 {{else}}No snapshot registered in the broker{{end}}
 </dd>

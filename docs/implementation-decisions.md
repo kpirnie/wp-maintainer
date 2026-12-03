@@ -135,7 +135,7 @@ The inspection displays the advertised commits and marks missing branches or fai
 
 ## Compare a production snapshot
 
-The broker registry can also specify a site’s source_path. Point it to a host-managed, read-only WordPress snapshot with protected ancestors, outside all registered staging workspaces. Restart the broker after updating its registry. Staging inspections compare the snapshot to the checkout and report how many managed paths would be added, updated, removed, or replaced. Unmanaged paths are excluded. The comparison reads up to 100,000 directory entries and hashes up to 2 GiB across both trees within a 30-second budget. Maintenance preflight fails if a configured comparison cannot complete.
+The broker registry can also specify a site’s source_path. Point it to a host-managed, read-only WordPress snapshot with protected ancestors, outside all registered staging workspaces. Restart the broker after updating its registry. Staging inspections compare the snapshot to the checkout and report how many managed paths would be added, updated, removed, or replaced. A saved preview lists up to 50 changed paths from the comparison, with an additional path-size budget. Counts cover the entire comparison. Unmanaged paths are excluded. The comparison reads up to 100,000 directory entries and hashes up to 2 GiB across both trees within a 30-second budget. Maintenance preflight fails if a configured comparison cannot complete.
 
 ## Milestone status
 

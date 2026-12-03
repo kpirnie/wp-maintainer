@@ -7,8 +7,11 @@ package workflow
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"time"
+
+	"github.com/kpirnie/wp-maintainer/internal/managedfiles"
 )
 
 // StagingInspection is the isolated, read-only staging verification stage.
@@ -16,6 +19,7 @@ const StagingInspection = "inspect_staging"
 
 // Inspection contains a site's collected WordPress and Git observations.
 type Inspection struct {
+	FilePaths                                              []managedfiles.ChangePath
 	ComparisonState                                        string
 	FilesAdded, FilesModified, FilesRemoved, FilesReplaced int
 	OperationPending                                       bool
@@ -30,6 +34,11 @@ type Inspection struct {
 	Ahead, Behind                                          int
 	HasCounts                                              bool
 	Failure                                                string
+}
+
+// OmittedFilePaths counts managed changes outside the saved path preview.
+func (i Inspection) OmittedFilePaths() int {
+	return i.FilesAdded + i.FilesModified + i.FilesRemoved + i.FilesReplaced - len(i.FilePaths)
 }
 
 // CheckoutIssues reports the staging checkout conditions that require attention.
@@ -92,20 +101,24 @@ func (q *Queue) SaveInspection(ctx context.Context, attemptID int64, value Inspe
 	if value.RemoteState == "" {
 		value.RemoteState = "not_checked"
 	}
+	paths, err := json.Marshal(value.FilePaths)
+	if err != nil {
+		return err
+	}
 	res, err := q.db.ExecContext(ctx, `
 		INSERT INTO staging_inspections (
 			attempt_id, core_version, plugin_count, theme_count, git_head, git_branch,
 			git_dirty, git_detached, git_unborn, git_upstream, git_ahead, git_behind, git_has_counts, failure,
 			remote_state, production_ref, staging_ref, production_head, staging_head, staging_relation,
 			updates_branch, local_updates, remote_updates, preflight_blocked, git_operation_pending,
-			comparison_state, files_added, files_modified, files_removed, files_replaced
+			comparison_state, files_added, files_modified, files_removed, files_replaced, file_paths
 		)
-		SELECT a.id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+		SELECT a.id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
 		FROM run_attempts a JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
 		WHERE a.id = ? AND a.status = 'running' AND s.name IN (?, ?)`,
 		value.CoreVersion, value.Plugins, value.Themes, value.Head, value.Branch, value.Dirty, value.Detached,
 		value.Unborn, value.Upstream, value.Ahead, value.Behind, value.HasCounts, value.Failure, value.RemoteState, value.ProductionRef, value.StagingRef, value.ProductionHead, value.StagingHead, value.StagingRelation, value.UpdatesBranch, value.LocalUpdates, value.RemoteUpdates, value.BlocksMaintenance(), value.OperationPending,
-		value.ComparisonState, value.FilesAdded, value.FilesModified, value.FilesRemoved, value.FilesReplaced, attemptID, StagingInspection, MaintenancePreflight)
+		value.ComparisonState, value.FilesAdded, value.FilesModified, value.FilesRemoved, value.FilesReplaced, string(paths), attemptID, StagingInspection, MaintenancePreflight)
 	if err != nil {
 		return err
 	}
@@ -181,18 +194,22 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID int64, limit
 
 func readInspection(ctx context.Context, tx *sql.Tx, attempt int64) (*Inspection, error) {
 	var i Inspection
+	var paths string
 	err := tx.QueryRowContext(ctx, `
 		SELECT core_version,plugin_count,theme_count,git_head,git_branch,git_dirty,git_detached,
 			git_unborn,git_upstream,git_ahead,git_behind,git_has_counts,failure,
 			remote_state,production_ref,staging_ref,production_head,staging_head,staging_relation,
 			updates_branch,local_updates,remote_updates,git_operation_pending,
-			comparison_state,files_added,files_modified,files_removed,files_replaced
+			comparison_state,files_added,files_modified,files_removed,files_replaced,file_paths
 		FROM staging_inspections WHERE attempt_id = ?`, attempt).
 		Scan(&i.CoreVersion, &i.Plugins, &i.Themes, &i.Head, &i.Branch, &i.Dirty, &i.Detached,
 			&i.Unborn, &i.Upstream, &i.Ahead, &i.Behind, &i.HasCounts, &i.Failure,
 			&i.RemoteState, &i.ProductionRef, &i.StagingRef, &i.ProductionHead, &i.StagingHead, &i.StagingRelation, &i.UpdatesBranch, &i.LocalUpdates, &i.RemoteUpdates, &i.OperationPending,
-			&i.ComparisonState, &i.FilesAdded, &i.FilesModified, &i.FilesRemoved, &i.FilesReplaced)
+			&i.ComparisonState, &i.FilesAdded, &i.FilesModified, &i.FilesRemoved, &i.FilesReplaced, &paths)
 	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal([]byte(paths), &i.FilePaths); err != nil {
 		return nil, err
 	}
 	return &i, nil

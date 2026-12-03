@@ -47,6 +47,7 @@ func InspectionExecutor(queue *workflow.Queue, execution *broker.Client, siteRoo
 						result.ComparisonState = "not_configured"
 					default:
 						result.ComparisonState = "compared"
+						result.FilePaths = files.Paths
 						result.FilesAdded, result.FilesModified = files.Added, files.Modified
 						result.FilesRemoved, result.FilesReplaced = files.Removed, files.Replaced
 					}

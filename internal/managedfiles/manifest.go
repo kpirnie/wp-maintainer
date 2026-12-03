@@ -54,6 +54,12 @@ type Change struct {
 	After  *Entry
 }
 
+// ChangePath identifies a planned change without exposing file contents or hashes.
+type ChangePath struct {
+	Path string `json:"path"`
+	Kind Kind   `json:"kind"`
+}
+
 // ErrBudget means the comparison stopped before complete coverage.
 var ErrBudget = errors.New("managed file comparison exceeded its resource budget")
 

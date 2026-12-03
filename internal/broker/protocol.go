@@ -296,14 +296,18 @@ func (c *Client) call(ctx context.Context, route string, input, output any) erro
 	req.Header.Set("Content-Type", "application/json")
 	response, err := c.http.Do(req)
 	if err != nil {
-		return fmt.Errorf("request Git inspection: %w", err)
+		return fmt.Errorf("request broker operation: %w", err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
 		return fmt.Errorf("broker returned HTTP %d", response.StatusCode)
 	}
-	if err := decode(io.LimitReader(response.Body, 8192), output); err != nil {
-		return fmt.Errorf("decode Git inspection: %w", err)
+	body := &io.LimitedReader{R: response.Body, N: 96*1024 + 1}
+	if err := decode(body, output); err != nil {
+		return fmt.Errorf("decode broker response: %w", err)
+	}
+	if body.N == 0 {
+		return errors.New("broker response exceeded its size limit")
 	}
 	return nil
 }
