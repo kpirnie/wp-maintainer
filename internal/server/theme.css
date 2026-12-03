@@ -1,0 +1,96 @@
+:root {
+  color-scheme: dark;
+  --bg: #070e20;
+  --panel: #0c1530;
+  --field: #101c3a;
+  --border: #203457;
+  --text: #dde8f5;
+  --muted: #9aadca;
+  --accent: #2bff88;
+  font-family: system-ui, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(ellipse at 70% 0%, #103036 0, transparent 45%),
+              radial-gradient(#1c3952 0.8px, transparent 0.8px) 0 0 / 28px 28px var(--bg);
+}
+a { color: #7ce9fa; text-underline-offset: .2em; }
+a:hover { color: var(--accent); }
+.masthead {
+  position: relative;
+  border-bottom: 1px solid var(--border);
+  background: #080f21;
+}
+.masthead-inner {
+  max-width: 92rem;
+  margin: auto;
+  min-height: 88px;
+  padding: .75rem clamp(1rem, 4vw, 3.5rem);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.brand { display: inline-flex; align-items: center; }
+.brand img { display: block; width: clamp(10rem, 23vw, 16rem); height: auto; }
+.masthead nav, .actions, .page-links { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem; }
+.masthead nav a, .chip {
+  display: inline-block;
+  text-decoration: none;
+  padding: .5rem .8rem;
+  color: var(--text);
+  background: #0d2634;
+  border: 1px solid transparent;
+  border-radius: .55rem;
+  font-weight: 600;
+}
+.masthead nav a[aria-current=page] { border-color: #34544d; color: var(--accent); }
+main { max-width: 85rem; margin: auto; padding: clamp(1.3rem, 4vw, 3.75rem) clamp(1rem, 4vw, 3rem) 4rem; }
+main.auth { max-width: 33rem; padding-top: clamp(2rem, 8vw, 7rem); }
+main.narrow { max-width: 57rem; }
+.page-heading { margin-bottom: 1.6rem; display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: .75rem; }
+.page-heading form { margin: 0; }
+h1, h2, h3 { color: #fff; line-height: 1.15; }
+h1 { margin: .15em 0; font-size: clamp(2rem, 4vw, 3.5rem); letter-spacing: -.04em; }
+h2 { margin: 0 0 1rem; font-size: 1.25rem; letter-spacing: -.015em; }
+h3 { margin: 1rem 0 .65rem; font-size: 1rem; }
+p { line-height: 1.55; }
+.muted, .page-heading p { color: var(--muted); margin: .45rem 0 0; }
+.layout { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(17rem, 1fr); gap: 1.2rem; align-items: start; }
+.stack { display: grid; gap: 1.2rem; min-width: 0; }
+.panel { padding: clamp(1rem, 2.4vw, 1.65rem); min-width: 0; background: linear-gradient(150deg, #101c37, var(--panel)); border: 1px solid var(--border); border-radius: 1rem; }
+.panel > :last-child { margin-bottom: 0; }
+main.narrow > form, main.narrow > section { max-width: 100%; }
+label { display: block; margin: .9rem 0 .4rem; font-size: .92rem; font-weight: 600; }
+input:not([type=hidden]), select, button {
+  font: inherit; border-radius: .55rem; min-height: 2.55rem; padding: .5rem .75rem;
+}
+input:not([type=hidden]), select { display: block; width: 100%; color: var(--text); background: var(--field); border: 1px solid #2a4067; }
+button { margin-top: .9rem; background: var(--accent); border: 1px solid transparent; color: #071321; font-weight: 750; cursor: pointer; }
+button:hover { background: #72ffa7; }
+button.secondary { color: var(--text); background: #182642; border-color: #395177; }
+button.secondary:hover { background: #223558; }
+button:disabled, fieldset:disabled button { opacity: .55; cursor: default; }
+:focus-visible { outline: 2px solid #baf947; outline-offset: 3px; }
+fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+[role=alert] { color: #ffb5aa; }
+.table-scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: .82rem .65rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+thead th { color: var(--muted); font-size: .78rem; text-transform: uppercase; white-space: nowrap; letter-spacing: .065em; }
+tbody tr:last-child td { border-bottom: 0; }
+details { margin: .5rem 0; }
+summary { cursor: pointer; color: #a6edfb; }
+code { overflow-wrap: anywhere; }
+.badge { color: #b7edd9; background: #153533; border: 1px solid #25524a; border-radius: .4rem; padding: .15rem .4rem; font-size: .82rem; }
+dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .65rem 1rem; }
+dd { margin: 0; }
+@media (max-width: 760px) {
+  .layout { grid-template-columns: 1fr; }
+  .masthead-inner { min-height: 64px; gap: .6rem; }
+  .masthead nav a { padding: .35rem .55rem; }
+}

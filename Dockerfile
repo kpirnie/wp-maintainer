@@ -6,6 +6,7 @@ COPY go.mod go.sum ./
 RUN go mod download && go mod verify
 COPY cmd/ ./cmd/
 COPY internal/ ./internal/
+COPY assets/ ./assets/
 RUN mkdir -p /out && install -d -m 0755 /out/data && touch /out/data/.keep \
     && go build -trimpath -o /out/wp-maintainer ./cmd/wp-maintainer
 

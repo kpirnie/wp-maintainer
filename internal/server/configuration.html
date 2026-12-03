@@ -7,7 +7,9 @@
 {{template "styles"}}
 </head>
 <body>
-<main>
+{{template "masthead" "site"}}
+<main class="narrow">
+<div class="panel">
 <a href="/">Sites</a>
 <h1>{{.Site.Name}}</h1>
 <p>{{.Site.ClientName}} · {{.Site.Status}}{{if ne .Site.ClientStatus "active"}} · Client {{.Site.ClientStatus}}{{end}}</p>
@@ -46,6 +48,7 @@
 {{end}}
 {{end}}
 {{template "status-controls" .Controls}}
+</div>
 </main>
 </body>
 </html>

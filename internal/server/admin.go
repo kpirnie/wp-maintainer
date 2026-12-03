@@ -5,6 +5,7 @@
 package server
 
 import (
+	"context"
 	"crypto/rand"
 	_ "embed"
 	"errors"
@@ -22,6 +23,10 @@ var adminHTML string
 
 type adminPage struct {
 	Accounts   []auth.Principal
+	Managers   []auth.Principal
+	Assignable []auth.Principal
+	Sites      []inventory.Site
+	Clients    []inventory.Client
 	Enrollment *auth.Enrollment
 	CSRF       string
 	After      int64
@@ -42,6 +47,28 @@ func (s *server) accounts(w http.ResponseWriter, r *http.Request) {
 	page := adminPage{Accounts: accounts, After: after}
 	if len(accounts) == 100 {
 		page.Next = accounts[len(accounts)-1].ID
+	}
+	for _, account := range accounts {
+		if account.Role == "manager" {
+			page.Managers = append(page.Managers, account)
+		}
+		if account.Role == "manager" || account.Role == "user" {
+			page.Assignable = append(page.Assignable, account)
+		}
+	}
+	if len(page.Assignable) > 0 {
+		page.Sites, err = collectOptions(r.Context(), actor.ID, s.inventory.Sites, func(site inventory.Site) int64 { return site.ID })
+		if err != nil {
+			s.adminError(w, err)
+			return
+		}
+	}
+	if len(page.Managers) > 0 {
+		page.Clients, err = collectOptions(r.Context(), actor.ID, s.inventory.Clients, func(client inventory.Client) int64 { return client.ID })
+		if err != nil {
+			s.adminError(w, err)
+			return
+		}
 	}
 	s.renderAdmin(w, r, page)
 }
@@ -150,5 +177,20 @@ func (s *server) renderAdmin(w http.ResponseWriter, r *http.Request, page adminP
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := s.view.ExecuteTemplate(w, "admin", page); err != nil {
 		log.Printf("account administration page: %v", err)
+	}
+}
+
+func collectOptions[T any](ctx context.Context, actorID int64, list func(context.Context, int64, int64) ([]T, error), id func(T) int64) ([]T, error) {
+	var options []T
+	for cursor := int64(0); ; {
+		batch, err := list(ctx, actorID, cursor)
+		if err != nil {
+			return nil, err
+		}
+		options = append(options, batch...)
+		if len(batch) < 100 {
+			return options, nil
+		}
+		cursor = id(batch[len(batch)-1])
 	}
 }

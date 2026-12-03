@@ -7,38 +7,47 @@
 {{template "styles"}}
 </head>
 <body>
+{{template "masthead" "accounts"}}
 <main>
-<a href="/">Sites</a>
-<h1>Accounts</h1>
+<header class="page-heading"><div><h1>Accounts</h1><p>Manage sign-in and access to clients and sites.</p></div></header>
 {{if .Enrollment}}
-<section aria-labelledby="enrollment">
-<h2 id="enrollment">Authenticator enrollment</h2>
-<p>Share the setup key and recovery codes privately with the account owner. The first sign-in requires an authenticator code.</p>
+<section class="panel">
+<h2>Authenticator enrollment</h2>
+<p>Share the setup key and recovery codes privately with the account owner.</p>
 <p><strong>Setup key</strong> <code>{{.Enrollment.TOTPSecret}}</code></p>
 <h3>One-time recovery codes</h3>
 <ul>{{range .Enrollment.RecoveryCodes}}<li><code>{{.}}</code></li>{{end}}</ul>
 <a href="/accounts">Return to accounts</a>
 </section>
 {{else}}
-<section aria-labelledby="existing-accounts">
-<h2 id="existing-accounts">Local accounts</h2>
+<div class="layout">
+<section class="panel">
+<h2>Local accounts</h2>
+<div class="table-scroll"><table>
+<thead><tr><th scope="col">Username</th><th scope="col">Role</th><th scope="col">Security</th></tr></thead>
+<tbody>
 {{range .Accounts}}
-<details>
-<summary>{{.Username}} · {{.Role}} · ID {{.ID}}</summary>
+<tr><td><strong>{{.Username}}</strong></td><td><span class="badge">{{.Role}}</span></td><td>
+<details><summary>Reset sign-in</summary>
 <form method="post" action="/accounts/{{.ID}}/reset">
 <input type="hidden" name="csrf" value="{{$.CSRF}}">
-<p>Resetting revokes existing sessions and requires new authenticator enrollment.</p>
-<label for="reset-{{.ID}}">New password</label>
-<input id="reset-{{.ID}}" name="password" type="password" autocomplete="new-password" minlength="12" required>
-<button type="submit">Reset password and authenticator</button>
+<p class="muted">Revokes active sessions and requires a new authenticator setup.</p>
+<label>New password
+<input name="password" type="password" autocomplete="new-password" minlength="12" required></label>
+<button class="secondary" type="submit">Reset password and authenticator</button>
 </form>
 </details>
-{{end}}
+</td></tr>
+{{else}}<tr><td colspan="3">No accounts on this page.</td></tr>{{end}}
+</tbody></table></div>
+<nav class="page-links" aria-label="Account pages">
 {{if .After}}<a href="/accounts">First page</a>{{end}}
 {{if .Next}}<a href="/accounts?after={{.Next}}">Next page</a>{{end}}
+</nav>
 </section>
-<section aria-labelledby="new-account">
-<h2 id="new-account">Add account</h2>
+<div class="stack">
+<section class="panel">
+<h2>Add account</h2>
 <form method="post" action="/accounts">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <label for="username">Username</label>
@@ -50,22 +59,49 @@
 <button type="submit">Create account</button>
 </form>
 </section>
-<section aria-labelledby="access-assignment">
-<h2 id="access-assignment">Access assignment</h2>
-<p>Use the account ID above and the client or site ID shown on the sites page.</p>
+<section class="panel">
+<h2>Access assignments</h2>
+{{if or (and .Managers .Clients) (and .Assignable .Sites)}}
+{{if and .Managers .Clients}}
+<details open><summary>Client access</summary>
 <form method="post" action="/assignments">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
-<label for="account">Account ID</label>
-<input id="account" name="account" type="number" min="1" required>
-<label for="kind">Scope</label>
-<select id="kind" name="kind"><option value="site">Site</option><option value="client">Client</option></select>
-<label for="resource">Client or site ID</label>
-<input id="resource" name="resource" type="number" min="1" required>
-<button name="action" value="grant" type="submit">Grant access</button>
-<button name="action" value="revoke" type="submit">Revoke access</button>
+<input type="hidden" name="kind" value="client">
+<label for="manager">Manager</label>
+<select id="manager" name="account" required><option value="">Choose a manager</option>{{range .Managers}}<option value="{{.ID}}">{{.Username}}</option>{{end}}</select>
+<label for="client-access">Client</label>
+<select id="client-access" name="resource" required><option value="">Choose a client</option>{{range .Clients}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select>
+{{template "assignment-actions"}}
 </form>
+</details>
+{{end}}
+{{if and .Assignable .Sites}}
+<details open><summary>Site access</summary>
+<form method="post" action="/assignments">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="kind" value="site">
+<label for="site-account">Account</label>
+<select id="site-account" name="account" required><option value="">Choose an account</option>{{range .Assignable}}<option value="{{.ID}}">{{.Username}} · {{.Role}}</option>{{end}}</select>
+<label for="site-access">Site</label>
+<select id="site-access" name="resource" required><option value="">Choose a site</option>{{range .Sites}}<option value="{{.ID}}">{{.ClientName}} / {{.Name}}</option>{{end}}</select>
+{{template "assignment-actions"}}
+</form>
+</details>
+{{end}}
+{{else}}
+<p class="muted">Add a manager or user and a client or site to assign access.</p>
+{{end}}
 </section>
+</div>
+</div>
 {{end}}
 </main>
 </body>
 </html>
+
+{{define "assignment-actions"}}
+<div class="actions">
+<button name="action" value="grant" type="submit">Grant access</button>
+<button class="secondary" name="action" value="revoke" type="submit">Revoke access</button>
+</div>
+{{end}}

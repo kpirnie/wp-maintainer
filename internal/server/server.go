@@ -98,6 +98,9 @@ func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Se
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.account)
+	mux.HandleFunc("GET /assets/theme.css", serveTheme)
+	mux.Handle("GET /assets/logo.png", brandingHandler())
+	mux.Handle("GET /assets/icon.png", brandingHandler())
 	mux.HandleFunc("POST /login", s.login)
 	mux.HandleFunc("POST /setup", s.setup)
 	mux.HandleFunc("POST /logout", s.logout)
@@ -123,7 +126,7 @@ func (s *server) protect(next http.Handler) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		// Keep the Origin header on same-origin browser form submissions.
 		w.Header().Set("Referrer-Policy", "same-origin")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 		origin := s.requestOrigin(r.Host)
 		if origin == "" || !s.validTransport(r) {
 			http.Error(w, "Invalid request origin", http.StatusMisdirectedRequest)

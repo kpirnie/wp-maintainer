@@ -7,7 +7,9 @@
 {{template "styles"}}
 </head>
 <body>
-<main class="wide">
+{{template "masthead" "site"}}
+<main>
+<div class="panel">
 <a href="/">Sites</a>
 <h1>{{.Site.Name}} installed versions</h1>
 <p>WordPress core <strong>{{.Core}}</strong></p>
@@ -22,12 +24,13 @@
 </section>
 {{if .Page}}<a href="/sites/{{.Site.ID}}/installation">First page</a>{{end}}
 {{if .Next}}<a href="/sites/{{.Site.ID}}/installation?page={{.Next}}">Next page</a>{{end}}
+</div>
 </main>
 </body>
 </html>
 {{define "components"}}
-<table>
+<div class="table-scroll"><table>
 <thead><tr><th scope="col">Component</th><th scope="col">Version</th><th scope="col">Entry</th></tr></thead>
 <tbody>{{range .}}<tr><td>{{.Name}}</td><td>{{if .Version}}{{.Version}}{{else}}Undeclared{{end}}</td><td><code>{{.Entry}}</code>{{if .Parent}}<br>Parent <code>{{.Parent}}</code>{{end}}</td></tr>{{end}}</tbody>
-</table>
+</table></div>
 {{end}}

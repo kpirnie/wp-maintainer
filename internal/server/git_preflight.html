@@ -7,7 +7,9 @@
 {{template "styles"}}
 </head>
 <body>
-<main>
+{{template "masthead" "site"}}
+<main class="narrow">
+<div class="panel">
 <a href="/sites/{{.Site.ID}}/configuration">Site settings</a>
 <h1>{{.Site.Name}} Git checkout</h1>
 <dl>
@@ -19,6 +21,7 @@
 <dd>{{if .Checkout.HasCounts}}{{.Checkout.Ahead}} ahead and {{.Checkout.Behind}} behind{{else}}Unavailable{{end}}</dd>
 </dl>
 <p>The broker checks the local checkout. Remote verification requires a separate fetch.</p>
+</div>
 </main>
 </body>
 </html>
