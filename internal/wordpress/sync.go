@@ -87,3 +87,58 @@ func StagingPreparationExecutor(queue *workflow.Queue, execution *broker.Client)
 		},
 	}
 }
+
+// CorePreparationExecutor pins the operator package and saves the prepared update receipt.
+func CorePreparationExecutor(queue *workflow.Queue, execution *broker.Client) workflow.StageExecutor {
+	return workflow.StageExecutor{
+		Demand: resources.Demand{MemoryMiB: 256, DiskMiB: 6144},
+		Execute: func(ctx context.Context, attempt workflow.Attempt) workflow.Outcome {
+			input, err := queue.CorePreparationInput(ctx, attempt.ID)
+			if errors.Is(err, sql.ErrNoRows) {
+				log.Printf("core preparation for site %d requires a staging artifact", attempt.SiteID)
+				return workflow.Failed
+			}
+			if err != nil {
+				log.Printf("read core preparation input for site %d: %v", attempt.SiteID, err)
+				return workflow.Unknown
+			}
+			if input.Prepared {
+				return workflow.Succeeded
+			}
+			release := broker.CoreRelease{Version: input.Version, SHA256: input.SHA256}
+			if release.Version == "" {
+				release, err = execution.CorePackageInfo(ctx, attempt.SiteID, input.Workspace)
+				if err != nil {
+					log.Printf("read core package for site %d: %v", attempt.SiteID, err)
+					return workflow.Unknown
+				}
+				if release.Version == "" {
+					log.Printf("no core package registered for site %d", attempt.SiteID)
+					return workflow.Failed
+				}
+				if err := queue.PinCorePackage(ctx, attempt.ID, release.Version, release.SHA256); err != nil {
+					log.Printf("pin core package for site %d: %v", attempt.SiteID, err)
+					return workflow.Unknown
+				}
+			}
+			result, err := execution.PrepareCore(ctx, attempt.SiteID, input.Workspace, input.Base, input.Commit, input.Key, release)
+			if err != nil {
+				log.Printf("prepare core update for site %d: %v", attempt.SiteID, err)
+				return workflow.Unknown
+			}
+			expected := input.Commit
+			if expected == "" {
+				expected = input.Base
+			}
+			if result.Base != expected || result.Version != release.Version {
+				log.Printf("core preparation returned an unexpected receipt for site %d", attempt.SiteID)
+				return workflow.Unknown
+			}
+			if err := queue.SaveCorePreparation(ctx, attempt.ID, result.Version, result.Key, result.Commit, result.Changed); err != nil {
+				log.Printf("save core preparation receipt for site %d: %v", attempt.SiteID, err)
+				return workflow.Unknown
+			}
+			return workflow.Succeeded
+		},
+	}
+}

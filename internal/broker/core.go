@@ -20,6 +20,25 @@ import (
 )
 
 const corePreparationRoute = "/v1/files/core-preparation"
+const corePackageRoute = "/v1/files/core-package"
+
+// CoreRelease identifies the broker's current pinned package without exposing a host path.
+type CoreRelease struct {
+	Version string `json:"version"`
+	SHA256  string `json:"sha256"`
+}
+
+type corePreparationRequest struct {
+	scannerRequest
+	Release *CoreRelease `json:"release,omitempty"`
+}
+
+// CorePackageInfo returns the package metadata used to pin an update request.
+func (c *Client) CorePackageInfo(ctx context.Context, siteID int64, path string) (CoreRelease, error) {
+	var result CoreRelease
+	err := c.call(ctx, corePackageRoute, request{SiteID: siteID, Path: path}, &result)
+	return result, err
+}
 
 var coreRelease = regexp.MustCompile("^[0-9][0-9A-Za-z.+_-]{0,63}$")
 
@@ -155,8 +174,10 @@ func (e Engine) prepareCore(ctx context.Context, site Site, input scannerRequest
 }
 
 // PrepareCore applies the broker's registered core package to a saved staging bundle.
-func (c *Client) PrepareCore(ctx context.Context, siteID int64, path, base, commit, key string) (CorePreparation, error) {
+func (c *Client) PrepareCore(ctx context.Context, siteID int64, path, base, commit, key string, release CoreRelease) (CorePreparation, error) {
 	var result CorePreparation
-	err := c.call(ctx, corePreparationRoute, scannerRequest{request: request{SiteID: siteID, Path: path}, Base: base, Commit: commit, Key: key}, &result)
+	err := c.call(ctx, corePreparationRoute, corePreparationRequest{
+		scannerRequest: scannerRequest{request: request{SiteID: siteID, Path: path}, Base: base, Commit: commit, Key: key}, Release: &release,
+	}, &result)
 	return result, err
 }

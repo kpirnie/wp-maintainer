@@ -147,7 +147,7 @@ The broker can apply a saved production bundle to the pinned staging base in a d
 
 ## Prepare a WordPress core update
 
-The managed-file updater can apply an operator-pinned WordPress ZIP to a disposable checkout. It verifies the archive SHA-256 and expected core version, checks required WordPress files, and bounds extraction. Core updates preserve plugins, themes, uploads, and site configuration. To enable broker preparation, register a core_package with path, sha256, and version for the site. The broker applies it to the saved staging commit in a disposable checkout and saves a separate incremental core bundle. The queued core update stage remains to be wired.
+The managed-file updater can apply an operator-pinned WordPress ZIP to a disposable checkout. It verifies the archive SHA-256 and expected core version, checks required WordPress files, and bounds extraction. Core updates preserve plugins, themes, uploads, and site configuration. To enable broker preparation, register a core_package with path, sha256, and version for the site. The broker applies it to the saved staging commit in a disposable checkout and saves a separate incremental core bundle. Site managers can queue Prepare core update to run preflight and prepare the production, staging, and core bundles in order. The worker persists the selected version and SHA-256 before applying the package, and site history shows the saved core bundle result.
 
 ## Run the filesystem malware scanner through the broker
 

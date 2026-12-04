@@ -19,6 +19,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/kpirnie/wp-maintainer/internal/malwarescanner"
@@ -330,8 +331,24 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 			log.Printf("stream staging bundle for site %d: %v", site.ID, err)
 		}
 	})
+	handle(corePackageRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
+		var input request
+		if err := decode(bytes.NewReader(data), &input); err != nil {
+			http.Error(w, "Invalid core package request", http.StatusBadRequest)
+			return
+		}
+		site, ok := siteFor(w, input)
+		if !ok {
+			return
+		}
+		var release CoreRelease
+		if site.Core != nil && validateCorePackage(*site.Core) == nil {
+			release = CoreRelease{Version: site.Core.Version, SHA256: strings.ToLower(site.Core.SHA256)}
+		}
+		writeBrokerJSON(w, release)
+	})
 	handle(corePreparationRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
-		var input scannerRequest
+		var input corePreparationRequest
 		if err := decode(bytes.NewReader(data), &input); err != nil || !syncKey.MatchString(input.Key) ||
 			!validObjectID(input.Base) || (input.Commit != "" && !validObjectID(input.Commit)) {
 			http.Error(w, "Invalid core package preparation request", http.StatusBadRequest)
@@ -345,7 +362,11 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 			http.Error(w, "Core package is not registered", http.StatusConflict)
 			return
 		}
-		result, err := engine.prepareCore(r.Context(), site, input)
+		if input.Release != nil && (input.Release.Version != site.Core.Version || !strings.EqualFold(input.Release.SHA256, site.Core.SHA256)) {
+			http.Error(w, "Registered core package changed", http.StatusConflict)
+			return
+		}
+		result, err := engine.prepareCore(r.Context(), site, input.scannerRequest)
 		if err != nil {
 			log.Printf("broker core preparation for site %d: %v", site.ID, err)
 			http.Error(w, "Core package preparation failed", http.StatusBadGateway)

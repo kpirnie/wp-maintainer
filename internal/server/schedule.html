@@ -196,7 +196,8 @@
 <button name="action" value="preflight" type="submit">{{template "icon" "check"}}Queue maintenance preflight</button>
 <button class="secondary" name="action" value="malware" type="submit">{{template "icon" "check"}}Queue filesystem malware scan</button>
 <button class="secondary" name="action" value="prepare-sync" type="submit">{{template "icon" "check"}}Prepare sync bundles</button>
-<button class="secondary" name="action" value="prepare-and-scan" type="submit">{{template "icon" "check"}}Prepare and scan staging</button>{{end}}
+<button class="secondary" name="action" value="prepare-and-scan" type="submit">{{template "icon" "check"}}Prepare and scan staging</button>
+<button class="secondary" name="action" value="prepare-core" type="submit">{{template "icon" "check"}}Prepare core update</button>{{end}}
 {{if .VisualEnabled}}<button name="action" value="visual" type="submit">{{template "icon" "check"}}Queue visual check</button>{{end}}
 </form>
 </dialog>
@@ -229,6 +230,12 @@
 {{else}}Prepared with {{.StagingChanged}} changed {{if eq .StagingChanged 1}}path{{else}}paths{{end}}{{end}}
 </dd>
 {{end}}
+{{end}}
+{{if .CoreVersion}}
+<dt>Core update bundle</dt><dd>WordPress <code>{{.CoreVersion}}</code> ·
+{{if .CorePrepared}}{{if eq .CoreChanged 0}}No managed file changes{{else}}{{.CoreChanged}} changed {{if eq .CoreChanged 1}}path{{else}}paths{{end}}{{end}}
+{{else}}Bundle pending{{end}}
+</dd>
 {{end}}
 {{with .MalwareSummary}}
 <dt>Malware scan</dt><dd>
