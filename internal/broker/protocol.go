@@ -19,6 +19,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/kpirnie/wp-maintainer/internal/malwarescanner"
 )
 
 const gitRoute = "/v1/git/preflight"
@@ -209,6 +211,29 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		}
 		writeBrokerJSON(w, result)
 	})
+	handle(scannerRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
+		var input request
+		if err := decode(bytes.NewReader(data), &input); err != nil {
+			http.Error(w, "Invalid scanner request", http.StatusBadRequest)
+			return
+		}
+		site, ok := siteFor(w, input)
+		if !ok {
+			return
+		}
+		if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(scanTimeout + 15*time.Second)); err != nil {
+			http.Error(w, "Unable to set scanner execution deadline", http.StatusInternalServerError)
+			return
+		}
+		result, err := engine.scanFiles(r.Context(), site.Host)
+		if err != nil {
+			log.Printf("broker malware scan for site %d: %v", site.ID, err)
+			http.Error(w, "Malware scanner execution failed", http.StatusBadGateway)
+			return
+		}
+		result.ScanID = ""
+		writeBrokerJSON(w, result)
+	})
 	return mux, nil
 }
 
@@ -245,8 +270,9 @@ func decode(r io.Reader, target any) error {
 
 // Client requests isolated operations through the broker's Unix socket.
 type Client struct {
-	http  *http.Client
-	token string
+	scanner *http.Client
+	http    *http.Client
+	token   string
 }
 
 // NewClient configures a broker transport with no TCP or proxy fallback.
@@ -260,7 +286,14 @@ func NewClient(socket, token string) *Client {
 		IdleConnTimeout:       15 * time.Second,
 		ResponseHeaderTimeout: 105 * time.Second,
 	}
-	return &Client{http: &http.Client{
+	scannerTransport := transport.Clone()
+	scannerTransport.ResponseHeaderTimeout = scanTimeout + 15*time.Second
+	scanner := &http.Client{
+		Transport:     scannerTransport,
+		Timeout:       scanTimeout + 20*time.Second,
+		CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	return &Client{scanner: scanner, http: &http.Client{
 		Transport: transport,
 		Timeout:   110 * time.Second,
 		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
@@ -294,7 +327,11 @@ func (c *Client) call(ctx context.Context, route string, input, output any) erro
 	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	req.Header.Set("Content-Type", "application/json")
-	response, err := c.http.Do(req)
+	client := c.http
+	if route == scannerRoute {
+		client = c.scanner
+	}
+	response, err := client.Do(req)
 	if err != nil {
 		return fmt.Errorf("request broker operation: %w", err)
 	}
@@ -314,4 +351,11 @@ func (c *Client) call(ctx context.Context, route string, input, output any) erro
 		return errors.New("broker response exceeded its size limit")
 	}
 	return nil
+}
+
+// ScanFiles requests the isolated, filesystem-only malware scanner for a registered site.
+func (c *Client) ScanFiles(ctx context.Context, siteID int64, path string) (malwarescanner.Result, error) {
+	var result malwarescanner.Result
+	err := c.call(ctx, scannerRoute, request{SiteID: siteID, Path: path}, &result)
+	return result, err
 }
