@@ -130,12 +130,14 @@ func (i Inspection) MaintenanceBlockers() []string {
 
 // InspectionRun is the last queued staging inspection visible to a site manager.
 type InspectionRun struct {
-	Preflight bool
-	ID        int64
-	State     string
-	Blackout  bool
-	QueuedAt  time.Time
-	Result    *Inspection
+	Visual        bool
+	VisualSummary *VisualSummary
+	Preflight     bool
+	ID            int64
+	State         string
+	Blackout      bool
+	QueuedAt      time.Time
+	Result        *Inspection
 }
 
 // SaveInspection records the observations produced by a running staging inspection.
@@ -205,14 +207,15 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 		return nil, err
 	}
 	rows, err := tx.QueryContext(ctx, `
-		SELECT r.id, r.status, r.blackout_held_at IS NOT NULL, r.created_at, s.name = ?,
+		SELECT r.id, r.status, r.blackout_held_at IS NOT NULL, r.created_at, s.name = ?, s.name = ?, COALESCE(v.summary, ''),
 			(SELECT max(a.id) FROM run_attempts a
 			 JOIN staging_inspections i ON i.attempt_id = a.id WHERE a.run_id = r.id)
 		FROM runs r JOIN run_steps s ON s.run_id = r.id AND s.position = 0
-		WHERE r.site_id = ? AND s.name IN (?, ?) AND r.scheduled_date IS NULL
+		LEFT JOIN visual_checks v ON v.run_id = r.id
+		WHERE r.site_id = ? AND s.name IN (?, ?, ?) AND r.scheduled_date IS NULL
 		AND (? = 0 OR r.id < ?)
 		AND NOT EXISTS (SELECT 1 FROM run_steps next WHERE next.run_id = r.id AND next.position > 0)
-		ORDER BY r.id DESC LIMIT ?`, MaintenancePreflight, siteID, StagingInspection, MaintenancePreflight, before, before, limit)
+		ORDER BY r.id DESC LIMIT ?`, MaintenancePreflight, VerifyUpdates, siteID, StagingInspection, MaintenancePreflight, VerifyUpdates, before, before, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -223,10 +226,17 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 		var run InspectionRun
 		var attempt sql.NullInt64
 		var created int64
-		if err := rows.Scan(&run.ID, &run.State, &run.Blackout, &created, &run.Preflight, &attempt); err != nil {
+		var summary string
+		if err := rows.Scan(&run.ID, &run.State, &run.Blackout, &created, &run.Preflight, &run.Visual, &summary, &attempt); err != nil {
 			return nil, err
 		}
 		run.QueuedAt = time.Unix(created, 0).UTC()
+		if summary != "" {
+			run.VisualSummary = new(VisualSummary)
+			if err := json.Unmarshal([]byte(summary), run.VisualSummary); err != nil {
+				return nil, err
+			}
+		}
 		runs = append(runs, run)
 		attempts = append(attempts, attempt)
 	}

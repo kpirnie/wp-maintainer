@@ -187,7 +187,7 @@ func validatePlan(plan Plan) error {
 			return fmt.Errorf("invalid scheduled date: %w", err)
 		}
 	}
-	if len(plan.Steps) == 1 && plan.Steps[0].Name == StagingInspection &&
+	if len(plan.Steps) == 1 && (plan.Steps[0].Name == StagingInspection || plan.Steps[0].Name == VerifyUpdates) &&
 		!plan.Steps[0].ApprovalRequired && plan.ScheduledDate == "" {
 		return nil
 	}

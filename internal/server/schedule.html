@@ -145,8 +145,8 @@
 {{if or (eq .Inspection.State "queued") (eq .Inspection.State "running") (eq .Inspection.State "paused") (eq .Inspection.State "pausing") (eq .Inspection.State "cancelling")}}
 <a class="button secondary" href="/sites/{{.SiteInfo.ID}}#staging-inspection">{{template "icon" "check"}}Refresh status</a>
 {{if ne .Inspection.State "cancelling"}}<button class="secondary" type="button" data-dialog="cancel-inspection">{{template "icon" "close"}}Cancel</button>{{end}}
-{{else if .InspectionEnabled}}<button type="button" data-dialog="start-inspection">{{template "icon" "check"}}Run inspection</button>{{end}}
-{{else if .InspectionEnabled}}<button type="button" data-dialog="start-inspection">{{template "icon" "check"}}Run inspection</button>{{end}}
+{{else if or .InspectionEnabled .VisualEnabled}}<button type="button" data-dialog="start-inspection">{{template "icon" "check"}}Run inspection</button>{{end}}
+{{else if or .InspectionEnabled .VisualEnabled}}<button type="button" data-dialog="start-inspection">{{template "icon" "check"}}Run inspection</button>{{end}}
 </div>
 </header>
 <p class="muted">Checks the WordPress versions, local Git checkout, and remote branches when an HTTPS repository is approved in the broker.</p>
@@ -162,7 +162,7 @@
 {{with .InspectionHistory}}
 <h3>Previous inspections</h3>
 {{range .}}
-<details><summary>{{.QueuedAt.Format "Jan 2, 2006 15:04:05 MST"}} · {{if .Preflight}}Maintenance preflight{{else}}Inspection{{end}} · {{.State}}</summary>
+<details><summary>{{.QueuedAt.Format "Jan 2, 2006 15:04:05 MST"}} · {{if .Visual}}Visual check{{else if .Preflight}}Maintenance preflight{{else}}Inspection{{end}} · {{.State}}</summary>
 {{template "inspection-result" .}}
 {{if .Result}}{{if .Result.HasFileReport}}
 <p><a class="button secondary" href="/sites/{{$.SiteInfo.ID}}/inspection/{{.ID}}/files">{{template "icon" "download"}}Download file changes</a></p>
@@ -179,14 +179,16 @@
 </nav>
 {{end}}
 </section>
-{{if .InspectionEnabled}}
+{{if or .InspectionEnabled .VisualEnabled}}
 <dialog id="start-inspection" aria-labelledby="start-inspection-title">
 <header class="panel-heading"><h2 id="start-inspection-title">Run staging checks</h2>{{template "dialog-close"}}</header>
-<p>An inspection records what it finds. Maintenance preflight also checks whether those results would allow a maintenance run to proceed.</p>
+{{if .InspectionEnabled}}<p>An inspection records what it finds. Maintenance preflight also checks whether those results would allow a maintenance run to proceed.</p>{{end}}
+{{if .VisualEnabled}}<p>A visual check compares the saved production and public staging sites through Visual Regressor.</p>{{end}}
 <form method="post" action="/sites/{{.SiteInfo.ID}}/inspection">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
-<button name="action" value="start" type="submit">{{template "icon" "check"}}Queue inspection</button>
-<button name="action" value="preflight" type="submit">{{template "icon" "check"}}Queue maintenance preflight</button>
+{{if .InspectionEnabled}}<button name="action" value="start" type="submit">{{template "icon" "check"}}Queue inspection</button>
+<button name="action" value="preflight" type="submit">{{template "icon" "check"}}Queue maintenance preflight</button>{{end}}
+{{if .VisualEnabled}}<button name="action" value="visual" type="submit">{{template "icon" "check"}}Queue visual check</button>{{end}}
 </form>
 </dialog>
 {{end}}
@@ -204,8 +206,18 @@
 {{end}}
 
 {{define "inspection-result"}}
-<dl class="profile"><dt>Check</dt><dd>{{if .Preflight}}Maintenance preflight{{else}}Inspection{{end}}</dd><dt>Status</dt><dd><span class="badge">{{.State}}</span>{{if .Blackout}} · Held by a blackout{{end}}</dd>
+<dl class="profile"><dt>Check</dt><dd>{{if .Visual}}Visual check{{else if .Preflight}}Maintenance preflight{{else}}Inspection{{end}}</dd><dt>Status</dt><dd><span class="badge">{{.State}}</span>{{if .Blackout}} · Held by a blackout{{end}}</dd>
 <dt>Queued</dt><dd><time datetime="{{.QueuedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{.QueuedAt.Format "Jan 2, 2006 15:04:05 MST"}}</time></dd>
+{{with .VisualSummary}}
+<dt>Visual result</dt><dd>
+{{if eq .Reason "project_association"}}No unique project matched the saved site URLs.
+{{else if .Verdict}}<span class="badge">{{.Verdict}}</span>
+{{.Done}} of {{.Total}} compared · {{.Passed}} passed · {{.Warned}} warned · {{.Failed}} failed · {{.Errored}} errored
+{{if .CaptureErrors}} · {{.CaptureErrors}} capture errors{{end}}
+{{if or .Incomplete .SpiderIncomplete}} · Incomplete coverage{{end}}
+{{else}}Visual Regressor run {{.Reason}}.{{end}}
+</dd>
+{{end}}
 {{if .Preflight}}{{with .Result}}
 <dt>Maintenance readiness</dt><dd>
 {{with .MaintenanceBlockers}}<ul>{{range .}}<li>{{.}}</li>{{end}}</ul>

@@ -53,12 +53,19 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 	}
 	var err error
 	switch r.PostForm.Get("action") {
-	case "start", "preflight":
+	case "start", "preflight", "visual":
 		stage := workflow.StagingInspection
-		if r.PostForm.Get("action") == "preflight" {
+		switch r.PostForm.Get("action") {
+		case "preflight":
 			stage = workflow.MaintenancePreflight
+		case "visual":
+			stage = workflow.VerifyUpdates
+			if !s.visualChecks {
+				http.Error(w, "Configure Visual Regressor first", http.StatusServiceUnavailable)
+				return
+			}
 		}
-		if s.broker == nil {
+		if stage != workflow.VerifyUpdates && s.broker == nil {
 			http.Error(w, "Configure the Git execution broker first", http.StatusServiceUnavailable)
 			return
 		}

@@ -100,7 +100,7 @@ func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot, broke
 			return err
 		}
 	}
-	handler, err := server.New(auth.New(db, vault), inventory.New(db), schedule.NewService(db), execution, origin, sitesRoot, proxyIP, capacity, inspections)
+	handler, err := server.New(auth.New(db, vault), inventory.New(db), schedule.NewService(db), execution, origin, sitesRoot, proxyIP, capacity, inspections, visual != nil)
 	if err != nil {
 		return err
 	}

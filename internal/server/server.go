@@ -30,6 +30,7 @@ var accountHTML string
 
 type server struct {
 	inspections    *workflow.Queue
+	visualChecks   bool
 	capacity       Capacity
 	auth           *auth.Service
 	inventory      *inventory.Service
@@ -61,7 +62,7 @@ type accountPage struct {
 }
 
 // New builds the authenticated web interface for a fixed HTTPS or loopback HTTP origin.
-func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Service, execution *broker.Client, origin, sitesRoot string, proxyIP net.IP, capacity Capacity, inspections *workflow.Queue) (http.Handler, error) {
+func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Service, execution *broker.Client, origin, sitesRoot string, proxyIP net.IP, capacity Capacity, inspections *workflow.Queue, visualChecks bool) (http.Handler, error) {
 	if !filepath.IsAbs(sitesRoot) || filepath.Clean(sitesRoot) != sitesRoot || sitesRoot == "/" {
 		return nil, errors.New("sites directory must be an absolute path below the filesystem root")
 	}
@@ -104,7 +105,7 @@ func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Se
 	if err != nil {
 		return nil, err
 	}
-	s := &server{capacity: capacity, inspections: inspections, auth: service, inventory: sites, schedules: schedules, broker: execution, inventorySlots: make(chan struct{}, 2), sitesRoot: sitesRoot, origin: origin, host: publicURL.Host, localPort: publicURL.Port(), secure: secure, proxyIP: proxyIP, sessionCookie: prefix + "session", csrfCookie: prefix + "csrf", view: view}
+	s := &server{capacity: capacity, inspections: inspections, visualChecks: visualChecks, auth: service, inventory: sites, schedules: schedules, broker: execution, inventorySlots: make(chan struct{}, 2), sitesRoot: sitesRoot, origin: origin, host: publicURL.Host, localPort: publicURL.Port(), secure: secure, proxyIP: proxyIP, sessionCookie: prefix + "session", csrfCookie: prefix + "csrf", view: view}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.account)
