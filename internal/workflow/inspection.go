@@ -86,8 +86,46 @@ func (i Inspection) CheckoutIssues() []string {
 
 // BlocksMaintenance reports whether the saved staging checks allow maintenance to proceed.
 func (i Inspection) BlocksMaintenance() bool {
-	return i.Failure != "" || i.ComparisonState == "failed" || i.RemoteState != "verified" || i.Head == "" ||
-		len(i.CheckoutIssues()) != 0 || i.LocalUpdates != "clear" || i.RemoteUpdates != "clear"
+	return len(i.MaintenanceBlockers()) != 0
+}
+
+// MaintenanceBlockers explains the conditions that prevent maintenance from proceeding.
+func (i Inspection) MaintenanceBlockers() []string {
+	var blockers []string
+	switch i.Failure {
+	case "wordpress":
+		blockers = append(blockers, "The staging WordPress inventory could not be read.")
+	case "git":
+		blockers = append(blockers, "The local Git checkout could not be inspected.")
+	case "":
+		blockers = append(blockers, i.CheckoutIssues()...)
+		if i.RemoteState != "verified" && len(blockers) == 0 {
+			blockers = append(blockers, "The required remote branch heads could not be verified.")
+		}
+		if i.Head == "" && !i.Unborn {
+			blockers = append(blockers, "The local commit could not be verified.")
+		}
+		switch i.LocalUpdates {
+		case "exists":
+			blockers = append(blockers, "The dated updates branch name is in use locally.")
+		case "clear":
+		default:
+			blockers = append(blockers, "Local availability of the dated updates branch could not be verified.")
+		}
+		switch i.RemoteUpdates {
+		case "exists":
+			blockers = append(blockers, "The dated updates branch name is in use on the remote.")
+		case "clear":
+		default:
+			blockers = append(blockers, "Remote availability of the dated updates branch could not be verified.")
+		}
+	default:
+		blockers = append(blockers, "A required staging check failed.")
+	}
+	if i.ComparisonState == "failed" {
+		blockers = append(blockers, "The production snapshot comparison could not complete.")
+	}
+	return blockers
 }
 
 // InspectionRun is the last queued staging inspection visible to a site manager.

@@ -199,6 +199,12 @@
 {{define "inspection-result"}}
 <dl class="profile"><dt>Check</dt><dd>{{if .Preflight}}Maintenance preflight{{else}}Inspection{{end}}</dd><dt>Status</dt><dd><span class="badge">{{.State}}</span>{{if .Blackout}} · Held by a blackout{{end}}</dd>
 <dt>Queued</dt><dd><time datetime="{{.QueuedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{.QueuedAt.Format "Jan 2, 2006 15:04:05 MST"}}</time></dd>
+{{if .Preflight}}{{with .Result}}
+<dt>Maintenance readiness</dt><dd>
+{{with .MaintenanceBlockers}}<ul>{{range .}}<li>{{.}}</li>{{end}}</ul>
+{{else}}All preflight checks passed.{{end}}
+</dd>
+{{end}}{{end}}
 {{with .Result}}
 {{if .ComparisonState}}
 <dt>Production snapshot</dt><dd>
