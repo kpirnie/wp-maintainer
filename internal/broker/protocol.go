@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -29,12 +30,13 @@ const gitRoute = "/v1/git/preflight"
 
 // Site binds an application site and path to a dedicated host checkout.
 type Site struct {
-	Core        *CorePackage `json:"core_package,omitempty"`
-	ID          int64        `json:"id"`
-	Application string       `json:"application_path"`
-	Host        string       `json:"host_path"`
-	Source      string       `json:"source_path,omitempty"`
-	Remote      *Remote      `json:"remote,omitempty"`
+	Components  []ComponentArchive `json:"component_packages,omitempty"`
+	Core        *CorePackage       `json:"core_package,omitempty"`
+	ID          int64              `json:"id"`
+	Application string             `json:"application_path"`
+	Host        string             `json:"host_path"`
+	Source      string             `json:"source_path,omitempty"`
+	Remote      *Remote            `json:"remote,omitempty"`
 }
 
 type request struct {
@@ -81,6 +83,9 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 	registered := make(map[int64]Site, len(sites))
 	probes := make(map[int64]*remoteProbe)
 	for _, site := range sites {
+		if err := validateComponentArchives(site); err != nil {
+			return nil, fmt.Errorf("validate component packages for site %d: %w", site.ID, err)
+		}
 		if site.Core != nil {
 			if err := validateCorePackage(*site.Core); err != nil {
 				return nil, fmt.Errorf("validate core package for site %d: %w", site.ID, err)
@@ -370,6 +375,42 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		if err != nil {
 			log.Printf("broker core preparation for site %d: %v", site.ID, err)
 			http.Error(w, "Core package preparation failed", http.StatusBadGateway)
+			return
+		}
+		writeBrokerJSON(w, result)
+	})
+	handle(componentPackageRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
+		var input componentPackageRequest
+		if err := decode(bytes.NewReader(data), &input); err != nil || !componentKind(input.Kind) {
+			http.Error(w, "Invalid component package request", http.StatusBadRequest)
+			return
+		}
+		site, ok := siteFor(w, input.request)
+		if !ok {
+			return
+		}
+		writeBrokerJSON(w, componentReleases(site, input.Kind))
+	})
+	handle(componentPreparationRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
+		var input componentPreparationRequest
+		if err := decode(bytes.NewReader(data), &input); err != nil || !componentKind(input.Kind) ||
+			!syncKey.MatchString(input.Key) || !validObjectID(input.Base) ||
+			(input.Commit != "" && !validObjectID(input.Commit)) || !validComponentLayers(input.Kind, input.Layers) {
+			http.Error(w, "Invalid component preparation request", http.StatusBadRequest)
+			return
+		}
+		site, ok := siteFor(w, input.request)
+		if !ok {
+			return
+		}
+		if !slices.Equal(componentReleases(site, input.Kind), input.Releases) || len(input.Releases) == 0 {
+			http.Error(w, "Registered component packages changed or are missing", http.StatusConflict)
+			return
+		}
+		result, err := engine.prepareComponents(r.Context(), site, input)
+		if err != nil {
+			log.Printf("broker component preparation for site %d: %v", site.ID, err)
+			http.Error(w, "Component preparation failed", http.StatusBadGateway)
 			return
 		}
 		writeBrokerJSON(w, result)
