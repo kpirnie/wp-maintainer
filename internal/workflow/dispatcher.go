@@ -82,6 +82,11 @@ func (d *Dispatcher) Run(ctx context.Context, stateDir string) error {
 			return err
 		}
 	}
+	if _, ok := d.stages[VerifyUpdates]; ok {
+		if err := d.queue.recoverVisualChecks(ctx); err != nil {
+			return fmt.Errorf("recover Visual Regressor checks: %w", err)
+		}
+	}
 	ctx, stop := context.WithCancel(ctx)
 	var tasks sync.WaitGroup
 	defer func() { stop(); tasks.Wait() }()

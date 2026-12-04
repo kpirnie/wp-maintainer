@@ -26,6 +26,7 @@ import (
 	"github.com/kpirnie/wp-maintainer/internal/secrets"
 	"github.com/kpirnie/wp-maintainer/internal/server"
 	"github.com/kpirnie/wp-maintainer/internal/store"
+	"github.com/kpirnie/wp-maintainer/internal/visualregressor"
 	"github.com/kpirnie/wp-maintainer/internal/wordpress"
 	"github.com/kpirnie/wp-maintainer/internal/workflow"
 )
@@ -80,13 +81,21 @@ func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot, broke
 	capacity := server.Capacity{Service: resources.NewService(db), Monitor: monitor}
 	inspections := workflow.New(db)
 	var dispatcher *workflow.Dispatcher
+	stages := make(map[string]workflow.StageExecutor)
 	if execution != nil {
 		inspection := wordpress.InspectionExecutor(inspections, execution, sitesRoot)
-		dispatcher, err = workflow.NewDispatcher(inspections, capacity.Service, monitor,
-			map[string]workflow.StageExecutor{
-				workflow.StagingInspection:    inspection,
-				workflow.MaintenancePreflight: inspection,
-			})
+		stages[workflow.StagingInspection] = inspection
+		stages[workflow.MaintenancePreflight] = inspection
+	}
+	visual, err := visualregressor.FromTokenFile(os.Getenv("WPM_VISUAL_REGRESSOR_ORIGIN"), os.Getenv("WPM_VISUAL_REGRESSOR_TOKEN_FILE"))
+	if err != nil {
+		return fmt.Errorf("configure Visual Regressor: %w", err)
+	}
+	if visual != nil {
+		stages[workflow.VerifyUpdates] = visual.Executor(inspections)
+	}
+	if len(stages) > 0 {
+		dispatcher, err = workflow.NewDispatcher(inspections, capacity.Service, monitor, stages)
 		if err != nil {
 			return err
 		}

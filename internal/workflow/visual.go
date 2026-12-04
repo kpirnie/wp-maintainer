@@ -124,3 +124,41 @@ func updateVisualCheck(result sql.Result, err error) error {
 	}
 	return nil
 }
+
+func (q *Queue) recoverVisualChecks(ctx context.Context) error {
+	rows, err := q.db.QueryContext(ctx, `
+		SELECT a.id, COALESCE(NULLIF(v.outcome, ''), 'no_effect')
+		FROM run_attempts a
+		JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
+		LEFT JOIN visual_checks v ON v.run_id = a.run_id
+		WHERE a.status = 'unknown' AND s.name = ?
+		AND (v.outcome <> '' OR v.remote_run_id <> '' OR COALESCE(v.project_id, '') = '')
+		ORDER BY a.id`, VerifyUpdates)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	type resolution struct {
+		attempt int64
+		outcome Outcome
+	}
+	var pending []resolution
+	for rows.Next() {
+		var item resolution
+		if err := rows.Scan(&item.attempt, &item.outcome); err != nil {
+			return err
+		}
+		pending = append(pending, item)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	// A saved receipt makes the next attempt a status poll. A pinned project without
+	// a receipt may already have booked a run, so leave it paused for reconciliation.
+	for _, item := range pending {
+		if err := q.Resolve(ctx, item.attempt, item.outcome); err != nil {
+			return err
+		}
+	}
+	return nil
+}
