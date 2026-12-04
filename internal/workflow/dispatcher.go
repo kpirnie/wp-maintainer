@@ -112,6 +112,11 @@ func (d *Dispatcher) Run(ctx context.Context, stateDir string) error {
 			return fmt.Errorf("recover component preparations: %w", err)
 		}
 	}
+	if _, ok := d.stages[AssembleUpdates]; ok {
+		if err := d.queue.recoverAssemblies(ctx); err != nil {
+			return fmt.Errorf("recover assembled updates: %w", err)
+		}
+	}
 	ctx, stop := context.WithCancel(ctx)
 	var tasks sync.WaitGroup
 	defer func() { stop(); tasks.Wait() }()

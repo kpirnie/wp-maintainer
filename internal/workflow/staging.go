@@ -120,8 +120,8 @@ func (q *Queue) StagingBundleForRun(ctx context.Context, actorID, siteID, runID 
 	return bundle, tx.Commit()
 }
 
-// PreparedScanInput resolves the staging receipt and any earlier update layers for a scan.
-func (q *Queue) PreparedScanInput(ctx context.Context, attemptID int64) (StagingBundle, []PreparedLayer, error) {
+// PreparedChainInput resolves the staging receipt and earlier update layers for scanning or assembly.
+func (q *Queue) PreparedChainInput(ctx context.Context, attemptID int64) (StagingBundle, []PreparedLayer, error) {
 	var bundle StagingBundle
 	var stage string
 	var expected, coreExpected, themeExpected, pluginExpected bool
@@ -140,8 +140,8 @@ func (q *Queue) PreparedScanInput(ctx context.Context, attemptID int64) (Staging
 		LEFT JOIN core_preparations cp ON cp.run_id = a.run_id
 		LEFT JOIN component_preparations th ON th.run_id = a.run_id AND th.kind = 'theme'
 		LEFT JOIN component_preparations pl ON pl.run_id = a.run_id AND pl.kind = 'plugin'
-		WHERE a.id = ? AND a.status = 'running' AND s.name IN (?, ?)`,
-		PrepareStagingSync, UpdateCore, UpdateThemes, UpdatePlugins, attemptID, PreUpdateScan, PostUpdateScan).
+		WHERE a.id = ? AND a.status = 'running' AND s.name IN (?, ?, ?)`,
+		PrepareStagingSync, UpdateCore, UpdateThemes, UpdatePlugins, attemptID, PreUpdateScan, PostUpdateScan, AssembleUpdates).
 		Scan(&stage, &expected, &base, &commit, &key, &coreExpected, &coreKey, &coreCommit,
 			&themeExpected, &themeKey, &themeCommit, &pluginExpected, &pluginKey, &pluginCommit)
 	if err != nil {
@@ -158,7 +158,7 @@ func (q *Queue) PreparedScanInput(ctx context.Context, attemptID int64) (Staging
 	}
 	bundle.Base, bundle.Commit, bundle.Key = base.String, commit.String, key.String
 	var layers []PreparedLayer
-	if stage == PostUpdateScan {
+	if stage == PostUpdateScan || stage == AssembleUpdates {
 		for _, candidate := range []struct {
 			expected    bool
 			kind        string

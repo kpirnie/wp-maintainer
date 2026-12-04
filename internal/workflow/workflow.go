@@ -98,10 +98,13 @@ const (
 	UpdatePlugins = "update_plugins"
 )
 
+// AssembleUpdates produces the final bundle for the verified update chain.
+const AssembleUpdates = "assemble_updates"
+
 var stageOrder = [...]string{
 	MaintenancePreflight, PrepareProductionSync, "production_sync", PrepareStagingSync, "stage_files", "refresh_database", "staging_health",
 	PreUpdateScan, UpdateCore, UpdateThemes, UpdatePlugins, "migrate_database",
-	"flush_caches", PostUpdateScan, VerifyUpdates, "promote_staging", "public_staging_health",
+	"flush_caches", PostUpdateScan, AssembleUpdates, VerifyUpdates, "promote_staging", "public_staging_health",
 	"production_pr", "production_deploy", "production_health", "report",
 }
 

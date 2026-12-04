@@ -131,6 +131,7 @@ func (i Inspection) MaintenanceBlockers() []string {
 
 // InspectionRun is the last queued staging inspection visible to a site manager.
 type InspectionRun struct {
+	AssembledPaths                *int
 	ThemesChanged, PluginsChanged *int
 	CorePrepared                  bool
 	CoreVersion                   string
@@ -151,6 +152,11 @@ type InspectionRun struct {
 	Blackout                      bool
 	QueuedAt                      time.Time
 	Result                        *Inspection
+}
+
+// HasAssembledBundle reports whether the final bundle contains file changes.
+func (r InspectionRun) HasAssembledBundle() bool {
+	return r.AssembledPaths != nil && *r.AssembledPaths > 0
 }
 
 // SaveInspection records the observations produced by a running staging inspection.
@@ -220,7 +226,7 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 		return nil, err
 	}
 	rows, err := tx.QueryContext(ctx, `
-		SELECT r.id, r.status, r.blackout_held_at IS NOT NULL, r.created_at, s.name = ?, s.name = ?, s.name = ?, COALESCE(v.summary, ''), next.run_id IS NOT NULL, p.changed_paths, COALESCE(st.conflict, 0), st.changed_paths, COALESCE(cp.package_version, ''), cp.changed_paths, th.changed_paths, pl.changed_paths,
+		SELECT r.id, r.status, r.blackout_held_at IS NOT NULL, r.created_at, s.name = ?, s.name = ?, s.name = ?, COALESCE(v.summary, ''), next.run_id IS NOT NULL, p.changed_paths, COALESCE(st.conflict, 0), st.changed_paths, COALESCE(cp.package_version, ''), cp.changed_paths, th.changed_paths, pl.changed_paths, assembled.changed_paths,
 			COALESCE((SELECT m.summary FROM malware_checks m JOIN run_attempts ma ON ma.id = m.attempt_id
 				WHERE ma.run_id = r.id ORDER BY ma.id DESC LIMIT 1), ''),
 			(SELECT max(a.id) FROM run_attempts a
@@ -232,13 +238,14 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 		LEFT JOIN core_preparations cp ON cp.run_id = r.id
 		LEFT JOIN component_preparations th ON th.run_id = r.id AND th.kind = 'theme'
 		LEFT JOIN component_preparations pl ON pl.run_id = r.id AND pl.kind = 'plugin'
+		LEFT JOIN assembled_updates assembled ON assembled.run_id = r.id
 		LEFT JOIN run_steps next ON next.run_id = r.id AND next.position = 1 AND next.name = 'prepare_production_sync'
 		WHERE r.site_id = ? AND s.name IN (?, ?, ?, ?) AND r.scheduled_date IS NULL
 		AND (? = 0 OR r.id < ?)
 		AND NOT EXISTS (SELECT 1 FROM run_steps later WHERE later.run_id = r.id
 			AND later.position > 0 AND NOT ((later.position = 1 AND later.name = 'prepare_production_sync')
 			OR (later.position = 2 AND later.name = 'prepare_staging_sync')
-			OR (later.position >= 3 AND later.name IN ('pre_update_scan', 'update_core', 'update_themes', 'update_plugins', 'post_update_scan'))))
+			OR (later.position >= 3 AND later.name IN ('pre_update_scan', 'update_core', 'update_themes', 'update_plugins', 'post_update_scan', 'assemble_updates'))))
 		ORDER BY r.id DESC LIMIT ?`, MaintenancePreflight, VerifyUpdates, MalwareInspection, siteID, StagingInspection, MaintenancePreflight, VerifyUpdates, MalwareInspection, before, before, limit)
 	if err != nil {
 		return nil, err
@@ -252,7 +259,7 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 		var created int64
 		var summary, malware string
 		var syncChanged, stagingChanged, coreChanged sql.NullInt64
-		if err := rows.Scan(&run.ID, &run.State, &run.Blackout, &created, &run.Preflight, &run.Visual, &run.Malware, &summary, &run.SyncPreparation, &syncChanged, &run.StagingConflict, &stagingChanged, &run.CoreVersion, &coreChanged, &run.ThemesChanged, &run.PluginsChanged, &malware, &attempt); err != nil {
+		if err := rows.Scan(&run.ID, &run.State, &run.Blackout, &created, &run.Preflight, &run.Visual, &run.Malware, &summary, &run.SyncPreparation, &syncChanged, &run.StagingConflict, &stagingChanged, &run.CoreVersion, &coreChanged, &run.ThemesChanged, &run.PluginsChanged, &run.AssembledPaths, &malware, &attempt); err != nil {
 			return nil, err
 		}
 		run.QueuedAt = time.Unix(created, 0).UTC()
@@ -332,7 +339,7 @@ func (q *Queue) InspectionFileReport(ctx context.Context, actorID, siteID, runID
 		AND NOT EXISTS (SELECT 1 FROM run_steps later WHERE later.run_id = r.id
 			AND later.position > 0 AND NOT ((later.position = 1 AND later.name = 'prepare_production_sync')
 			OR (later.position = 2 AND later.name = 'prepare_staging_sync')
-			OR (later.position >= 3 AND later.name IN ('pre_update_scan', 'update_core', 'update_themes', 'update_plugins', 'post_update_scan'))))
+			OR (later.position >= 3 AND later.name IN ('pre_update_scan', 'update_core', 'update_themes', 'update_plugins', 'post_update_scan', 'assemble_updates'))))
 		ORDER BY a.id DESC LIMIT 1`, runID, siteID, StagingInspection, MaintenancePreflight).Scan(&report)
 	if err != nil {
 		return nil, err

@@ -155,7 +155,9 @@
 {{else if and (not .InspectionEnabled) (not .Inspection)}}<p>Enable maintenance for this client and site to run an inspection.</p>{{end}}
 {{with .Inspection}}
 {{template "inspection-result" .}}
-{{if and $.InspectionBroker .StagingPrepared (gt .StagingChanged 0) (eq .State "completed")}}
+{{if and $.InspectionBroker .HasAssembledBundle (eq .State "completed")}}
+<p><a class="button secondary" href="/sites/{{$.SiteInfo.ID}}/inspection/{{.ID}}/updates-bundle">{{template "icon" "download"}}Download updates bundle</a></p>
+{{else if and $.InspectionBroker (not .AssembledPaths) .StagingPrepared (gt .StagingChanged 0) (eq .State "completed")}}
 <p><a class="button secondary" href="/sites/{{$.SiteInfo.ID}}/inspection/{{.ID}}/bundle">{{template "icon" "download"}}Download staging bundle</a></p>
 {{end}}
 {{if .Result}}{{if .Result.HasFileReport}}
@@ -167,7 +169,9 @@
 {{range .}}
 <details><summary>{{.QueuedAt.Format "Jan 2, 2006 15:04:05 MST"}} · {{if .Malware}}Filesystem malware scan{{else if .Visual}}Visual check{{else if .SyncPreparation}}Production sync preparation{{else if .Preflight}}Maintenance preflight{{else}}Inspection{{end}} · {{.State}}</summary>
 {{template "inspection-result" .}}
-{{if and $.InspectionBroker .StagingPrepared (gt .StagingChanged 0) (eq .State "completed")}}
+{{if and $.InspectionBroker .HasAssembledBundle (eq .State "completed")}}
+<p><a class="button secondary" href="/sites/{{$.SiteInfo.ID}}/inspection/{{.ID}}/updates-bundle">{{template "icon" "download"}}Download updates bundle</a></p>
+{{else if and $.InspectionBroker (not .AssembledPaths) .StagingPrepared (gt .StagingChanged 0) (eq .State "completed")}}
 <p><a class="button secondary" href="/sites/{{$.SiteInfo.ID}}/inspection/{{.ID}}/bundle">{{template "icon" "download"}}Download staging bundle</a></p>
 {{end}}
 {{if .Result}}{{if .Result.HasFileReport}}
@@ -241,6 +245,7 @@
 {{end}}
 {{with .ThemesChanged}}<dt>Theme update bundle</dt><dd>Changed paths · {{.}}</dd>{{end}}
 {{with .PluginsChanged}}<dt>Plugin update bundle</dt><dd>Changed paths · {{.}}</dd>{{end}}
+{{with .AssembledPaths}}<dt>Final update bundle</dt><dd>Net changed paths · {{.}}</dd>{{end}}
 {{with .MalwareSummary}}
 <dt>Malware scan</dt><dd>
 {{if .PreparedUpdates}}<p>Scanned the prepared commit with all queued updates applied.</p>{{else if .PreparedStaging}}<p>Scanned the prepared staging commit.</p>{{end}}

@@ -82,3 +82,46 @@ func ComponentPreparationExecutor(queue *workflow.Queue, execution *broker.Clien
 		},
 	}
 }
+
+// AssemblyExecutor combines the ordered update artifacts into a single staging-based bundle.
+func AssemblyExecutor(queue *workflow.Queue, execution *broker.Client) workflow.StageExecutor {
+	return workflow.StageExecutor{
+		Demand: resources.Demand{MemoryMiB: 256, DiskMiB: 4096},
+		Execute: func(ctx context.Context, attempt workflow.Attempt) workflow.Outcome {
+			staging, chain, err := queue.PreparedChainInput(ctx, attempt.ID)
+			if errors.Is(err, workflow.ErrTransition) || (err == nil && (staging.Key == "" || len(chain) == 0)) {
+				log.Printf("update assembly for site %d requires completed package preparations", attempt.SiteID)
+				return workflow.Failed
+			}
+			if err != nil {
+				log.Printf("read update assembly inputs for site %d: %v", attempt.SiteID, err)
+				return workflow.Unknown
+			}
+			layers := make([]broker.UpdateLayer, 0, len(chain))
+			head := staging.Base
+			if staging.Commit != "" {
+				head = staging.Commit
+			}
+			for _, layer := range chain {
+				layers = append(layers, broker.UpdateLayer{Kind: layer.Kind, Key: layer.Key, Commit: layer.Commit})
+				if layer.Commit != "" {
+					head = layer.Commit
+				}
+			}
+			artifact, err := execution.AssembleUpdates(ctx, attempt.SiteID, attempt.Workspace, staging.Base, staging.Commit, staging.Key, layers)
+			if err != nil {
+				log.Printf("assemble updates for site %d: %v", attempt.SiteID, err)
+				return workflow.Unknown
+			}
+			if artifact.Base != staging.Base || (artifact.Changed > 0 && artifact.Commit != head) {
+				log.Printf("update assembly returned unexpected metadata for site %d", attempt.SiteID)
+				return workflow.Unknown
+			}
+			if err := queue.SaveAssembly(ctx, attempt.ID, artifact.Base, artifact.Key, artifact.Commit, artifact.Changed); err != nil {
+				log.Printf("save update assembly for site %d: %v", attempt.SiteID, err)
+				return workflow.Unknown
+			}
+			return workflow.Succeeded
+		},
+	}
+}

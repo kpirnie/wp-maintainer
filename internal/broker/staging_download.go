@@ -18,16 +18,20 @@ const stagingBundleRoute = "/v1/files/staging-bundle"
 
 type stagingBundleRequest struct {
 	request
-	Base   string `json:"base"`
-	Commit string `json:"commit"`
-	Key    string `json:"key"`
+	Base    string `json:"base"`
+	Commit  string `json:"commit"`
+	Key     string `json:"key"`
+	Updates bool   `json:"updates,omitempty"`
 }
 
 func (e Engine) openStagingBundle(siteID int64, input stagingBundleRequest) (*os.File, int64, error) {
 	if err := safeArtifactRoot(e.SyncArtifacts); err != nil {
 		return nil, 0, err
 	}
-	const filename = "staging.bundle"
+	filename := "staging.bundle"
+	if input.Updates {
+		filename = assembledBundleName
+	}
 	saved, err := readNamedSyncArtifact(e.SyncArtifacts, input.Key, siteID, input.Base, filename)
 	if err != nil {
 		return nil, 0, err
@@ -49,9 +53,9 @@ func (e Engine) openStagingBundle(siteID int64, input stagingBundleRequest) (*os
 }
 
 // OpenStagingBundle streams the verified artifact matching a saved staging receipt.
-func (c *Client) OpenStagingBundle(ctx context.Context, siteID int64, path, base, commit, key string) (io.ReadCloser, int64, error) {
+func (c *Client) OpenStagingBundle(ctx context.Context, siteID int64, path, base, commit, key string, updates bool) (io.ReadCloser, int64, error) {
 	response, err := c.request(ctx, stagingBundleRoute, stagingBundleRequest{
-		request: request{SiteID: siteID, Path: path}, Base: base, Commit: commit, Key: key,
+		request: request{SiteID: siteID, Path: path}, Base: base, Commit: commit, Key: key, Updates: updates,
 	})
 	if err != nil {
 		return nil, 0, err

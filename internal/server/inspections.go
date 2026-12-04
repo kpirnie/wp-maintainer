@@ -132,6 +132,7 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 						if action == "prepare-packages-scan" {
 							steps = append(steps, workflow.Step{Name: workflow.PostUpdateScan})
 						}
+						steps = append(steps, workflow.Step{Name: workflow.AssembleUpdates})
 					}
 				}
 				_, err = s.inspections.Enqueue(r.Context(), actor.ID, workflow.Plan{
