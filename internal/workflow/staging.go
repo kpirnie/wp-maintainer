@@ -119,3 +119,26 @@ func (q *Queue) StagingBundleForRun(ctx context.Context, actorID, siteID, runID 
 	}
 	return bundle, tx.Commit()
 }
+
+// PreparedScanInput resolves the receipt from a successful staging preparation before scanning.
+func (q *Queue) PreparedScanInput(ctx context.Context, attemptID int64) (StagingBundle, bool, error) {
+	var bundle StagingBundle
+	var expected bool
+	var base, commit, key sql.NullString
+	err := q.db.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1 FROM run_steps prep
+			WHERE prep.run_id = a.run_id AND prep.position < a.step AND prep.name = ?),
+			p.staging_base, p.prepared_commit, p.artifact_key
+		FROM run_attempts a JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
+		LEFT JOIN staging_preparations p ON p.run_id = a.run_id AND p.conflict = 0
+		WHERE a.id = ? AND a.status = 'running' AND s.name = ?`, PrepareStagingSync, attemptID, PreUpdateScan).
+		Scan(&expected, &base, &commit, &key)
+	if err != nil || !expected {
+		return bundle, false, err
+	}
+	if !base.Valid || !commit.Valid || !key.Valid {
+		return bundle, false, ErrTransition
+	}
+	bundle.Base, bundle.Commit, bundle.Key = base.String, commit.String, key.String
+	return bundle, true, nil
+}

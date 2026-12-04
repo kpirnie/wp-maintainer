@@ -218,7 +218,7 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 	rows, err := tx.QueryContext(ctx, `
 		SELECT r.id, r.status, r.blackout_held_at IS NOT NULL, r.created_at, s.name = ?, s.name = ?, s.name = ?, COALESCE(v.summary, ''), next.run_id IS NOT NULL, p.changed_paths, COALESCE(st.conflict, 0), st.changed_paths,
 			COALESCE((SELECT m.summary FROM malware_checks m JOIN run_attempts ma ON ma.id = m.attempt_id
-				WHERE ma.run_id = r.id AND ma.step = s.position ORDER BY ma.id DESC LIMIT 1), ''),
+				WHERE ma.run_id = r.id ORDER BY ma.id DESC LIMIT 1), ''),
 			(SELECT max(a.id) FROM run_attempts a
 			 JOIN staging_inspections i ON i.attempt_id = a.id WHERE a.run_id = r.id)
 		FROM runs r JOIN run_steps s ON s.run_id = r.id AND s.position = 0
@@ -230,7 +230,8 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 		AND (? = 0 OR r.id < ?)
 		AND NOT EXISTS (SELECT 1 FROM run_steps later WHERE later.run_id = r.id
 			AND later.position > 0 AND NOT ((later.position = 1 AND later.name = 'prepare_production_sync')
-			OR (later.position = 2 AND later.name = 'prepare_staging_sync')))
+			OR (later.position = 2 AND later.name = 'prepare_staging_sync')
+			OR (later.position = 3 AND later.name = 'pre_update_scan')))
 		ORDER BY r.id DESC LIMIT ?`, MaintenancePreflight, VerifyUpdates, MalwareInspection, siteID, StagingInspection, MaintenancePreflight, VerifyUpdates, MalwareInspection, before, before, limit)
 	if err != nil {
 		return nil, err
@@ -322,7 +323,8 @@ func (q *Queue) InspectionFileReport(ctx context.Context, actorID, siteID, runID
 		WHERE r.id = ? AND r.site_id = ? AND s.name IN (?, ?) AND r.scheduled_date IS NULL
 		AND NOT EXISTS (SELECT 1 FROM run_steps later WHERE later.run_id = r.id
 			AND later.position > 0 AND NOT ((later.position = 1 AND later.name = 'prepare_production_sync')
-			OR (later.position = 2 AND later.name = 'prepare_staging_sync')))
+			OR (later.position = 2 AND later.name = 'prepare_staging_sync')
+			OR (later.position = 3 AND later.name = 'pre_update_scan')))
 		ORDER BY a.id DESC LIMIT 1`, runID, siteID, StagingInspection, MaintenancePreflight).Scan(&report)
 	if err != nil {
 		return nil, err

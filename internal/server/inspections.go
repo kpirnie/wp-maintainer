@@ -55,10 +55,10 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 	}
 	var err error
 	switch r.PostForm.Get("action") {
-	case "start", "preflight", "visual", "malware", "prepare-sync":
+	case "start", "preflight", "visual", "malware", "prepare-sync", "prepare-and-scan":
 		stage := workflow.StagingInspection
 		switch r.PostForm.Get("action") {
-		case "preflight", "prepare-sync":
+		case "preflight", "prepare-sync", "prepare-and-scan":
 			stage = workflow.MaintenancePreflight
 		case "malware":
 			stage = workflow.MalwareInspection
@@ -80,7 +80,7 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 				err = workflow.ErrConfigurationChanged
 			} else {
 				steps := []workflow.Step{{Name: stage}}
-				if r.PostForm.Get("action") == "prepare-sync" {
+				if action := r.PostForm.Get("action"); action == "prepare-sync" || action == "prepare-and-scan" {
 					probe, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 					ready, probeErr := s.broker.SyncReady(probe, site.ID, config.Workspace)
 					cancel()
@@ -93,6 +93,9 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 						return
 					}
 					steps = append(steps, workflow.Step{Name: workflow.PrepareProductionSync}, workflow.Step{Name: workflow.PrepareStagingSync})
+					if action == "prepare-and-scan" {
+						steps = append(steps, workflow.Step{Name: workflow.PreUpdateScan})
+					}
 				}
 				_, err = s.inspections.Enqueue(r.Context(), actor.ID, workflow.Plan{
 					SiteID: site.ID, Workspace: config.Workspace, ConfigurationRevision: config.Revision,

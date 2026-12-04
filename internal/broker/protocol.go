@@ -222,20 +222,23 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		writeBrokerJSON(w, result)
 	})
 	handle(scannerRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
-		var input request
-		if err := decode(bytes.NewReader(data), &input); err != nil {
+		var input scannerRequest
+		if err := decode(bytes.NewReader(data), &input); err != nil ||
+			(input.Key != "" && (!syncKey.MatchString(input.Key) || !validObjectID(input.Base) ||
+				(input.Commit != "" && !validObjectID(input.Commit)))) ||
+			(input.Key == "" && (input.Base != "" || input.Commit != "")) {
 			http.Error(w, "Invalid scanner request", http.StatusBadRequest)
 			return
 		}
-		site, ok := siteFor(w, input)
+		site, ok := siteFor(w, input.request)
 		if !ok {
 			return
 		}
-		if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(scanTimeout + 15*time.Second)); err != nil {
+		if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(scanTimeout + stagingCheckoutTimeout + 15*time.Second)); err != nil {
 			http.Error(w, "Unable to set scanner execution deadline", http.StatusInternalServerError)
 			return
 		}
-		result, err := engine.scanFiles(r.Context(), site.Host)
+		result, err := engine.scanRequest(r.Context(), site, input)
 		if err != nil {
 			log.Printf("broker malware scan for site %d: %v", site.ID, err)
 			http.Error(w, "Malware scanner execution failed", http.StatusBadGateway)
@@ -370,10 +373,10 @@ func NewClient(socket, token string) *Client {
 		ResponseHeaderTimeout: 105 * time.Second,
 	}
 	scannerTransport := transport.Clone()
-	scannerTransport.ResponseHeaderTimeout = scanTimeout + 15*time.Second
+	scannerTransport.ResponseHeaderTimeout = scanTimeout + stagingCheckoutTimeout + 15*time.Second
 	scanner := &http.Client{
 		Transport:     scannerTransport,
-		Timeout:       scanTimeout + 20*time.Second,
+		Timeout:       scanTimeout + stagingCheckoutTimeout + 20*time.Second,
 		CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	return &Client{scanner: scanner, http: &http.Client{
@@ -449,4 +452,11 @@ func (c *Client) request(ctx context.Context, route string, input any) (*http.Re
 		return nil, fmt.Errorf("request broker operation: %w", err)
 	}
 	return response, nil
+}
+
+// ScanPreparedStaging scans a disposable checkout reconstructed from a saved staging receipt.
+func (c *Client) ScanPreparedStaging(ctx context.Context, siteID int64, path, base, commit, key string) (malwarescanner.Result, error) {
+	var result malwarescanner.Result
+	err := c.call(ctx, scannerRoute, scannerRequest{request: request{SiteID: siteID, Path: path}, Base: base, Commit: commit, Key: key}, &result)
+	return result, err
 }
