@@ -5,10 +5,12 @@
 package server
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/kpirnie/wp-maintainer/internal/inventory"
 	"github.com/kpirnie/wp-maintainer/internal/workflow"
@@ -53,10 +55,10 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 	}
 	var err error
 	switch r.PostForm.Get("action") {
-	case "start", "preflight", "visual", "malware":
+	case "start", "preflight", "visual", "malware", "prepare-sync":
 		stage := workflow.StagingInspection
 		switch r.PostForm.Get("action") {
-		case "preflight":
+		case "preflight", "prepare-sync":
 			stage = workflow.MaintenancePreflight
 		case "malware":
 			stage = workflow.MalwareInspection
@@ -77,9 +79,24 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 			if config.Revision == 0 {
 				err = workflow.ErrConfigurationChanged
 			} else {
+				steps := []workflow.Step{{Name: stage}}
+				if r.PostForm.Get("action") == "prepare-sync" {
+					probe, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+					ready, probeErr := s.broker.SyncReady(probe, site.ID, config.Workspace)
+					cancel()
+					if probeErr != nil {
+						http.Error(w, "Could not check production sync configuration in the broker", http.StatusServiceUnavailable)
+						return
+					}
+					if !ready {
+						http.Error(w, "Register the production snapshot, Git remote, and sync artifact directory in the broker first", http.StatusConflict)
+						return
+					}
+					steps = append(steps, workflow.Step{Name: workflow.PrepareProductionSync})
+				}
 				_, err = s.inspections.Enqueue(r.Context(), actor.ID, workflow.Plan{
 					SiteID: site.ID, Workspace: config.Workspace, ConfigurationRevision: config.Revision,
-					Steps: []workflow.Step{{Name: stage}},
+					Steps: steps,
 				})
 			}
 		}

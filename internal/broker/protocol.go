@@ -243,6 +243,19 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		result.ScanID = ""
 		writeBrokerJSON(w, result)
 	})
+	handle(syncReadyRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
+		var input request
+		if err := decode(bytes.NewReader(data), &input); err != nil {
+			http.Error(w, "Invalid production sync readiness request", http.StatusBadRequest)
+			return
+		}
+		site, ok := siteFor(w, input)
+		if !ok {
+			return
+		}
+		writeBrokerJSON(w, syncReadiness{Ready: site.Source != "" && site.Remote != nil &&
+			engine.SyncArtifacts != "" && safeArtifactRoot(engine.SyncArtifacts) == nil && safeDirectory(site.Source) == nil})
+	})
 	handle(syncPreviewRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
 		var input syncPreviewRequest
 		if err := decode(bytes.NewReader(data), &input); err != nil || !validObjectID(input.Base) || (input.Key != "" && !syncKey.MatchString(input.Key)) {

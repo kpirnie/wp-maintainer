@@ -19,8 +19,20 @@ import (
 )
 
 const syncPreviewRoute = "/v1/files/sync-preview"
+const syncReadyRoute = "/v1/files/sync-ready"
 
 var syncKey = regexp.MustCompile("^[a-f0-9]{48}$")
+
+type syncReadiness struct {
+	Ready bool `json:"ready"`
+}
+
+// SyncReady checks whether the broker has the inputs needed to prepare a production bundle.
+func (c *Client) SyncReady(ctx context.Context, siteID int64, path string) (bool, error) {
+	var result syncReadiness
+	err := c.call(ctx, syncReadyRoute, request{SiteID: siteID, Path: path}, &result)
+	return result.Ready, err
+}
 
 type syncPreviewRequest struct {
 	request
