@@ -1,0 +1,51 @@
+// WP Maintainer - WordPress maintenance orchestration.
+// Copyright (c) 2026 Kevin Pirnie <iam@kevinpirnie.com>
+// Licensed under the MIT License. See LICENSE for the full license text.
+
+package wordpress
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"log"
+
+	"github.com/kpirnie/wp-maintainer/internal/broker"
+	"github.com/kpirnie/wp-maintainer/internal/resources"
+	"github.com/kpirnie/wp-maintainer/internal/workflow"
+)
+
+// ProductionPreparationExecutor builds a bundle without modifying production or staging.
+func ProductionPreparationExecutor(queue *workflow.Queue, execution *broker.Client) workflow.StageExecutor {
+	return workflow.StageExecutor{
+		Demand: resources.Demand{MemoryMiB: 256, DiskMiB: 6144},
+		Execute: func(ctx context.Context, attempt workflow.Attempt) workflow.Outcome {
+			request, err := queue.ReserveSyncPreparation(ctx, attempt.ID)
+			if errors.Is(err, sql.ErrNoRows) {
+				log.Printf("production preparation for site %d requires a verified production base", attempt.SiteID)
+				return workflow.Failed
+			}
+			if err != nil {
+				log.Printf("reserve production preparation for site %d: %v", attempt.SiteID, err)
+				return workflow.Unknown
+			}
+			if request.Prepared {
+				return workflow.Succeeded
+			}
+			result, err := execution.PrepareSync(ctx, attempt.SiteID, attempt.Workspace, request.Base, request.Key)
+			if err != nil {
+				log.Printf("prepare production bundle for site %d: %v", attempt.SiteID, err)
+				return workflow.Unknown
+			}
+			if result.Base != request.Base {
+				log.Printf("production preparation returned a different base for site %d", attempt.SiteID)
+				return workflow.Unknown
+			}
+			if err := queue.SaveSyncPreparation(ctx, attempt.ID, result.Base, result.Commit, result.Changed); err != nil {
+				log.Printf("save production preparation receipt for site %d: %v", attempt.SiteID, err)
+				return workflow.Unknown
+			}
+			return workflow.Succeeded
+		},
+	}
+}

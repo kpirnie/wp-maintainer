@@ -92,6 +92,11 @@ func (d *Dispatcher) Run(ctx context.Context, stateDir string) error {
 			return fmt.Errorf("recover malware checks: %w", err)
 		}
 	}
+	if _, ok := d.stages[PrepareProductionSync]; ok {
+		if err := d.queue.recoverSyncPreparations(ctx); err != nil {
+			return fmt.Errorf("recover production sync preparations: %w", err)
+		}
+	}
 	ctx, stop := context.WithCancel(ctx)
 	var tasks sync.WaitGroup
 	defer func() { stop(); tasks.Wait() }()
