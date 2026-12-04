@@ -71,10 +71,13 @@ const active = "('queued', 'running', 'pausing', 'paused', 'cancelling')"
 // MaintenancePreflight is the required first stage of a maintenance run.
 const MaintenancePreflight = "preflight"
 
+// VerifyUpdates is the post-update Visual Regressor stage.
+const VerifyUpdates = "verify_updates"
+
 var stageOrder = [...]string{
 	MaintenancePreflight, "production_sync", "stage_files", "refresh_database", "staging_health",
 	"pre_update_scan", "update_core", "update_themes", "update_plugins", "migrate_database",
-	"flush_caches", "post_update_scan", "verify_updates", "promote_staging", "public_staging_health",
+	"flush_caches", "post_update_scan", VerifyUpdates, "promote_staging", "public_staging_health",
 	"production_pr", "production_deploy", "production_health", "report",
 }
 

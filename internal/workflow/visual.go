@@ -1,0 +1,126 @@
+// WP Maintainer - WordPress maintenance orchestration.
+// Copyright (c) 2026 Kevin Pirnie <iam@kevinpirnie.com>
+// Licensed under the MIT License. See LICENSE for the full license text.
+
+package workflow
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"strconv"
+)
+
+// VisualCheck is the durable booking state for a run's Visual Regressor stage.
+type VisualCheck struct {
+	Key, LiveURL, StagingURL string
+	ProjectID, RemoteRunID   uint64
+	Outcome                  Outcome
+}
+
+// PrepareVisualCheck loads or reserves a request key before any external booking.
+func (q *Queue) PrepareVisualCheck(ctx context.Context, attemptID int64, endpoint string) (VisualCheck, error) {
+	var random [24]byte
+	if _, err := rand.Read(random[:]); err != nil {
+		return VisualCheck{}, err
+	}
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return VisualCheck{}, err
+	}
+	defer tx.Rollback()
+	_, err = tx.ExecContext(ctx, `
+		INSERT INTO visual_checks (run_id, endpoint, request_key)
+		SELECT a.run_id, ?, ? FROM run_attempts a JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
+		WHERE a.id = ? AND a.status = 'running' AND s.name = ?
+		ON CONFLICT(run_id) DO NOTHING`, endpoint, hex.EncodeToString(random[:]), attemptID, VerifyUpdates)
+	if err != nil {
+		return VisualCheck{}, err
+	}
+
+	var check VisualCheck
+	var savedEndpoint, project, remote string
+	err = tx.QueryRowContext(ctx, `
+		SELECT v.endpoint, v.request_key, v.project_id, v.remote_run_id, v.outcome, c.live_url, c.public_staging_url
+		FROM run_attempts a JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
+		JOIN runs r ON r.id = a.run_id
+		JOIN site_configurations c ON c.site_id = r.site_id AND c.revision = r.configuration_revision
+		JOIN visual_checks v ON v.run_id = r.id
+		WHERE a.id = ? AND a.status = 'running' AND s.name = ?`, attemptID, VerifyUpdates).
+		Scan(&savedEndpoint, &check.Key, &project, &remote, &check.Outcome, &check.LiveURL, &check.StagingURL)
+	if err != nil {
+		return VisualCheck{}, err
+	}
+	// The same key can be safely retried only at the original service.
+	if savedEndpoint != endpoint {
+		return VisualCheck{}, errors.New("Visual Regressor endpoint changed after booking preparation")
+	}
+	if project != "" {
+		check.ProjectID, err = strconv.ParseUint(project, 10, 64)
+		if err != nil {
+			return VisualCheck{}, err
+		}
+	}
+	if remote != "" {
+		check.RemoteRunID, err = strconv.ParseUint(remote, 10, 64)
+		if err != nil {
+			return VisualCheck{}, err
+		}
+	}
+	return check, tx.Commit()
+}
+
+// PinVisualProject records the associated project before sending an external request.
+func (q *Queue) PinVisualProject(ctx context.Context, attemptID int64, projectID uint64) error {
+	if projectID == 0 {
+		return ErrTransition
+	}
+	project := strconv.FormatUint(projectID, 10)
+	return updateVisualCheck(q.db.ExecContext(ctx, `
+		UPDATE visual_checks SET project_id = ?
+		WHERE (project_id = '' OR project_id = ?) AND outcome = '' AND run_id = (
+			SELECT a.run_id FROM run_attempts a JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
+			WHERE a.id = ? AND a.status = 'running' AND s.name = ?)`, project, project, attemptID, VerifyUpdates))
+}
+
+// SaveVisualReceipt records a remote run ID without permitting a conflicting receipt.
+func (q *Queue) SaveVisualReceipt(ctx context.Context, attemptID int64, projectID, remoteID uint64) error {
+	if projectID == 0 || remoteID == 0 {
+		return ErrTransition
+	}
+	remote := strconv.FormatUint(remoteID, 10)
+	return updateVisualCheck(q.db.ExecContext(ctx, `
+		UPDATE visual_checks SET remote_run_id = ?
+		WHERE project_id = ? AND (remote_run_id = '' OR remote_run_id = ?) AND outcome = '' AND run_id = (
+			SELECT a.run_id FROM run_attempts a JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
+			WHERE a.id = ? AND a.status = 'running' AND s.name = ?)`,
+		remote, strconv.FormatUint(projectID, 10), remote, attemptID, VerifyUpdates))
+}
+
+// SaveVisualOutcome records a terminal result before the worker resolves the attempt.
+func (q *Queue) SaveVisualOutcome(ctx context.Context, attemptID int64, outcome Outcome) error {
+	if outcome != Succeeded && outcome != Failed {
+		return ErrTransition
+	}
+	return updateVisualCheck(q.db.ExecContext(ctx, `
+		UPDATE visual_checks SET outcome = ?
+		WHERE (outcome = '' OR outcome = ?) AND (? = 'failed' OR remote_run_id <> '') AND run_id = (
+			SELECT a.run_id FROM run_attempts a JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
+			WHERE a.id = ? AND a.status = 'running' AND s.name = ?)`, outcome, outcome, outcome, attemptID, VerifyUpdates))
+}
+
+func updateVisualCheck(result sql.Result, err error) error {
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if count != 1 {
+		return ErrTransition
+	}
+	return nil
+}
