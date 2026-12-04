@@ -334,6 +334,10 @@ func (s *scanner) takeEntry() error {
 }
 
 func (s *scanner) file(root *os.Root, name string, before fs.FileInfo, readVersion bool) (Entry, error) {
+	return s.readFile(root, name, before, readVersion, io.Discard)
+}
+
+func (s *scanner) readFile(root *os.Root, name string, before fs.FileInfo, readVersion bool, destination io.Writer) (Entry, error) {
 	if err := s.takeEntry(); err != nil {
 		return Entry{}, err
 	}
@@ -373,6 +377,9 @@ func (s *scanner) file(root *os.Root, name string, before fs.FileInfo, readVersi
 		}
 		size += int64(n)
 		hash.Write(s.buffer[:n])
+		if _, writeErr := destination.Write(s.buffer[:n]); writeErr != nil {
+			return Entry{}, writeErr
+		}
 		if err == io.EOF {
 			break
 		}
