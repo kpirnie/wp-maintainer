@@ -155,6 +155,9 @@
 {{else if and (not .InspectionEnabled) (not .Inspection)}}<p>Enable maintenance for this client and site to run an inspection.</p>{{end}}
 {{with .Inspection}}
 {{template "inspection-result" .}}
+{{if and $.InspectionBroker .StagingPrepared (gt .StagingChanged 0) (eq .State "completed")}}
+<p><a class="button secondary" href="/sites/{{$.SiteInfo.ID}}/inspection/{{.ID}}/bundle">{{template "icon" "download"}}Download staging bundle</a></p>
+{{end}}
 {{if .Result}}{{if .Result.HasFileReport}}
 <p><a class="button secondary" href="/sites/{{$.SiteInfo.ID}}/inspection/{{.ID}}/files">{{template "icon" "download"}}Download file changes</a></p>
 {{end}}{{end}}
@@ -164,6 +167,9 @@
 {{range .}}
 <details><summary>{{.QueuedAt.Format "Jan 2, 2006 15:04:05 MST"}} · {{if .Malware}}Filesystem malware scan{{else if .Visual}}Visual check{{else if .SyncPreparation}}Production sync preparation{{else if .Preflight}}Maintenance preflight{{else}}Inspection{{end}} · {{.State}}</summary>
 {{template "inspection-result" .}}
+{{if and $.InspectionBroker .StagingPrepared (gt .StagingChanged 0) (eq .State "completed")}}
+<p><a class="button secondary" href="/sites/{{$.SiteInfo.ID}}/inspection/{{.ID}}/bundle">{{template "icon" "download"}}Download staging bundle</a></p>
+{{end}}
 {{if .Result}}{{if .Result.HasFileReport}}
 <p><a class="button secondary" href="/sites/{{$.SiteInfo.ID}}/inspection/{{.ID}}/files">{{template "icon" "download"}}Download file changes</a></p>
 {{end}}{{end}}

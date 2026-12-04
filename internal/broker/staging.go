@@ -192,12 +192,12 @@ func copyStagingBundle(source, target string) error {
 	if err != nil {
 		return err
 	}
-	written, err := io.Copy(output, io.LimitReader(input, 512<<20+1))
+	written, err := io.Copy(output, io.LimitReader(input, maxSyncBundleBytes+1))
 	closeErr := output.Close()
 	if err := errors.Join(err, closeErr); err != nil {
 		return err
 	}
-	if written <= 0 || written > 512<<20 {
+	if written <= 0 || written > maxSyncBundleBytes {
 		return errors.New("staging bundle exceeds the copy limit")
 	}
 	return nil

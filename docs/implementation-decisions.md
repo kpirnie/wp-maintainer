@@ -143,7 +143,7 @@ The broker can create a disposable, network-disabled checkout from an explicit l
 
 ## Prepare the staging commit
 
-The broker can apply a saved production bundle to the pinned staging base in a disposable checkout. It saves the result as an incremental staging bundle and reports conflicts before a bundle is published. The staging bundle requires the pinned staging base and preserves unrelated staging files. The worker records the staging bundle receipt or the conflict, and site history shows both preparation results.
+The broker can apply a saved production bundle to the pinned staging base in a disposable checkout. It saves the result as an incremental staging bundle and reports conflicts before a bundle is published. The staging bundle requires the pinned staging base and preserves unrelated staging files. The worker records the staging bundle receipt or the conflict, and site history shows both preparation results. After a completed run with staging changes, a site manager can download the incremental Git bundle from that entry. Importing it requires the staging base recorded in the bundle.
 
 ## Run the filesystem malware scanner through the broker
 

@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/kpirnie/wp-maintainer/internal/malwarescanner"
@@ -293,6 +294,29 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		}
 		writeBrokerJSON(w, result)
 	})
+	handle(stagingBundleRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
+		var input stagingBundleRequest
+		if err := decode(bytes.NewReader(data), &input); err != nil || !syncKey.MatchString(input.Key) ||
+			!validObjectID(input.Base) || !validObjectID(input.Commit) {
+			http.Error(w, "Invalid staging bundle request", http.StatusBadRequest)
+			return
+		}
+		site, ok := siteFor(w, input.request)
+		if !ok {
+			return
+		}
+		bundle, size, err := engine.openStagingBundle(site.ID, input)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		defer bundle.Close()
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+		if _, err := io.CopyN(w, bundle, size); err != nil {
+			log.Printf("stream staging bundle for site %d: %v", site.ID, err)
+		}
+	})
 	return mux, nil
 }
 
@@ -376,23 +400,9 @@ func (c *Client) RemoteRefs(ctx context.Context, siteID int64, path, remote, pro
 }
 
 func (c *Client) call(ctx context.Context, route string, input, output any) error {
-	data, err := json.Marshal(input)
+	response, err := c.request(ctx, route, input)
 	if err != nil {
 		return err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://broker"+route, bytes.NewReader(data))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Authorization", "Bearer "+c.token)
-	req.Header.Set("Content-Type", "application/json")
-	client := c.http
-	if route == scannerRoute {
-		client = c.scanner
-	}
-	response, err := client.Do(req)
-	if err != nil {
-		return fmt.Errorf("request broker operation: %w", err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
@@ -417,4 +427,26 @@ func (c *Client) ScanFiles(ctx context.Context, siteID int64, path string) (malw
 	var result malwarescanner.Result
 	err := c.call(ctx, scannerRoute, request{SiteID: siteID, Path: path}, &result)
 	return result, err
+}
+
+func (c *Client) request(ctx context.Context, route string, input any) (*http.Response, error) {
+	data, err := json.Marshal(input)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://broker"+route, bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	req.Header.Set("Content-Type", "application/json")
+	client := c.http
+	if route == scannerRoute {
+		client = c.scanner
+	}
+	response, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("request broker operation: %w", err)
+	}
+	return response, nil
 }

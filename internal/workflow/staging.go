@@ -91,3 +91,31 @@ func (q *Queue) recoverStagingPreparations(ctx context.Context) error {
 	}
 	return nil
 }
+
+// StagingBundle identifies a completed preparation's private broker artifact.
+type StagingBundle struct {
+	Workspace, Base, Commit, Key string
+}
+
+// StagingBundleForRun returns a downloadable staging bundle after checking site access.
+func (q *Queue) StagingBundleForRun(ctx context.Context, actorID, siteID, runID int64) (StagingBundle, error) {
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return StagingBundle{}, err
+	}
+	defer tx.Rollback()
+	if err := authorize(ctx, tx, actorID, siteID); err != nil {
+		return StagingBundle{}, err
+	}
+	var bundle StagingBundle
+	err = tx.QueryRowContext(ctx, `
+		SELECT r.workspace, p.staging_base, p.prepared_commit, p.artifact_key
+		FROM runs r JOIN staging_preparations p ON p.run_id = r.id
+		WHERE r.id = ? AND r.site_id = ? AND r.status = 'completed'
+			AND p.conflict = 0 AND p.changed_paths > 0`, runID, siteID).
+		Scan(&bundle.Workspace, &bundle.Base, &bundle.Commit, &bundle.Key)
+	if err != nil {
+		return StagingBundle{}, err
+	}
+	return bundle, tx.Commit()
+}

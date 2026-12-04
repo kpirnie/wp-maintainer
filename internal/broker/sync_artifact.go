@@ -12,6 +12,8 @@ import (
 	"syscall"
 )
 
+const maxSyncBundleBytes = 512 << 20
+
 type syncArtifact struct {
 	SiteID int64 `json:"site_id"`
 	SyncPreview
@@ -128,7 +130,7 @@ func syncPath(name string) error {
 
 func checkBundle(name string) error {
 	info, err := os.Lstat(name)
-	if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > 512<<20 {
+	if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > maxSyncBundleBytes {
 		return errors.New("invalid production sync bundle file")
 	}
 	return nil

@@ -127,6 +127,7 @@ func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Se
 	mux.HandleFunc("GET /sites/{id}/configuration", s.siteConfiguration)
 	mux.HandleFunc("GET /sites/{id}/installation", s.installation)
 	mux.HandleFunc("POST /sites/{id}/git-preflight", s.gitPreflight)
+	mux.HandleFunc("GET /sites/{id}/inspection/{run}/bundle", s.stagingBundleDownload)
 	mux.HandleFunc("GET /sites/{id}/inspection/{run}/files", s.inspectionFileReport)
 	mux.HandleFunc("POST /sites/{id}/inspection", s.stagingInspection)
 	mux.HandleFunc("POST /sites/{id}/configuration", s.saveConfiguration)
