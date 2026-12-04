@@ -148,6 +148,10 @@ func (e Engine) remoteURL(ctx context.Context, workspace, remote string) (string
 }
 
 func (e Engine) runGit(ctx context.Context, workspace string, operation ...string) ([]byte, error) {
+	return e.runGitIn(ctx, workspace, "", operation...)
+}
+
+func (e Engine) runGitIn(ctx context.Context, workspace, scratch string, operation ...string) ([]byte, error) {
 	if err := safeWorkspace(workspace); err != nil {
 		return nil, err
 	}
@@ -174,10 +178,21 @@ func (e Engine) runGit(ctx context.Context, workspace string, operation ...strin
 		// Compare actual objects without replacement or grafted history or lazy fetches.
 		"--env", "GIT_NO_REPLACE_OBJECTS=1", "--env", "GIT_GRAFT_FILE=/dev/null", "--env", "GIT_NO_LAZY_FETCH=1",
 		"--env", "GIT_TERMINAL_PROMPT=0", "--env", "GIT_OPTIONAL_LOCKS=0", "--env", "LC_ALL=C",
-		"--entrypoint", "git", GitImage,
+	}
+	directory := "/workspace"
+	if scratch != "" {
+		if err := safeDirectory(scratch); err != nil {
+			return nil, err
+		}
+		directory = "/scratch"
+		args = append(args, "--mount", "type=bind,source="+scratch+",target=/scratch,bind-nonrecursive",
+			"--env", "GIT_ALLOW_PROTOCOL=file", "--env", "GIT_COMMITTER_NAME=WP Maintainer",
+			"--env", "GIT_COMMITTER_EMAIL=maintainer@localhost")
+	}
+	args = append(args, "--entrypoint", "git", GitImage,
 		"--no-pager", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
 		"-c", "core.untrackedCache=false", "-c", "status.aheadBehind=true",
-		"-C", "/workspace"}
+		"-C", directory)
 	cmd := exec.CommandContext(ctx, e.Binary, append(args, operation...)...)
 	cmd.Stdout = &out
 	cmd.Stderr = io.Discard

@@ -137,6 +137,10 @@ The inspection displays the advertised commits and marks missing branches or fai
 
 The broker registry can also specify a site’s source_path. Point it to a host-managed, read-only WordPress snapshot with protected ancestors, outside all registered staging workspaces. Restart the broker after updating its registry. Staging inspections compare the snapshot to the checkout and report how many managed paths would be added, updated, removed, or replaced. A saved preview lists up to 50 changed paths from the comparison, with an additional path-size budget. Counts cover the entire comparison. Site managers can download a JSON list of all changed paths from the saved inspection when the report fits within 4 MiB. New downloads use schema version 2 with the WordPress core versions observed during the comparison and a changes array. Earlier saved downloads retain their original array format. New reports record the staging fingerprint in before and the production snapshot fingerprint in after. A missing side is omitted. Regular files include their size in bytes and SHA-256 hash. Directories include their type. Unmanaged paths are excluded. The comparison reads up to 100,000 directory entries and hashes up to 2 GiB across both trees within a 30-second budget. Maintenance preflight fails if a configured comparison cannot complete.
 
+## Preview a production sync commit
+
+The broker can create a disposable, network-disabled checkout from an explicit local Git commit and overlay the registered production snapshot’s managed files. It verifies the actual staged Git paths, creates a temporary commit, and returns the changed-file count. The checkout and commit are discarded afterward. The registered checkout, its Git refs, and the snapshot receive no writes.
+
 ## Run the filesystem malware scanner through the broker
 
 Pre-pull the pinned image as the broker’s rootless Podman account.

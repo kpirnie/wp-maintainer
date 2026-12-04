@@ -234,6 +234,24 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		result.ScanID = ""
 		writeBrokerJSON(w, result)
 	})
+	handle(syncPreviewRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
+		var input syncPreviewRequest
+		if err := decode(bytes.NewReader(data), &input); err != nil || !validObjectID(input.Base) {
+			http.Error(w, "Invalid production sync preview request", http.StatusBadRequest)
+			return
+		}
+		site, ok := siteFor(w, input.request)
+		if !ok {
+			return
+		}
+		result, err := engine.previewSync(r.Context(), site, input.Base)
+		if err != nil {
+			log.Printf("broker production sync preview for site %d: %v", site.ID, err)
+			http.Error(w, "Production sync preview failed", http.StatusBadGateway)
+			return
+		}
+		writeBrokerJSON(w, result)
+	})
 	return mux, nil
 }
 
