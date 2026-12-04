@@ -416,6 +416,26 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		}
 		writeBrokerJSON(w, result)
 	})
+	handle(assembleUpdatesRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
+		var input scannerChainRequest
+		if err := decode(bytes.NewReader(data), &input); err != nil || !syncKey.MatchString(input.Key) ||
+			!validObjectID(input.Base) || (input.Commit != "" && !validObjectID(input.Commit)) ||
+			len(input.Layers) == 0 || !validComponentLayers("scan", input.Layers) {
+			http.Error(w, "Invalid update assembly request", http.StatusBadRequest)
+			return
+		}
+		site, ok := siteFor(w, input.request)
+		if !ok {
+			return
+		}
+		result, err := engine.assembleUpdates(r.Context(), site, input)
+		if err != nil {
+			log.Printf("broker update assembly for site %d: %v", site.ID, err)
+			http.Error(w, "Update assembly failed", http.StatusBadGateway)
+			return
+		}
+		writeBrokerJSON(w, result)
+	})
 	return mux, nil
 }
 
