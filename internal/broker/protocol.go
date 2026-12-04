@@ -28,11 +28,12 @@ const gitRoute = "/v1/git/preflight"
 
 // Site binds an application site and path to a dedicated host checkout.
 type Site struct {
-	ID          int64   `json:"id"`
-	Application string  `json:"application_path"`
-	Host        string  `json:"host_path"`
-	Source      string  `json:"source_path,omitempty"`
-	Remote      *Remote `json:"remote,omitempty"`
+	Core        *CorePackage `json:"core_package,omitempty"`
+	ID          int64        `json:"id"`
+	Application string       `json:"application_path"`
+	Host        string       `json:"host_path"`
+	Source      string       `json:"source_path,omitempty"`
+	Remote      *Remote      `json:"remote,omitempty"`
 }
 
 type request struct {
@@ -79,6 +80,15 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 	registered := make(map[int64]Site, len(sites))
 	probes := make(map[int64]*remoteProbe)
 	for _, site := range sites {
+		if site.Core != nil {
+			if err := validateCorePackage(*site.Core); err != nil {
+				return nil, fmt.Errorf("validate core package for site %d: %w", site.ID, err)
+			}
+			if overlap(site.Core.Path, site.Host) || (site.Source != "" && overlap(site.Core.Path, site.Source)) ||
+				(engine.SyncArtifacts != "" && overlap(site.Core.Path, engine.SyncArtifacts)) {
+				return nil, errors.New("core package overlaps a site workspace or artifact directory")
+			}
+		}
 		if engine.SyncArtifacts != "" && (overlap(engine.SyncArtifacts, site.Host) ||
 			(site.Source != "" && overlap(engine.SyncArtifacts, site.Source))) {
 			return nil, errors.New("sync artifacts overlap a registered workspace")
@@ -319,6 +329,29 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		if _, err := io.CopyN(w, bundle, size); err != nil {
 			log.Printf("stream staging bundle for site %d: %v", site.ID, err)
 		}
+	})
+	handle(corePreparationRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
+		var input scannerRequest
+		if err := decode(bytes.NewReader(data), &input); err != nil || !syncKey.MatchString(input.Key) ||
+			!validObjectID(input.Base) || (input.Commit != "" && !validObjectID(input.Commit)) {
+			http.Error(w, "Invalid core package preparation request", http.StatusBadRequest)
+			return
+		}
+		site, ok := siteFor(w, input.request)
+		if !ok {
+			return
+		}
+		if site.Core == nil {
+			http.Error(w, "Core package is not registered", http.StatusConflict)
+			return
+		}
+		result, err := engine.prepareCore(r.Context(), site, input)
+		if err != nil {
+			log.Printf("broker core preparation for site %d: %v", site.ID, err)
+			http.Error(w, "Core package preparation failed", http.StatusBadGateway)
+			return
+		}
+		writeBrokerJSON(w, result)
 	})
 	return mux, nil
 }

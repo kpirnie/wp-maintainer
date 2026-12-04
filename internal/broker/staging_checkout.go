@@ -28,7 +28,7 @@ func (e Engine) scanRequest(ctx context.Context, site Site, input scannerRequest
 	if input.Key == "" {
 		return e.scanFiles(ctx, site.Host)
 	}
-	checkout, err := e.checkoutPreparedStaging(ctx, site, input)
+	checkout, err := e.checkoutPreparedStaging(ctx, site, input, false)
 	if err != nil {
 		return malwarescanner.Result{}, err
 	}
@@ -40,7 +40,7 @@ func (e Engine) scanRequest(ctx context.Context, site Site, input scannerRequest
 	return result, err
 }
 
-func (e Engine) checkoutPreparedStaging(ctx context.Context, site Site, input scannerRequest) (string, error) {
+func (e Engine) checkoutPreparedStaging(ctx context.Context, site Site, input scannerRequest, keepGit bool) (string, error) {
 	if err := safeArtifactRoot(e.SyncArtifacts); err != nil {
 		return "", err
 	}
@@ -111,8 +111,10 @@ func (e Engine) checkoutPreparedStaging(ctx context.Context, site Site, input sc
 		return "", err
 	}
 	// This checkout belongs exclusively to the scan. Git metadata is outside its input scope.
-	if err := os.RemoveAll(gitDir); err != nil {
-		return "", err
+	if !keepGit {
+		if err := os.RemoveAll(gitDir); err != nil {
+			return "", err
+		}
 	}
 	success = true
 	return checkout, nil
