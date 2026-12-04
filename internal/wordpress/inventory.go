@@ -14,17 +14,16 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"syscall"
 	"unicode"
+
+	"github.com/kpirnie/wp-maintainer/internal/wpversion"
 )
 
 const headerBytes = 8 * 1024
 const maxEntries = 50000
-
-var coreVersion = regexp.MustCompile(`(?m)^[\t ]*\$wp_version[\t ]*=[\t ]*['"]([0-9][0-9A-Za-z.+_-]{0,63})['"][\t ]*;`)
 
 // Component holds the installed metadata declared by a plugin or theme.
 type Component struct {
@@ -62,8 +61,8 @@ func Inspect(ctx context.Context, sitesRoot, workspace string) (Installation, er
 	if err != nil {
 		return Installation{}, fmt.Errorf("read WordPress core version: %w", err)
 	}
-	match := coreVersion.FindSubmatch(core)
-	if match == nil {
+	version := wpversion.Parse(core)
+	if version == "" {
 		return Installation{}, fmt.Errorf("WordPress core version declaration is missing or invalid")
 	}
 
@@ -75,7 +74,7 @@ func Inspect(ctx context.Context, sitesRoot, workspace string) (Installation, er
 	if err != nil {
 		return Installation{}, fmt.Errorf("inspect themes: %w", err)
 	}
-	return Installation{CoreVersion: string(match[1]), Plugins: plugins, Themes: themes}, nil
+	return Installation{CoreVersion: version, Plugins: plugins, Themes: themes}, nil
 }
 
 func openWorkspace(sitesRoot, workspace string) (*os.Root, error) {

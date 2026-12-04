@@ -17,6 +17,8 @@ import (
 	"sort"
 	"strings"
 	"syscall"
+
+	"github.com/kpirnie/wp-maintainer/internal/wpversion"
 )
 
 // Budget limits the number of directory entries observed and the bytes hashed.
@@ -64,9 +66,10 @@ type ChangePath struct {
 var ErrBudget = errors.New("managed file comparison exceeded its resource budget")
 
 type scanner struct {
-	ctx    context.Context
-	budget Budget
-	buffer []byte
+	ctx         context.Context
+	budget      Budget
+	buffer      []byte
+	coreVersion string
 }
 
 type manifest struct {
@@ -77,6 +80,23 @@ type manifest struct {
 // Compare identifies changes required to make staging's managed files match the source.
 // It performs no writes and returns no partial plan on error.
 func Compare(ctx context.Context, source, staging string, budget Budget) ([]Change, error) {
+	return compare(ctx, source, staging, budget, nil)
+}
+
+// CoreVersions holds the version declarations observed while hashing each tree.
+type CoreVersions struct {
+	Staging    string `json:"staging,omitempty"`
+	Production string `json:"production,omitempty"`
+}
+
+// CompareWithVersions returns changes and the core versions observed during the same scan.
+func CompareWithVersions(ctx context.Context, source, staging string, budget Budget) ([]Change, CoreVersions, error) {
+	var versions CoreVersions
+	changes, err := compare(ctx, source, staging, budget, &versions)
+	return changes, versions, err
+}
+
+func compare(ctx context.Context, source, staging string, budget Budget, versions *CoreVersions) ([]Change, error) {
 	if budget.Entries < 1 || budget.Entries > 500000 || budget.Bytes < 1 {
 		return nil, fmt.Errorf("invalid managed file budget")
 	}
@@ -120,11 +140,17 @@ func Compare(ctx context.Context, source, staging string, budget Budget) ([]Chan
 	if err != nil {
 		return nil, fmt.Errorf("source manifest: %w", err)
 	}
+	productionVersion := scan.coreVersion
+	scan.coreVersion = ""
 	actual, err := scan.capture(stage, false)
 	if err != nil {
 		return nil, fmt.Errorf("staging manifest: %w", err)
 	}
-	return diff(expected, actual)
+	changes, err := diff(expected, actual)
+	if err == nil && versions != nil {
+		*versions = CoreVersions{Staging: scan.coreVersion, Production: productionVersion}
+	}
+	return changes, err
 }
 
 func cleanRoot(name string) (string, error) {
@@ -160,7 +186,7 @@ func (s *scanner) capture(root *os.Root, required bool) (manifest, error) {
 		if err != nil {
 			return manifest{}, err
 		}
-		entry, err := s.file(root, file, info)
+		entry, err := s.file(root, file, info, false)
 		if err != nil {
 			return manifest{}, err
 		}
@@ -284,7 +310,7 @@ func (s *scanner) walk(root *os.Root, prefix string, captured manifest, depth in
 			if err != nil {
 				return err
 			}
-			entry, err := s.file(root, name, info)
+			entry, err := s.file(root, name, info, relative == "wp-includes/version.php")
 			if err != nil {
 				return fmt.Errorf("%s: %w", relative, err)
 			}
@@ -307,7 +333,7 @@ func (s *scanner) takeEntry() error {
 	return nil
 }
 
-func (s *scanner) file(root *os.Root, name string, before fs.FileInfo) (Entry, error) {
+func (s *scanner) file(root *os.Root, name string, before fs.FileInfo, readVersion bool) (Entry, error) {
 	if err := s.takeEntry(); err != nil {
 		return Entry{}, err
 	}
@@ -332,6 +358,7 @@ func (s *scanner) file(root *os.Root, name string, before fs.FileInfo) (Entry, e
 	}
 	hash := sha256.New()
 	var size int64
+	var versionHeader []byte
 	for {
 		if err := s.ctx.Err(); err != nil {
 			return Entry{}, err
@@ -341,6 +368,9 @@ func (s *scanner) file(root *os.Root, name string, before fs.FileInfo) (Entry, e
 			return Entry{}, ErrBudget
 		}
 		s.budget.Bytes -= int64(n)
+		if readVersion && len(versionHeader) < 8192 {
+			versionHeader = append(versionHeader, s.buffer[:min(n, 8192-len(versionHeader))]...)
+		}
 		size += int64(n)
 		hash.Write(s.buffer[:n])
 		if err == io.EOF {
@@ -358,6 +388,9 @@ func (s *scanner) file(root *os.Root, name string, before fs.FileInfo) (Entry, e
 	if !ok || final.Nlink != 1 || !os.SameFile(before, after) || size != before.Size() ||
 		after.Size() != before.Size() || !after.ModTime().Equal(before.ModTime()) {
 		return Entry{}, errors.New("managed file changed while reading")
+	}
+	if len(versionHeader) > 0 {
+		s.coreVersion = wpversion.Parse(versionHeader)
 	}
 	entry := Entry{Size: size}
 	hash.Sum(entry.Digest[:0])

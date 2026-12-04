@@ -66,7 +66,7 @@ func compareSnapshot(ctx context.Context, site Site) (FileComparison, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	changes, err := managedfiles.Compare(ctx, site.Source, site.Host, managedfiles.Budget{
+	changes, versions, err := managedfiles.CompareWithVersions(ctx, site.Source, site.Host, managedfiles.Budget{
 		Entries: 100000,
 		Bytes:   2 << 30,
 	})
@@ -76,7 +76,15 @@ func compareSnapshot(ctx context.Context, site Site) (FileComparison, error) {
 	result := FileComparison{Configured: true}
 	remainingPathBytes := 8192
 	var report bytes.Buffer
-	report.WriteByte('[')
+	header, err := json.Marshal(struct {
+		SchemaVersion int                       `json:"schema_version"`
+		CoreVersions  managedfiles.CoreVersions `json:"wordpress_core"`
+	}{SchemaVersion: 2, CoreVersions: versions})
+	if err != nil {
+		return FileComparison{}, err
+	}
+	report.Write(header[:len(header)-1])
+	report.WriteString(`,"changes":[`)
 	reportComplete := true
 	for index, change := range changes {
 		path := managedfiles.ChangePath{Path: change.Path, Kind: change.Kind}
@@ -89,7 +97,7 @@ func compareSnapshot(ctx context.Context, site Site) (FileComparison, error) {
 			if err != nil {
 				return FileComparison{}, err
 			}
-			reportComplete = report.Len()+len(row)+2 <= maxComparisonReport
+			reportComplete = report.Len()+len(row)+3 <= maxComparisonReport
 			if reportComplete {
 				if index > 0 {
 					report.WriteByte(',')
@@ -113,7 +121,7 @@ func compareSnapshot(ctx context.Context, site Site) (FileComparison, error) {
 		}
 	}
 	if reportComplete {
-		report.WriteByte(']')
+		report.WriteString("]}")
 		result.Report = report.Bytes()
 	}
 	return result, nil
