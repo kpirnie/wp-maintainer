@@ -53,7 +53,11 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 	}
 	var err error
 	switch r.PostForm.Get("action") {
-	case "start":
+	case "start", "preflight":
+		stage := workflow.StagingInspection
+		if r.PostForm.Get("action") == "preflight" {
+			stage = workflow.MaintenancePreflight
+		}
 		if s.broker == nil {
 			http.Error(w, "Configure the Git execution broker first", http.StatusServiceUnavailable)
 			return
@@ -66,7 +70,7 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 			} else {
 				_, err = s.inspections.Enqueue(r.Context(), actor.ID, workflow.Plan{
 					SiteID: site.ID, Workspace: config.Workspace, ConfigurationRevision: config.Revision,
-					Steps: []workflow.Step{{Name: workflow.StagingInspection}},
+					Steps: []workflow.Step{{Name: stage}},
 				})
 			}
 		}

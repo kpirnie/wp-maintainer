@@ -162,7 +162,7 @@
 {{with .InspectionHistory}}
 <h3>Previous inspections</h3>
 {{range .}}
-<details><summary>{{.QueuedAt.Format "Jan 2, 2006 15:04:05 MST"}} · {{.State}}</summary>
+<details><summary>{{.QueuedAt.Format "Jan 2, 2006 15:04:05 MST"}} · {{if .Preflight}}Maintenance preflight{{else}}Inspection{{end}} · {{.State}}</summary>
 {{template "inspection-result" .}}
 {{if .Result}}{{if .Result.HasFileReport}}
 <p><a class="button secondary" href="/sites/{{$.SiteInfo.ID}}/inspection/{{.ID}}/files">{{template "icon" "download"}}Download file changes</a></p>
@@ -174,17 +174,18 @@
 </section>
 {{if .InspectionEnabled}}
 <dialog id="start-inspection" aria-labelledby="start-inspection-title">
-<header class="panel-heading"><h2 id="start-inspection-title">Run staging inspection</h2>{{template "dialog-close"}}</header>
-<p>The inspection checks local files and Git status when the site and capacity are available.</p>
+<header class="panel-heading"><h2 id="start-inspection-title">Run staging checks</h2>{{template "dialog-close"}}</header>
+<p>An inspection records what it finds. Maintenance preflight also checks whether those results would allow a maintenance run to proceed.</p>
 <form method="post" action="/sites/{{.SiteInfo.ID}}/inspection">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <button name="action" value="start" type="submit">{{template "icon" "check"}}Queue inspection</button>
+<button name="action" value="preflight" type="submit">{{template "icon" "check"}}Queue maintenance preflight</button>
 </form>
 </dialog>
 {{end}}
 {{if .Inspection}}
 <dialog id="cancel-inspection" aria-labelledby="cancel-inspection-title">
-<header class="panel-heading"><h2 id="cancel-inspection-title">Cancel staging inspection</h2>{{template "dialog-close"}}</header>
+<header class="panel-heading"><h2 id="cancel-inspection-title">Cancel staging check</h2>{{template "dialog-close"}}</header>
 <p>A running check stops at a safe boundary. Observations already collected are preserved.</p>
 <form method="post" action="/sites/{{.SiteInfo.ID}}/inspection">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -196,7 +197,7 @@
 {{end}}
 
 {{define "inspection-result"}}
-<dl class="profile"><dt>Status</dt><dd><span class="badge">{{.State}}</span>{{if .Blackout}} · Held by a blackout{{end}}</dd>
+<dl class="profile"><dt>Check</dt><dd>{{if .Preflight}}Maintenance preflight{{else}}Inspection{{end}}</dd><dt>Status</dt><dd><span class="badge">{{.State}}</span>{{if .Blackout}} · Held by a blackout{{end}}</dd>
 <dt>Queued</dt><dd><time datetime="{{.QueuedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{.QueuedAt.Format "Jan 2, 2006 15:04:05 MST"}}</time></dd>
 {{with .Result}}
 {{if .ComparisonState}}

@@ -92,11 +92,12 @@ func (i Inspection) BlocksMaintenance() bool {
 
 // InspectionRun is the last queued staging inspection visible to a site manager.
 type InspectionRun struct {
-	ID       int64
-	State    string
-	Blackout bool
-	QueuedAt time.Time
-	Result   *Inspection
+	Preflight bool
+	ID        int64
+	State     string
+	Blackout  bool
+	QueuedAt  time.Time
+	Result    *Inspection
 }
 
 // SaveInspection records the observations produced by a running staging inspection.
@@ -161,11 +162,13 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID int64, limit
 		return nil, err
 	}
 	rows, err := tx.QueryContext(ctx, `
-		SELECT r.id, r.status, r.blackout_held_at IS NOT NULL, r.created_at,
+		SELECT r.id, r.status, r.blackout_held_at IS NOT NULL, r.created_at, s.name = ?,
 			(SELECT max(a.id) FROM run_attempts a
 			 JOIN staging_inspections i ON i.attempt_id = a.id WHERE a.run_id = r.id)
 		FROM runs r JOIN run_steps s ON s.run_id = r.id AND s.position = 0
-		WHERE r.site_id = ? AND s.name = ? ORDER BY r.id DESC LIMIT ?`, siteID, StagingInspection, limit)
+		WHERE r.site_id = ? AND s.name IN (?, ?) AND r.scheduled_date IS NULL
+		AND NOT EXISTS (SELECT 1 FROM run_steps next WHERE next.run_id = r.id AND next.position > 0)
+		ORDER BY r.id DESC LIMIT ?`, MaintenancePreflight, siteID, StagingInspection, MaintenancePreflight, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -176,7 +179,7 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID int64, limit
 		var run InspectionRun
 		var attempt sql.NullInt64
 		var created int64
-		if err := rows.Scan(&run.ID, &run.State, &run.Blackout, &created, &attempt); err != nil {
+		if err := rows.Scan(&run.ID, &run.State, &run.Blackout, &created, &run.Preflight, &attempt); err != nil {
 			return nil, err
 		}
 		run.QueuedAt = time.Unix(created, 0).UTC()
@@ -237,8 +240,9 @@ func (q *Queue) InspectionFileReport(ctx context.Context, actorID, siteID, runID
 		JOIN run_steps s ON s.run_id = r.id AND s.position = 0
 		JOIN run_attempts a ON a.run_id = r.id AND a.step = s.position
 		JOIN staging_inspections i ON i.attempt_id = a.id
-		WHERE r.id = ? AND r.site_id = ? AND s.name = ?
-		ORDER BY a.id DESC LIMIT 1`, runID, siteID, StagingInspection).Scan(&report)
+		WHERE r.id = ? AND r.site_id = ? AND s.name IN (?, ?) AND r.scheduled_date IS NULL
+		AND NOT EXISTS (SELECT 1 FROM run_steps next WHERE next.run_id = r.id AND next.position > 0)
+		ORDER BY a.id DESC LIMIT 1`, runID, siteID, StagingInspection, MaintenancePreflight).Scan(&report)
 	if err != nil {
 		return nil, err
 	}
