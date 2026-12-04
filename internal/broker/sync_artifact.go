@@ -33,6 +33,10 @@ func safeArtifactRoot(root string) error {
 }
 
 func readSyncArtifact(parent, key string, siteID int64, base string) (SyncPreview, error) {
+	return readNamedSyncArtifact(parent, key, siteID, base, "production.bundle")
+}
+
+func readNamedSyncArtifact(parent, key string, siteID int64, base, bundleName string) (SyncPreview, error) {
 	dir := filepath.Join(parent, key)
 	info, err := os.Lstat(dir)
 	if err != nil {
@@ -59,7 +63,7 @@ func readSyncArtifact(parent, key string, siteID int64, base string) (SyncPrevie
 		return SyncPreview{}, errors.New("sync artifact does not match requested site and base")
 	}
 	if saved.Changed > 0 {
-		if err := checkBundle(filepath.Join(dir, "production.bundle")); err != nil {
+		if err := checkBundle(filepath.Join(dir, bundleName)); err != nil {
 			return SyncPreview{}, err
 		}
 	}
@@ -67,6 +71,10 @@ func readSyncArtifact(parent, key string, siteID int64, base string) (SyncPrevie
 }
 
 func saveSyncArtifact(parent, root, key string, siteID int64, result SyncPreview, bundle string) (SyncPreview, error) {
+	return saveNamedSyncArtifact(parent, root, key, siteID, result, bundle, "production.bundle")
+}
+
+func saveNamedSyncArtifact(parent, root, key string, siteID int64, result SyncPreview, bundle, bundleName string) (SyncPreview, error) {
 	if key == "" {
 		return result, nil
 	}
@@ -81,7 +89,7 @@ func saveSyncArtifact(parent, root, key string, siteID int64, result SyncPreview
 		if err := syncPath(bundle); err != nil {
 			return SyncPreview{}, err
 		}
-		if err := os.Rename(bundle, filepath.Join(publish, "production.bundle")); err != nil {
+		if err := os.Rename(bundle, filepath.Join(publish, bundleName)); err != nil {
 			return SyncPreview{}, err
 		}
 	}
@@ -102,7 +110,7 @@ func saveSyncArtifact(parent, root, key string, siteID int64, result SyncPreview
 	// A completed artifact is a nonempty directory. Renaming cannot replace it.
 	if err := os.Rename(publish, filepath.Join(parent, key)); err != nil {
 		if errors.Is(err, syscall.ENOTEMPTY) || errors.Is(err, syscall.EEXIST) {
-			return readSyncArtifact(parent, key, siteID, result.Base)
+			return readNamedSyncArtifact(parent, key, siteID, result.Base, bundleName)
 		}
 		return SyncPreview{}, err
 	}

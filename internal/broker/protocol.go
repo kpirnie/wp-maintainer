@@ -274,6 +274,25 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		}
 		writeBrokerJSON(w, result)
 	})
+	handle(stagingPreparationRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
+		var input stagingPreparationRequest
+		if err := decode(bytes.NewReader(data), &input); err != nil || !validObjectID(input.Base) ||
+			!validObjectID(input.ProductionBase) || !syncKey.MatchString(input.ProductionKey) {
+			http.Error(w, "Invalid staging preparation request", http.StatusBadRequest)
+			return
+		}
+		site, ok := siteFor(w, input.request)
+		if !ok {
+			return
+		}
+		result, err := engine.prepareStaging(r.Context(), site, input)
+		if err != nil {
+			log.Printf("broker staging preparation for site %d: %v", site.ID, err)
+			http.Error(w, "Staging preparation failed", http.StatusBadGateway)
+			return
+		}
+		writeBrokerJSON(w, result)
+	})
 	return mux, nil
 }
 
