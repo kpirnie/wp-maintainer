@@ -46,6 +46,10 @@ func Managed(name string) bool {
 	return false
 }
 
+func coreManaged(name string) bool {
+	return Managed(name) && !strings.HasPrefix(name, "wp-content/")
+}
+
 func excluded(component string) bool {
 	name := strings.ToLower(component)
 	return name == ".git" || name == ".env" || strings.HasPrefix(name, ".env.") ||

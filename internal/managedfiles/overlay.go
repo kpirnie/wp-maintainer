@@ -15,7 +15,11 @@ import (
 // ApplyCandidate overlays verified managed paths onto a disposable, exclusively owned checkout.
 // A caller must discard the checkout on any error because some changes may have been applied.
 func ApplyCandidate(ctx context.Context, candidate, checkout string, budget Budget) ([]Change, error) {
-	changes, err := Compare(ctx, candidate, checkout, budget)
+	return applyCandidate(ctx, candidate, checkout, budget, false)
+}
+
+func applyCandidate(ctx context.Context, candidate, checkout string, budget Budget, coreOnly bool) ([]Change, error) {
+	changes, err := compare(ctx, candidate, checkout, budget, nil, coreOnly)
 	if err != nil || len(changes) == 0 {
 		return changes, err
 	}
@@ -86,7 +90,7 @@ func ApplyCandidate(ctx context.Context, candidate, checkout string, budget Budg
 			return nil, fmt.Errorf("write managed path %q: %w", change.Path, err)
 		}
 	}
-	remaining, err := Compare(ctx, candidate, checkout, budget)
+	remaining, err := compare(ctx, candidate, checkout, budget, nil, coreOnly)
 	if err != nil {
 		return nil, err
 	}

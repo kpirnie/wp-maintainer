@@ -70,6 +70,7 @@ type scanner struct {
 	budget      Budget
 	buffer      []byte
 	coreVersion string
+	coreOnly    bool
 }
 
 type manifest struct {
@@ -80,7 +81,7 @@ type manifest struct {
 // Compare identifies changes required to make staging's managed files match the source.
 // It performs no writes and returns no partial plan on error.
 func Compare(ctx context.Context, source, staging string, budget Budget) ([]Change, error) {
-	return compare(ctx, source, staging, budget, nil)
+	return compare(ctx, source, staging, budget, nil, false)
 }
 
 // CoreVersions holds the version declarations observed while hashing each tree.
@@ -92,11 +93,11 @@ type CoreVersions struct {
 // CompareWithVersions returns changes and the core versions observed during the same scan.
 func CompareWithVersions(ctx context.Context, source, staging string, budget Budget) ([]Change, CoreVersions, error) {
 	var versions CoreVersions
-	changes, err := compare(ctx, source, staging, budget, &versions)
+	changes, err := compare(ctx, source, staging, budget, &versions, false)
 	return changes, versions, err
 }
 
-func compare(ctx context.Context, source, staging string, budget Budget, versions *CoreVersions) ([]Change, error) {
+func compare(ctx context.Context, source, staging string, budget Budget, versions *CoreVersions, coreOnly bool) ([]Change, error) {
 	if budget.Entries < 1 || budget.Entries > 500000 || budget.Bytes < 1 {
 		return nil, fmt.Errorf("invalid managed file budget")
 	}
@@ -135,7 +136,7 @@ func compare(ctx context.Context, source, staging string, budget Budget, version
 		return nil, errors.New("source and staging describe the same directory")
 	}
 
-	scan := scanner{ctx: ctx, budget: budget, buffer: make([]byte, 128*1024)}
+	scan := scanner{ctx: ctx, budget: budget, buffer: make([]byte, 128*1024), coreOnly: coreOnly}
 	expected, err := scan.capture(live, true)
 	if err != nil {
 		return nil, fmt.Errorf("source manifest: %w", err)
@@ -193,6 +194,9 @@ func (s *scanner) capture(root *os.Root, required bool) (manifest, error) {
 		captured.entries[file] = entry
 	}
 	for _, tree := range managedTrees {
+		if s.coreOnly && !coreManaged(tree) {
+			continue
+		}
 		err := s.tree(root, tree, captured)
 		if errors.Is(err, fs.ErrNotExist) && !required {
 			if _, present := captured.entries[tree]; !present {

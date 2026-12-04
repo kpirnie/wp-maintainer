@@ -145,6 +145,10 @@ The broker can create a disposable, network-disabled checkout from an explicit l
 
 The broker can apply a saved production bundle to the pinned staging base in a disposable checkout. It saves the result as an incremental staging bundle and reports conflicts before a bundle is published. The staging bundle requires the pinned staging base and preserves unrelated staging files. The worker records the staging bundle receipt or the conflict, and site history shows both preparation results. Prepare and scan staging queues an additional filesystem malware scan against a fresh checkout of the exact prepared staging commit. An incomplete scan preserves the bundle preparation results and fails the check. After a completed run with staging changes, a site manager can download the incremental Git bundle from that entry. Importing it requires the staging base recorded in the bundle.
 
+## Prepare a WordPress core update
+
+The managed-file updater can apply an operator-pinned WordPress ZIP to a disposable checkout. It verifies the archive SHA-256 and expected core version, checks required WordPress files, and bounds extraction. Core updates preserve plugins, themes, uploads, and site configuration. Broker package registration and the queued core update stage remain to be wired.
+
 ## Run the filesystem malware scanner through the broker
 
 Pre-pull the pinned image as the broker’s rootless Podman account.
