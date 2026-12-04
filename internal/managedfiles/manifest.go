@@ -70,7 +70,7 @@ type scanner struct {
 	budget      Budget
 	buffer      []byte
 	coreVersion string
-	coreOnly    bool
+	scope       string
 }
 
 type manifest struct {
@@ -81,7 +81,7 @@ type manifest struct {
 // Compare identifies changes required to make staging's managed files match the source.
 // It performs no writes and returns no partial plan on error.
 func Compare(ctx context.Context, source, staging string, budget Budget) ([]Change, error) {
-	return compare(ctx, source, staging, budget, nil, false)
+	return compare(ctx, source, staging, budget, nil, "")
 }
 
 // CoreVersions holds the version declarations observed while hashing each tree.
@@ -93,11 +93,11 @@ type CoreVersions struct {
 // CompareWithVersions returns changes and the core versions observed during the same scan.
 func CompareWithVersions(ctx context.Context, source, staging string, budget Budget) ([]Change, CoreVersions, error) {
 	var versions CoreVersions
-	changes, err := compare(ctx, source, staging, budget, &versions, false)
+	changes, err := compare(ctx, source, staging, budget, &versions, "")
 	return changes, versions, err
 }
 
-func compare(ctx context.Context, source, staging string, budget Budget, versions *CoreVersions, coreOnly bool) ([]Change, error) {
+func compare(ctx context.Context, source, staging string, budget Budget, versions *CoreVersions, scope string) ([]Change, error) {
 	if budget.Entries < 1 || budget.Entries > 500000 || budget.Bytes < 1 {
 		return nil, fmt.Errorf("invalid managed file budget")
 	}
@@ -136,7 +136,7 @@ func compare(ctx context.Context, source, staging string, budget Budget, version
 		return nil, errors.New("source and staging describe the same directory")
 	}
 
-	scan := scanner{ctx: ctx, budget: budget, buffer: make([]byte, 128*1024), coreOnly: coreOnly}
+	scan := scanner{ctx: ctx, budget: budget, buffer: make([]byte, 128*1024), scope: scope}
 	expected, err := scan.capture(live, true)
 	if err != nil {
 		return nil, fmt.Errorf("source manifest: %w", err)
@@ -179,6 +179,9 @@ func overlaps(a, b string) bool {
 
 func (s *scanner) capture(root *os.Root, required bool) (manifest, error) {
 	captured := manifest{entries: make(map[string]Entry), preserved: make(map[string]bool)}
+	if s.scope != "" && s.scope != "core" {
+		return captured, s.tree(root, s.scope, captured)
+	}
 	for _, file := range coreFiles {
 		info, err := root.Lstat(file)
 		if errors.Is(err, fs.ErrNotExist) && (!required || file != "wp-load.php") {
@@ -194,7 +197,7 @@ func (s *scanner) capture(root *os.Root, required bool) (manifest, error) {
 		captured.entries[file] = entry
 	}
 	for _, tree := range managedTrees {
-		if s.coreOnly && !coreManaged(tree) {
+		if s.scope == "core" && !coreManaged(tree) {
 			continue
 		}
 		err := s.tree(root, tree, captured)

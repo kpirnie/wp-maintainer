@@ -5,7 +5,6 @@
 package wordpress
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -17,7 +16,6 @@ import (
 	"sort"
 	"strings"
 	"syscall"
-	"unicode"
 
 	"github.com/kpirnie/wp-maintainer/internal/wpversion"
 )
@@ -163,8 +161,8 @@ func (s *inspection) addPlugin(components []Component, entry string) ([]Componen
 	if err != nil {
 		return nil, err
 	}
-	if name := headerValue(header, "Plugin Name"); name != "" {
-		components = append(components, Component{Entry: entry, Name: name, Version: headerValue(header, "Version")})
+	if name := wpversion.Header(header, "Plugin Name"); name != "" {
+		components = append(components, Component{Entry: entry, Name: name, Version: wpversion.Header(header, "Version")})
 	}
 	return components, nil
 }
@@ -196,9 +194,9 @@ func (s *inspection) themes(ctx context.Context) ([]Component, error) {
 		if err != nil {
 			return nil, err
 		}
-		if name := headerValue(header, "Theme Name"); name != "" {
+		if name := wpversion.Header(header, "Theme Name"); name != "" {
 			components = append(components, Component{Entry: item.Name(), Name: name,
-				Version: headerValue(header, "Version"), Parent: headerValue(header, "Template")})
+				Version: wpversion.Header(header, "Version"), Parent: wpversion.Header(header, "Template")})
 		}
 	}
 	sort.Slice(components, func(i, j int) bool { return components[i].Entry < components[j].Entry })
@@ -247,30 +245,4 @@ func (s *inspection) readHeader(name string) ([]byte, error) {
 		return nil, fmt.Errorf("component metadata changed while opening")
 	}
 	return io.ReadAll(io.LimitReader(file, headerBytes))
-}
-
-func headerValue(data []byte, field string) string {
-	for line := range strings.SplitSeq(string(bytes.ReplaceAll(data, []byte("\r"), []byte("\n"))), "\n") {
-		line = strings.TrimLeft(line, " \t")
-		if strings.HasPrefix(line, "<?php") {
-			line = strings.TrimPrefix(line, "<?php")
-		}
-		line = strings.TrimLeft(line, " \t/*#@")
-		key, value, ok := strings.Cut(line, ":")
-		if !ok || !strings.EqualFold(key, field) {
-			continue
-		}
-		if end := strings.Index(value, "*/"); end >= 0 {
-			value = value[:end]
-		}
-		if end := strings.Index(value, "?>"); end >= 0 {
-			value = value[:end]
-		}
-		value = strings.TrimSpace(value)
-		if value == "" || len(value) > 256 || strings.ContainsFunc(value, unicode.IsControl) {
-			return ""
-		}
-		return value
-	}
-	return ""
 }

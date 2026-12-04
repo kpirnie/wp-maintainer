@@ -4,7 +4,12 @@
 
 package wpversion
 
-import "regexp"
+import (
+	"bytes"
+	"regexp"
+	"strings"
+	"unicode"
+)
 
 var coreVersion = regexp.MustCompile(`(?m)^[\t ]*\$wp_version[\t ]*=[\t ]*['"]([0-9][0-9A-Za-z.+_-]{0,63})['"][\t ]*;`)
 
@@ -15,4 +20,31 @@ func Parse(header []byte) string {
 		return ""
 	}
 	return string(match[1])
+}
+
+// Header returns a bounded plugin or theme header field.
+func Header(data []byte, field string) string {
+	for line := range strings.SplitSeq(string(bytes.ReplaceAll(data, []byte("\r"), []byte("\n"))), "\n") {
+		line = strings.TrimLeft(line, " \t")
+		if strings.HasPrefix(line, "<?php") {
+			line = strings.TrimPrefix(line, "<?php")
+		}
+		line = strings.TrimLeft(line, " \t/*#@")
+		key, value, ok := strings.Cut(line, ":")
+		if !ok || !strings.EqualFold(key, field) {
+			continue
+		}
+		if end := strings.Index(value, "*/"); end >= 0 {
+			value = value[:end]
+		}
+		if end := strings.Index(value, "?>"); end >= 0 {
+			value = value[:end]
+		}
+		value = strings.TrimSpace(value)
+		if value == "" || len(value) > 256 || strings.ContainsFunc(value, unicode.IsControl) {
+			return ""
+		}
+		return value
+	}
+	return ""
 }

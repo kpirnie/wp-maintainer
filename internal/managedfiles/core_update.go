@@ -22,7 +22,7 @@ import (
 	"github.com/kpirnie/wp-maintainer/internal/wpversion"
 )
 
-const maxCoreArchive = 256 << 20
+const maxUpdateArchive = 256 << 20
 
 // ApplyCorePackage applies a checksum-pinned WordPress ZIP to a disposable checkout.
 // The caller must discard the checkout if the overlay fails after starting.
@@ -51,14 +51,14 @@ func ApplyCorePackage(ctx context.Context, archive, digest, version, checkout, s
 	}
 	defer os.RemoveAll(work)
 	zipPath := filepath.Join(work, "core.zip")
-	if err := copyCoreArchive(ctx, archive, zipPath, digest); err != nil {
+	if err := copyUpdateArchive(ctx, archive, zipPath, digest); err != nil {
 		return nil, err
 	}
 	candidate := filepath.Join(work, "core")
 	if err := os.Mkdir(candidate, 0700); err != nil {
 		return nil, err
 	}
-	if err := extractCore(ctx, zipPath, candidate, budget); err != nil {
+	if err := extractPackage(ctx, zipPath, candidate, "wordpress", "", budget, coreManaged); err != nil {
 		return nil, err
 	}
 	for _, required := range []string{"wp-admin/admin.php", "wp-includes/version.php", "wp-settings.php", "wp-load.php"} {
@@ -78,35 +78,35 @@ func ApplyCorePackage(ctx context.Context, archive, digest, version, checkout, s
 	if wpversion.Parse(header) != version {
 		return nil, errors.New("WordPress core package version does not match the expected release")
 	}
-	return applyCandidate(ctx, candidate, checkout, budget, true)
+	return applyCandidate(ctx, candidate, checkout, budget, "core")
 }
 
-func copyCoreArchive(ctx context.Context, source, target, digest string) error {
+func copyUpdateArchive(ctx context.Context, source, target, digest string) error {
 	input, err := os.OpenFile(source, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return err
 	}
 	defer input.Close()
 	info, err := input.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > maxCoreArchive {
-		return errors.New("WordPress core package must be a regular bounded file")
+	if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > maxUpdateArchive {
+		return errors.New("WordPress package must be a regular bounded file")
 	}
 	output, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
 		return err
 	}
 	hash := sha256.New()
-	size, err := copyPackageBytes(ctx, io.MultiWriter(output, hash), input, maxCoreArchive)
+	size, err := copyPackageBytes(ctx, io.MultiWriter(output, hash), input, maxUpdateArchive)
 	if err := errors.Join(err, output.Close()); err != nil {
 		return err
 	}
 	if size != info.Size() || !strings.EqualFold(hex.EncodeToString(hash.Sum(nil)), digest) {
-		return errors.New("WordPress core package checksum mismatch")
+		return errors.New("WordPress package checksum mismatch")
 	}
 	return nil
 }
 
-func extractCore(ctx context.Context, archive, candidate string, budget Budget) error {
+func extractPackage(ctx context.Context, archive, candidate, prefix, destination string, budget Budget, eligible func(string) bool) error {
 	zipped, err := zip.OpenReader(archive)
 	if err != nil {
 		return err
@@ -126,18 +126,19 @@ func extractCore(ctx context.Context, archive, candidate string, budget Budget) 
 			return err
 		}
 		name := strings.TrimSuffix(item.Name, "/")
-		if name == "wordpress" && item.FileInfo().IsDir() {
+		if name == prefix && item.FileInfo().IsDir() {
 			continue
 		}
-		relative, ok := strings.CutPrefix(name, "wordpress/")
+		relative, ok := strings.CutPrefix(name, prefix+"/")
 		if !ok || relative == "." || !fs.ValidPath(relative) || strings.ContainsAny(relative, "\\:\x00") {
-			return errors.New("invalid path in WordPress archive")
+			return errors.New("invalid path in WordPress package")
 		}
-		if !coreManaged(relative) {
+		relative = path.Join(destination, relative)
+		if !eligible(relative) {
 			continue
 		}
 		if _, ok := seen[relative]; ok {
-			return fmt.Errorf("duplicate WordPress core path %q", relative)
+			return fmt.Errorf("duplicate WordPress package path %q", relative)
 		}
 		seen[relative] = struct{}{}
 		if item.FileInfo().IsDir() {
@@ -147,9 +148,9 @@ func extractCore(ctx context.Context, archive, candidate string, budget Budget) 
 			continue
 		}
 		if !item.Mode().IsRegular() || item.UncompressedSize64 > uint64(budget.Bytes) {
-			return fmt.Errorf("unsupported or oversized WordPress core entry %q", relative)
+			return fmt.Errorf("unsupported or oversized WordPress package entry %q", relative)
 		}
-		if err := extractCoreFile(ctx, root, item, relative); err != nil {
+		if err := extractPackageFile(ctx, root, item, relative); err != nil {
 			return err
 		}
 		budget.Bytes -= int64(item.UncompressedSize64)
@@ -157,7 +158,7 @@ func extractCore(ctx context.Context, archive, candidate string, budget Budget) 
 	return nil
 }
 
-func extractCoreFile(ctx context.Context, root *os.Root, item *zip.File, name string) error {
+func extractPackageFile(ctx context.Context, root *os.Root, item *zip.File, name string) error {
 	if err := root.MkdirAll(path.Dir(name), 0755); err != nil {
 		return err
 	}
