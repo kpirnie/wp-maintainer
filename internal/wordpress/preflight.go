@@ -38,21 +38,21 @@ func InspectionExecutor(queue *workflow.Queue, execution *broker.Client, siteRoo
 					result.OperationPending = state.OperationPending
 					result.Ahead, result.Behind, result.HasCounts = state.Ahead, state.Behind, state.HasCounts
 					checkRemoteRefs(stageCtx, queue, execution, attempt, &result)
-					files, err := execution.CompareFiles(stageCtx, attempt.SiteID, attempt.Workspace)
-					switch {
-					case err != nil:
-						result.ComparisonState = "failed"
-						log.Printf("staging inspection for site %d could not compare the production snapshot", attempt.SiteID)
-					case !files.Configured:
-						result.ComparisonState = "not_configured"
-					default:
-						result.ComparisonState = "compared"
-						result.ComparedStagingCore, result.ComparedProductionCore = files.CoreVersions.Staging, files.CoreVersions.Production
-						result.FilePaths, result.FileReport = files.Paths, files.Report
-						result.FilesAdded, result.FilesModified = files.Added, files.Modified
-						result.FilesRemoved, result.FilesReplaced = files.Removed, files.Replaced
-					}
 				}
+			}
+			files, err := execution.CompareFiles(stageCtx, attempt.SiteID, attempt.Workspace)
+			switch {
+			case err != nil:
+				result.ComparisonState = "failed"
+				log.Printf("staging inspection for site %d could not compare the production snapshot", attempt.SiteID)
+			case !files.Configured:
+				result.ComparisonState = "not_configured"
+			default:
+				result.ComparisonState = "compared"
+				result.ComparedStagingCore, result.ComparedProductionCore = files.CoreVersions.Staging, files.CoreVersions.Production
+				result.FilePaths, result.FileReport = files.Paths, files.Report
+				result.FilesAdded, result.FilesModified = files.Added, files.Modified
+				result.FilesRemoved, result.FilesReplaced = files.Removed, files.Replaced
 			}
 			if ctx.Err() != nil {
 				return workflow.Unknown

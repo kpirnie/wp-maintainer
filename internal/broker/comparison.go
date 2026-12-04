@@ -61,7 +61,7 @@ func compareSnapshot(ctx context.Context, site Site) (FileComparison, error) {
 	if err := safeDirectory(site.Source); err != nil {
 		return FileComparison{}, err
 	}
-	if err := safeWorkspace(site.Host); err != nil {
+	if err := safeDirectory(site.Host); err != nil {
 		return FileComparison{}, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
