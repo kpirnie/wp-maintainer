@@ -169,7 +169,14 @@
 {{end}}{{end}}
 </details>
 {{end}}
-
+{{else}}{{if $.BrowsingHistory}}
+<p>No earlier checks.</p>
+{{end}}{{end}}
+{{if or .EarlierChecks .BrowsingHistory}}
+<nav class="actions" aria-label="Staging check history">
+{{if .BrowsingHistory}}<a class="button secondary" href="/sites/{{.SiteInfo.ID}}#staging-inspection">{{template "icon" "calendar"}}Recent checks</a>{{end}}
+{{if .EarlierChecks}}<a class="button secondary" href="/sites/{{.SiteInfo.ID}}?before_check={{.EarlierChecks}}#staging-inspection">{{template "icon" "calendar"}}Older checks</a>{{end}}
+</nav>
 {{end}}
 </section>
 {{if .InspectionEnabled}}

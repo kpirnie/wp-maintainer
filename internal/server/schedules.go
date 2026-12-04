@@ -24,6 +24,8 @@ var scheduleHTML string
 type schedulePage struct {
 	Inspection        *workflow.InspectionRun
 	InspectionHistory []workflow.InspectionRun
+	EarlierChecks     int64
+	BrowsingHistory   bool
 	InspectionEnabled bool
 	InspectionBroker  bool
 	Title             string
@@ -96,6 +98,19 @@ func (s *server) calendar(w http.ResponseWriter, r *http.Request) {
 						runs, err = s.inspections.RecentInspections(r.Context(), actor.ID, id)
 						if len(runs) > 0 {
 							page.Inspection, page.InspectionHistory = &runs[0], runs[1:]
+						}
+						if raw := r.URL.Query().Get("before_check"); err == nil && raw != "" {
+							before, parseErr := strconv.ParseInt(raw, 10, 64)
+							if parseErr != nil || before <= 0 {
+								http.NotFound(w, r)
+								return
+							}
+							page.BrowsingHistory = true
+							page.InspectionHistory, err = s.inspections.EarlierInspections(r.Context(), actor.ID, id, before)
+						}
+						if len(page.InspectionHistory) > 9 {
+							page.InspectionHistory = page.InspectionHistory[:9]
+							page.EarlierChecks = page.InspectionHistory[8].ID
 						}
 					}
 				}

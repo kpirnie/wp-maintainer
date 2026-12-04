@@ -178,19 +178,24 @@ func (q *Queue) SaveInspection(ctx context.Context, attemptID int64, value Inspe
 
 // LatestInspection returns the latest staging inspection and any durable observations.
 func (q *Queue) LatestInspection(ctx context.Context, actorID, siteID int64) (*InspectionRun, error) {
-	runs, err := q.inspectionRuns(ctx, actorID, siteID, 1)
+	runs, err := q.inspectionRuns(ctx, actorID, siteID, 0, 1)
 	if err != nil || len(runs) == 0 {
 		return nil, err
 	}
 	return &runs[0], nil
 }
 
-// RecentInspections returns the ten most recent inspections the actor can manage.
+// RecentInspections returns recent checks plus a lookahead for history navigation.
 func (q *Queue) RecentInspections(ctx context.Context, actorID, siteID int64) ([]InspectionRun, error) {
-	return q.inspectionRuns(ctx, actorID, siteID, 10)
+	return q.inspectionRuns(ctx, actorID, siteID, 0, 11)
 }
 
-func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID int64, limit int) ([]InspectionRun, error) {
+// EarlierInspections returns checks preceding the given history cursor.
+func (q *Queue) EarlierInspections(ctx context.Context, actorID, siteID, before int64) ([]InspectionRun, error) {
+	return q.inspectionRuns(ctx, actorID, siteID, before, 10)
+}
+
+func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int64, limit int) ([]InspectionRun, error) {
 	tx, err := q.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -205,8 +210,9 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID int64, limit
 			 JOIN staging_inspections i ON i.attempt_id = a.id WHERE a.run_id = r.id)
 		FROM runs r JOIN run_steps s ON s.run_id = r.id AND s.position = 0
 		WHERE r.site_id = ? AND s.name IN (?, ?) AND r.scheduled_date IS NULL
+		AND (? = 0 OR r.id < ?)
 		AND NOT EXISTS (SELECT 1 FROM run_steps next WHERE next.run_id = r.id AND next.position > 0)
-		ORDER BY r.id DESC LIMIT ?`, MaintenancePreflight, siteID, StagingInspection, MaintenancePreflight, limit)
+		ORDER BY r.id DESC LIMIT ?`, MaintenancePreflight, siteID, StagingInspection, MaintenancePreflight, before, before, limit)
 	if err != nil {
 		return nil, err
 	}
