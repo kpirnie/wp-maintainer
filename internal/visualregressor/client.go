@@ -134,17 +134,58 @@ func (c *Client) Start(ctx context.Context, projectID uint64, liveURL, stagingUR
 	if err != nil {
 		return Booking{}, err
 	}
-	if project.Production == nil || project.Staging == nil {
+	if !matchesAssociation(project, live, stage) {
 		return Booking{}, ErrAssociation
+	}
+	return c.book(ctx, projectID, key)
+}
+
+// ProjectForSite finds the one authorized project that matches both saved URLs.
+func (c *Client) ProjectForSite(ctx context.Context, liveURL, stagingURL string) (Project, error) {
+	live, liveOK := association(liveURL)
+	stage, stageOK := association(stagingURL)
+	if !liveOK || !stageOK || live == stage {
+		return Project{}, ErrAssociation
+	}
+	var match Project
+	offset := 0
+	for range 100 {
+		page, err := c.Projects(ctx, offset, 100)
+		if err != nil {
+			return Project{}, err
+		}
+		for _, project := range page.Projects {
+			if !matchesAssociation(project, live, stage) {
+				continue
+			}
+			if project.ID == 0 || match.ID != 0 {
+				return Project{}, fmt.Errorf("%w: expected exactly one matching project", ErrAssociation)
+			}
+			match = project
+		}
+		if page.NextOffset == nil {
+			if match.ID == 0 {
+				return Project{}, ErrAssociation
+			}
+			return match, nil
+		}
+		offset = *page.NextOffset
+	}
+	return Project{}, errors.New("Visual Regressor project search exceeded its page limit")
+}
+
+func matchesAssociation(project Project, live, stage string) bool {
+	if project.Production == nil || project.Staging == nil {
+		return false
 	}
 	production, prodOK := association(*project.Production)
 	staging, stageOK := association(*project.Staging)
-	if !prodOK || !stageOK || production != live || staging != stage {
-		return Booking{}, ErrAssociation
-	}
+	return prodOK && stageOK && production == live && staging == stage
+}
 
+func (c *Client) book(ctx context.Context, projectID uint64, key string) (Booking, error) {
 	var booking Booking
-	err = c.json(ctx, http.MethodPost, "/projects/"+strconv.FormatUint(projectID, 10)+"/run", key,
+	err := c.json(ctx, http.MethodPost, "/projects/"+strconv.FormatUint(projectID, 10)+"/run", key,
 		&booking, http.StatusAccepted, http.StatusOK)
 	if err != nil {
 		return Booking{}, err
