@@ -41,7 +41,7 @@ func (c *Client) execute(ctx context.Context, queue *workflow.Queue, attemptID i
 	if check.ProjectID == 0 {
 		project, err := c.ProjectForSite(ctx, check.LiveURL, check.StagingURL)
 		if errors.Is(err, ErrAssociation) {
-			return saveOutcome(ctx, queue, attemptID, workflow.Failed)
+			return saveOutcome(ctx, queue, attemptID, workflow.Failed, workflow.VisualSummary{Reason: "project_association"})
 		}
 		if err != nil {
 			return workflow.Unknown, err
@@ -74,7 +74,7 @@ func (c *Client) execute(ctx context.Context, queue *workflow.Queue, attemptID i
 		if !progress.Active() {
 			switch progress.Status {
 			case "failed", "cancelled":
-				return saveOutcome(ctx, queue, attemptID, workflow.Failed)
+				return saveOutcome(ctx, queue, attemptID, workflow.Failed, summarize(progress.Status, progress))
 			case "complete":
 				result, err := c.Results(ctx, check.RemoteRunID)
 				if err != nil {
@@ -83,10 +83,15 @@ func (c *Client) execute(ctx context.Context, queue *workflow.Queue, attemptID i
 				if result.ProjectID != check.ProjectID || result.Status != "complete" {
 					return workflow.Unknown, errors.New("Visual Regressor results changed run identity or state")
 				}
+				summary := summarize("complete", result.Progress)
+				summary.Verdict = result.Verdict
+				summary.Incomplete = result.Incomplete
+				summary.SpiderIncomplete = result.SpiderIncomplete
+				summary.CaptureErrors = result.CaptureErrors
 				if result.Passed() {
-					return saveOutcome(ctx, queue, attemptID, workflow.Succeeded)
+					return saveOutcome(ctx, queue, attemptID, workflow.Succeeded, summary)
 				}
-				return saveOutcome(ctx, queue, attemptID, workflow.Failed)
+				return saveOutcome(ctx, queue, attemptID, workflow.Failed, summary)
 			default:
 				return workflow.Unknown, errors.New("unrecognized Visual Regressor run status")
 			}
@@ -99,8 +104,15 @@ func (c *Client) execute(ctx context.Context, queue *workflow.Queue, attemptID i
 	}
 }
 
-func saveOutcome(ctx context.Context, queue *workflow.Queue, attemptID int64, outcome workflow.Outcome) (workflow.Outcome, error) {
-	if err := queue.SaveVisualOutcome(ctx, attemptID, outcome); err != nil {
+func summarize(reason string, progress Progress) workflow.VisualSummary {
+	return workflow.VisualSummary{
+		Reason: reason, Total: progress.Total, Done: progress.Done, Passed: progress.Passed,
+		Warned: progress.Warned, Failed: progress.Failed, Errored: progress.Errored,
+	}
+}
+
+func saveOutcome(ctx context.Context, queue *workflow.Queue, attemptID int64, outcome workflow.Outcome, summary workflow.VisualSummary) (workflow.Outcome, error) {
+	if err := queue.SaveVisualOutcome(ctx, attemptID, outcome, summary); err != nil {
 		return workflow.Unknown, err
 	}
 	return outcome, nil

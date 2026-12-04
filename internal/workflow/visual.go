@@ -9,6 +9,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"strconv"
 )
@@ -99,16 +100,35 @@ func (q *Queue) SaveVisualReceipt(ctx context.Context, attemptID int64, projectI
 		remote, strconv.FormatUint(projectID, 10), remote, attemptID, VerifyUpdates))
 }
 
-// SaveVisualOutcome records a terminal result before the worker resolves the attempt.
-func (q *Queue) SaveVisualOutcome(ctx context.Context, attemptID int64, outcome Outcome) error {
+// VisualSummary records the evidence used to decide the outcome of the visual check.
+type VisualSummary struct {
+	Reason           string `json:"reason"`
+	Verdict          string `json:"verdict,omitempty"`
+	Total            int    `json:"total"`
+	Done             int    `json:"done"`
+	Passed           int    `json:"passed"`
+	Warned           int    `json:"warned"`
+	Failed           int    `json:"failed"`
+	Errored          int    `json:"errored"`
+	CaptureErrors    int    `json:"capture_errors"`
+	Incomplete       bool   `json:"incomplete"`
+	SpiderIncomplete bool   `json:"spider_incomplete"`
+}
+
+// SaveVisualOutcome records the terminal result and the evidence used before resolving the attempt.
+func (q *Queue) SaveVisualOutcome(ctx context.Context, attemptID int64, outcome Outcome, summary VisualSummary) error {
 	if outcome != Succeeded && outcome != Failed {
 		return ErrTransition
 	}
+	payload, err := json.Marshal(summary)
+	if err != nil {
+		return err
+	}
 	return updateVisualCheck(q.db.ExecContext(ctx, `
-		UPDATE visual_checks SET outcome = ?
-		WHERE (outcome = '' OR outcome = ?) AND (? = 'failed' OR remote_run_id <> '') AND run_id = (
+		UPDATE visual_checks SET outcome = ?, summary = ?
+		WHERE (outcome = '' OR (outcome = ? AND summary = ?)) AND (? = 'failed' OR remote_run_id <> '') AND run_id = (
 			SELECT a.run_id FROM run_attempts a JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
-			WHERE a.id = ? AND a.status = 'running' AND s.name = ?)`, outcome, outcome, outcome, attemptID, VerifyUpdates))
+			WHERE a.id = ? AND a.status = 'running' AND s.name = ?)`, outcome, string(payload), outcome, string(payload), outcome, attemptID, VerifyUpdates))
 }
 
 func updateVisualCheck(result sql.Result, err error) error {
