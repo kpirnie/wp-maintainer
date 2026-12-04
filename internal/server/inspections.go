@@ -55,10 +55,10 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 	}
 	var err error
 	switch r.PostForm.Get("action") {
-	case "start", "preflight", "visual", "malware", "prepare-sync", "prepare-and-scan", "prepare-core", "prepare-packages":
+	case "start", "preflight", "visual", "malware", "prepare-sync", "prepare-and-scan", "prepare-core", "prepare-packages", "prepare-packages-scan":
 		stage := workflow.StagingInspection
 		switch r.PostForm.Get("action") {
-		case "preflight", "prepare-sync", "prepare-and-scan", "prepare-core", "prepare-packages":
+		case "preflight", "prepare-sync", "prepare-and-scan", "prepare-core", "prepare-packages", "prepare-packages-scan":
 			stage = workflow.MaintenancePreflight
 		case "malware":
 			stage = workflow.MalwareInspection
@@ -80,7 +80,7 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 				err = workflow.ErrConfigurationChanged
 			} else {
 				steps := []workflow.Step{{Name: stage}}
-				if action := r.PostForm.Get("action"); action == "prepare-sync" || action == "prepare-and-scan" || action == "prepare-core" || action == "prepare-packages" {
+				if action := r.PostForm.Get("action"); action == "prepare-sync" || action == "prepare-and-scan" || action == "prepare-core" || (action == "prepare-packages" || action == "prepare-packages-scan") {
 					probe, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 					ready, probeErr := s.broker.SyncReady(probe, site.ID, config.Workspace)
 					cancel()
@@ -96,7 +96,7 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 					if action == "prepare-and-scan" {
 						steps = append(steps, workflow.Step{Name: workflow.PreUpdateScan})
 					}
-					if action == "prepare-core" || action == "prepare-packages" {
+					if action == "prepare-core" || (action == "prepare-packages" || action == "prepare-packages-scan") {
 						probe, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 						release, probeErr := s.broker.CorePackageInfo(probe, site.ID, config.Workspace)
 						cancel()
@@ -112,7 +112,7 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 							steps = append(steps, workflow.Step{Name: workflow.UpdateCore})
 						}
 					}
-					if action == "prepare-packages" {
+					if action == "prepare-packages" || action == "prepare-packages-scan" {
 						for _, target := range []struct{ kind, stage string }{{"theme", workflow.UpdateThemes}, {"plugin", workflow.UpdatePlugins}} {
 							probe, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 							packages, probeErr := s.broker.ComponentPackages(probe, site.ID, config.Workspace, target.kind)
@@ -128,6 +128,9 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 						if len(steps) == 3 {
 							http.Error(w, "Register a WordPress update package in the broker first", http.StatusConflict)
 							return
+						}
+						if action == "prepare-packages-scan" {
+							steps = append(steps, workflow.Step{Name: workflow.PostUpdateScan})
 						}
 					}
 				}

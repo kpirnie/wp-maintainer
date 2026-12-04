@@ -24,18 +24,36 @@ type scannerRequest struct {
 	Key    string `json:"key,omitempty"`
 }
 
-func (e Engine) scanRequest(ctx context.Context, site Site, input scannerRequest) (malwarescanner.Result, error) {
+type scannerChainRequest struct {
+	scannerRequest
+	Layers []UpdateLayer `json:"layers,omitempty"`
+}
+
+func (e Engine) scanRequest(ctx context.Context, site Site, input scannerChainRequest) (malwarescanner.Result, error) {
 	if input.Key == "" {
 		return e.scanFiles(ctx, site.Host)
 	}
-	checkout, err := e.checkoutPreparedStaging(ctx, site, input, false)
+	prepare, cancel := context.WithTimeout(ctx, stagingCheckoutTimeout)
+	defer cancel()
+	checkout, err := e.checkoutPreparedStaging(prepare, site, input.scannerRequest, len(input.Layers) > 0)
 	if err != nil {
 		return malwarescanner.Result{}, err
 	}
 	defer os.RemoveAll(checkout)
+	if len(input.Layers) > 0 {
+		git := func(args ...string) ([]byte, error) { return e.runGitIn(prepare, site.Host, checkout, args...) }
+		if err := e.applyUpdateLayers(prepare, site.ID, checkout, input.scannerRequest, input.Layers, git); err != nil {
+			return malwarescanner.Result{}, err
+		}
+		if err := os.RemoveAll(filepath.Join(checkout, ".git")); err != nil {
+			return malwarescanner.Result{}, err
+		}
+	}
+	cancel()
 	result, err := e.scanFiles(ctx, checkout)
 	if err == nil {
 		result.PreparedStaging = true
+		result.PreparedUpdates = len(input.Layers) > 0
 	}
 	return result, err
 }

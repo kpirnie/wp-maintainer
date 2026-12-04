@@ -198,7 +198,8 @@
 <button class="secondary" name="action" value="prepare-sync" type="submit">{{template "icon" "check"}}Prepare sync bundles</button>
 <button class="secondary" name="action" value="prepare-and-scan" type="submit">{{template "icon" "check"}}Prepare and scan staging</button>
 <button class="secondary" name="action" value="prepare-core" type="submit">{{template "icon" "check"}}Prepare core update</button>
-<button class="secondary" name="action" value="prepare-packages" type="submit">{{template "icon" "check"}}Prepare registered updates</button>{{end}}
+<button class="secondary" name="action" value="prepare-packages" type="submit">{{template "icon" "check"}}Prepare registered updates</button>
+<button class="secondary" name="action" value="prepare-packages-scan" type="submit">{{template "icon" "check"}}Prepare and scan registered updates</button>{{end}}
 {{if .VisualEnabled}}<button name="action" value="visual" type="submit">{{template "icon" "check"}}Queue visual check</button>{{end}}
 </form>
 </dialog>
@@ -242,7 +243,7 @@
 {{with .PluginsChanged}}<dt>Plugin update bundle</dt><dd>Changed paths · {{.}}</dd>{{end}}
 {{with .MalwareSummary}}
 <dt>Malware scan</dt><dd>
-{{if .PreparedStaging}}<p>Scanned the prepared staging commit.</p>{{end}}
+{{if .PreparedUpdates}}<p>Scanned the prepared commit with all queued updates applied.</p>{{else if .PreparedStaging}}<p>Scanned the prepared staging commit.</p>{{end}}
 {{if eq .Execution "unavailable"}}The scanner did not return a validated report.
 {{else}}<p>Coverage {{.Execution}}{{if and .Incomplete (ne .Execution "incomplete")}} · Required coverage incomplete{{end}} · Findings {{.FindingStatus}}</p>
 <p>{{index .Counts "high"}} high · {{index .Counts "medium"}} medium · {{index .Counts "low"}} low · {{index .Counts "info"}} informational</p>

@@ -119,8 +119,10 @@ func validComponentLayers(kind string, layers []UpdateLayer) bool {
 		switch {
 		case layer.Kind == "core" && position == 0:
 			position = 1
-		case layer.Kind == "theme" && kind == "plugin" && position <= 1:
+		case layer.Kind == "theme" && (kind == "plugin" || kind == "scan") && position <= 1:
 			position = 2
+		case layer.Kind == "plugin" && kind == "scan" && position <= 2:
+			position = 3
 		default:
 			return false
 		}

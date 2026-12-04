@@ -238,11 +238,12 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		writeBrokerJSON(w, result)
 	})
 	handle(scannerRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
-		var input scannerRequest
+		var input scannerChainRequest
 		if err := decode(bytes.NewReader(data), &input); err != nil ||
 			(input.Key != "" && (!syncKey.MatchString(input.Key) || !validObjectID(input.Base) ||
 				(input.Commit != "" && !validObjectID(input.Commit)))) ||
-			(input.Key == "" && (input.Base != "" || input.Commit != "")) {
+			(input.Key == "" && (input.Base != "" || input.Commit != "" || len(input.Layers) > 0)) ||
+			!validComponentLayers("scan", input.Layers) {
 			http.Error(w, "Invalid scanner request", http.StatusBadRequest)
 			return
 		}
@@ -550,8 +551,8 @@ func (c *Client) request(ctx context.Context, route string, input any) (*http.Re
 }
 
 // ScanPreparedStaging scans a disposable checkout reconstructed from a saved staging receipt.
-func (c *Client) ScanPreparedStaging(ctx context.Context, siteID int64, path, base, commit, key string) (malwarescanner.Result, error) {
+func (c *Client) ScanPreparedStaging(ctx context.Context, siteID int64, path, base, commit, key string, layers []UpdateLayer) (malwarescanner.Result, error) {
 	var result malwarescanner.Result
-	err := c.call(ctx, scannerRoute, scannerRequest{request: request{SiteID: siteID, Path: path}, Base: base, Commit: commit, Key: key}, &result)
+	err := c.call(ctx, scannerRoute, scannerChainRequest{scannerRequest: scannerRequest{request: request{SiteID: siteID, Path: path}, Base: base, Commit: commit, Key: key}, Layers: layers}, &result)
 	return result, err
 }

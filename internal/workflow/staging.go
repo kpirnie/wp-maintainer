@@ -120,25 +120,61 @@ func (q *Queue) StagingBundleForRun(ctx context.Context, actorID, siteID, runID 
 	return bundle, tx.Commit()
 }
 
-// PreparedScanInput resolves the receipt from a successful staging preparation before scanning.
-func (q *Queue) PreparedScanInput(ctx context.Context, attemptID int64) (StagingBundle, bool, error) {
+// PreparedScanInput resolves the staging receipt and any earlier update layers for a scan.
+func (q *Queue) PreparedScanInput(ctx context.Context, attemptID int64) (StagingBundle, []PreparedLayer, error) {
 	var bundle StagingBundle
-	var expected bool
-	var base, commit, key sql.NullString
+	var stage string
+	var expected, coreExpected, themeExpected, pluginExpected bool
+	var base, commit, key, coreKey, coreCommit, themeKey, themeCommit, pluginKey, pluginCommit sql.NullString
 	err := q.db.QueryRowContext(ctx, `
-		SELECT EXISTS (SELECT 1 FROM run_steps prep
-			WHERE prep.run_id = a.run_id AND prep.position < a.step AND prep.name = ?),
-			p.staging_base, p.prepared_commit, p.artifact_key
+		SELECT s.name, prep.position IS NOT NULL, st.staging_base, st.prepared_commit, st.artifact_key,
+			core.position IS NOT NULL, cp.artifact_key, cp.prepared_commit,
+			theme.position IS NOT NULL, th.artifact_key, th.prepared_commit,
+			plugin.position IS NOT NULL, pl.artifact_key, pl.prepared_commit
 		FROM run_attempts a JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
-		LEFT JOIN staging_preparations p ON p.run_id = a.run_id AND p.conflict = 0
-		WHERE a.id = ? AND a.status = 'running' AND s.name = ?`, PrepareStagingSync, attemptID, PreUpdateScan).
-		Scan(&expected, &base, &commit, &key)
-	if err != nil || !expected {
-		return bundle, false, err
+		LEFT JOIN run_steps prep ON prep.run_id = a.run_id AND prep.position < a.step AND prep.name = ?
+		LEFT JOIN run_steps core ON core.run_id = a.run_id AND core.position < a.step AND core.name = ?
+		LEFT JOIN run_steps theme ON theme.run_id = a.run_id AND theme.position < a.step AND theme.name = ?
+		LEFT JOIN run_steps plugin ON plugin.run_id = a.run_id AND plugin.position < a.step AND plugin.name = ?
+		LEFT JOIN staging_preparations st ON st.run_id = a.run_id AND st.conflict = 0
+		LEFT JOIN core_preparations cp ON cp.run_id = a.run_id
+		LEFT JOIN component_preparations th ON th.run_id = a.run_id AND th.kind = 'theme'
+		LEFT JOIN component_preparations pl ON pl.run_id = a.run_id AND pl.kind = 'plugin'
+		WHERE a.id = ? AND a.status = 'running' AND s.name IN (?, ?)`,
+		PrepareStagingSync, UpdateCore, UpdateThemes, UpdatePlugins, attemptID, PreUpdateScan, PostUpdateScan).
+		Scan(&stage, &expected, &base, &commit, &key, &coreExpected, &coreKey, &coreCommit,
+			&themeExpected, &themeKey, &themeCommit, &pluginExpected, &pluginKey, &pluginCommit)
+	if err != nil {
+		return bundle, nil, err
+	}
+	if !expected {
+		if coreExpected || themeExpected || pluginExpected {
+			return bundle, nil, ErrTransition
+		}
+		return bundle, nil, nil
 	}
 	if !base.Valid || !commit.Valid || !key.Valid {
-		return bundle, false, ErrTransition
+		return bundle, nil, ErrTransition
 	}
 	bundle.Base, bundle.Commit, bundle.Key = base.String, commit.String, key.String
-	return bundle, true, nil
+	var layers []PreparedLayer
+	if stage == PostUpdateScan {
+		for _, candidate := range []struct {
+			expected    bool
+			kind        string
+			key, commit sql.NullString
+		}{
+			{coreExpected, "core", coreKey, coreCommit},
+			{themeExpected, "theme", themeKey, themeCommit},
+			{pluginExpected, "plugin", pluginKey, pluginCommit},
+		} {
+			if candidate.expected {
+				if !candidate.key.Valid || !candidate.commit.Valid {
+					return bundle, nil, ErrTransition
+				}
+				layers = append(layers, PreparedLayer{candidate.kind, candidate.key.String, candidate.commit.String})
+			}
+		}
+	}
+	return bundle, layers, nil
 }
