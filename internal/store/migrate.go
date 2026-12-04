@@ -71,7 +71,10 @@ var productionComparisonPathsSchema string
 //go:embed migrations/020_production_comparison_report.sql
 var productionComparisonReportSchema string
 
-var migrations = [...]string{accountsSchema, secretsSchema, authSchema, inventorySchema, workflowSchema, configurationSchema, schedulesSchema, lifecycleSchema, clientDetailsSchema, accountProfilesSchema, blackoutsSchema, resourceLimitsSchema, stagingInspectionsSchema, remoteGitInspectionSchema, stagingGitRelationSchema, updatesBranchInspectionSchema, maintenancePreflightSchema, productionComparisonSchema, productionComparisonPathsSchema, productionComparisonReportSchema}
+//go:embed migrations/021_compared_core_versions.sql
+var comparedCoreVersionsSchema string
+
+var migrations = [...]string{accountsSchema, secretsSchema, authSchema, inventorySchema, workflowSchema, configurationSchema, schedulesSchema, lifecycleSchema, clientDetailsSchema, accountProfilesSchema, blackoutsSchema, resourceLimitsSchema, stagingInspectionsSchema, remoteGitInspectionSchema, stagingGitRelationSchema, updatesBranchInspectionSchema, maintenancePreflightSchema, productionComparisonSchema, productionComparisonPathsSchema, productionComparisonReportSchema, comparedCoreVersionsSchema}
 
 func migrate(ctx context.Context, db *sql.DB) error {
 	// An immediate transaction serializes version discovery and schema changes.

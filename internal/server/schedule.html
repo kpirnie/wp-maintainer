@@ -202,6 +202,9 @@
 {{if .ComparisonState}}
 <dt>Production snapshot</dt><dd>
 {{if eq .ComparisonState "compared"}}
+{{if or .ComparedStagingCore .ComparedProductionCore}}
+<p>WordPress core · Staging {{if .ComparedStagingCore}}<code>{{.ComparedStagingCore}}</code>{{else}}unknown{{end}} · Production {{if .ComparedProductionCore}}<code>{{.ComparedProductionCore}}</code>{{else}}unknown{{end}}</p>
+{{end}}
 {{.FilesAdded}} to add · {{.FilesModified}} to update · {{.FilesRemoved}} to remove · {{.FilesReplaced}} to replace
 {{if .FilePaths}}
 <details><summary>Changed paths</summary>

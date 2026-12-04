@@ -19,13 +19,14 @@ const maxComparisonReport = 4 << 20
 
 // FileComparison summarizes managed file changes against a registered production snapshot.
 type FileComparison struct {
-	Report     json.RawMessage           `json:"report,omitempty"`
-	Paths      []managedfiles.ChangePath `json:"paths,omitempty"`
-	Configured bool                      `json:"configured"`
-	Added      int                       `json:"added"`
-	Modified   int                       `json:"modified"`
-	Removed    int                       `json:"removed"`
-	Replaced   int                       `json:"replaced"`
+	CoreVersions managedfiles.CoreVersions `json:"wordpress_core"`
+	Report       json.RawMessage           `json:"report,omitempty"`
+	Paths        []managedfiles.ChangePath `json:"paths,omitempty"`
+	Configured   bool                      `json:"configured"`
+	Added        int                       `json:"added"`
+	Modified     int                       `json:"modified"`
+	Removed      int                       `json:"removed"`
+	Replaced     int                       `json:"replaced"`
 }
 
 type reportChange struct {
@@ -73,7 +74,7 @@ func compareSnapshot(ctx context.Context, site Site) (FileComparison, error) {
 	if err != nil {
 		return FileComparison{}, err
 	}
-	result := FileComparison{Configured: true}
+	result := FileComparison{Configured: true, CoreVersions: versions}
 	remainingPathBytes := 8192
 	var report bytes.Buffer
 	header, err := json.Marshal(struct {
