@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -19,20 +20,38 @@ import (
 
 const syncPreviewRoute = "/v1/files/sync-preview"
 
+var syncKey = regexp.MustCompile("^[a-f0-9]{48}$")
+
 type syncPreviewRequest struct {
 	request
 	Base string `json:"base"`
+	Key  string `json:"key,omitempty"`
 }
 
 // SyncPreview describes a verified production sync preview from a pinned Git base.
 type SyncPreview struct {
 	Base    string `json:"base"`
 	Changed int    `json:"changed"`
+	Commit  string `json:"commit,omitempty"`
 }
 
-func (e Engine) previewSync(ctx context.Context, site Site, base string) (SyncPreview, error) {
+func (e Engine) previewSync(ctx context.Context, site Site, base, key string) (SyncPreview, error) {
 	if !validObjectID(base) || strings.Trim(base, "0") == "" || site.Source == "" {
 		return SyncPreview{}, errors.New("production sync requires a base commit and a registered snapshot")
+	}
+	parent := filepath.Dir(site.Host)
+	if key != "" {
+		if !syncKey.MatchString(key) {
+			return SyncPreview{}, errors.New("invalid production sync artifact key")
+		}
+		if err := safeArtifactRoot(e.SyncArtifacts); err != nil {
+			return SyncPreview{}, err
+		}
+		parent = e.SyncArtifacts
+		saved, err := readSyncArtifact(parent, key, site.ID, base)
+		if err == nil || !errors.Is(err, os.ErrNotExist) {
+			return saved, err
+		}
 	}
 	if err := safeDirectory(site.Source); err != nil {
 		return SyncPreview{}, err
@@ -48,7 +67,7 @@ func (e Engine) previewSync(ctx context.Context, site Site, base string) (SyncPr
 	}
 	// The scratch mount must sit under protected ancestors. /tmp itself is writable by other users.
 	// Use the same operator-owned location as the checkout without entering that checkout.
-	root, err := os.MkdirTemp(filepath.Dir(site.Host), ".wpm-sync-")
+	root, err := os.MkdirTemp(parent, ".wpm-sync-")
 	if err != nil {
 		return SyncPreview{}, err
 	}
@@ -89,7 +108,7 @@ func (e Engine) previewSync(ctx context.Context, site Site, base string) (SyncPr
 	}
 	preview := SyncPreview{Base: base}
 	if len(changes) == 0 {
-		return preview, nil
+		return saveSyncArtifact(parent, root, key, site.ID, preview, "")
 	}
 
 	if _, err := git("add", "--force", "--all", "--", "."); err != nil {
@@ -110,13 +129,31 @@ func (e Engine) previewSync(ctx context.Context, site Site, base string) (SyncPr
 		preview.Changed++
 	}
 	if preview.Changed == 0 {
-		return preview, nil
+		return saveSyncArtifact(parent, root, key, site.ID, preview, "")
 	}
 	if _, err := git("commit", "--quiet", "--no-gpg-sign", "--author=WP Maintainer <maintainer@localhost>",
 		"-m", "Synchronize managed production files"); err != nil {
 		return SyncPreview{}, err
 	}
-	return preview, nil
+	if key == "" {
+		return preview, nil
+	}
+	head, err := git("rev-parse", "--verify", "HEAD")
+	if err != nil {
+		return SyncPreview{}, err
+	}
+	preview.Commit = strings.TrimSpace(string(head))
+	if !validObjectID(preview.Commit) {
+		return SyncPreview{}, errors.New("invalid production sync commit")
+	}
+	const ref = "refs/heads/wp-maintainer-production"
+	if _, err := git("update-ref", ref, preview.Commit); err != nil {
+		return SyncPreview{}, err
+	}
+	if _, err := git("bundle", "create", "/scratch/.git/production.bundle", ref, "^"+base); err != nil {
+		return SyncPreview{}, err
+	}
+	return saveSyncArtifact(parent, root, key, site.ID, preview, filepath.Join(checkout, ".git", "production.bundle"))
 }
 
 func checkSyncTree(tree []byte) error {
@@ -143,5 +180,15 @@ func checkSyncTree(tree []byte) error {
 func (c *Client) PreviewSync(ctx context.Context, siteID int64, path, base string) (SyncPreview, error) {
 	var result SyncPreview
 	err := c.call(ctx, syncPreviewRoute, syncPreviewRequest{request: request{SiteID: siteID, Path: path}, Base: base}, &result)
+	return result, err
+}
+
+// PrepareSync saves a verified commit bundle under a stable, private artifact key.
+func (c *Client) PrepareSync(ctx context.Context, siteID int64, path, base, key string) (SyncPreview, error) {
+	if !syncKey.MatchString(key) {
+		return SyncPreview{}, errors.New("invalid production sync artifact key")
+	}
+	var result SyncPreview
+	err := c.call(ctx, syncPreviewRoute, syncPreviewRequest{request: request{SiteID: siteID, Path: path}, Base: base, Key: key}, &result)
 	return result, err
 }

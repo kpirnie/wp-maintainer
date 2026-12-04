@@ -35,6 +35,7 @@ func run() error {
 	registry := flag.String("registry", "", "host-maintained JSON site allowlist")
 	tokenPath := flag.String("token-file", "", "private file containing 32 random bytes")
 	runtime := flag.String("podman", "/usr/bin/podman", "absolute path to the rootless Podman executable")
+	artifactRoot := flag.String("sync-artifacts", "", "private directory for verified production sync bundles")
 	flag.Parse()
 	if os.Geteuid() == 0 {
 		return errors.New("run the broker as a dedicated non-root Podman user")
@@ -77,7 +78,7 @@ func run() error {
 		return err
 	}
 	sum := sha256.Sum256([]byte(*socket))
-	engine := broker.Engine{Binary: *runtime, Owner: hex.EncodeToString(sum[:8])}
+	engine := broker.Engine{Binary: *runtime, SyncArtifacts: *artifactRoot, Owner: hex.EncodeToString(sum[:8])}
 	handler, err := broker.Handler(engine, sites, token)
 	if err != nil {
 		return err

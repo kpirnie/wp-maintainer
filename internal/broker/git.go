@@ -42,8 +42,9 @@ type Checkout struct {
 
 // Engine launches the fixed read-only Git status operation.
 type Engine struct {
-	Binary string
-	Owner  string
+	SyncArtifacts string
+	Binary        string
+	Owner         string
 }
 
 // Preflight inspects a registered checkout with its own bounded, networkless container.

@@ -70,9 +70,18 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 	if len(token) != 43 {
 		return nil, errors.New("invalid broker token")
 	}
+	if engine.SyncArtifacts != "" {
+		if err := safeArtifactRoot(engine.SyncArtifacts); err != nil {
+			return nil, err
+		}
+	}
 	registered := make(map[int64]Site, len(sites))
 	probes := make(map[int64]*remoteProbe)
 	for _, site := range sites {
+		if engine.SyncArtifacts != "" && (overlap(engine.SyncArtifacts, site.Host) ||
+			(site.Source != "" && overlap(engine.SyncArtifacts, site.Source))) {
+			return nil, errors.New("sync artifacts overlap a registered workspace")
+		}
 		if site.ID <= 0 || !filepath.IsAbs(site.Application) || filepath.Clean(site.Application) != site.Application {
 			return nil, errors.New("invalid broker site registration")
 		}
@@ -236,7 +245,7 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 	})
 	handle(syncPreviewRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
 		var input syncPreviewRequest
-		if err := decode(bytes.NewReader(data), &input); err != nil || !validObjectID(input.Base) {
+		if err := decode(bytes.NewReader(data), &input); err != nil || !validObjectID(input.Base) || (input.Key != "" && !syncKey.MatchString(input.Key)) {
 			http.Error(w, "Invalid production sync preview request", http.StatusBadRequest)
 			return
 		}
@@ -244,7 +253,7 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		if !ok {
 			return
 		}
-		result, err := engine.previewSync(r.Context(), site, input.Base)
+		result, err := engine.previewSync(r.Context(), site, input.Base, input.Key)
 		if err != nil {
 			log.Printf("broker production sync preview for site %d: %v", site.ID, err)
 			http.Error(w, "Production sync preview failed", http.StatusBadGateway)
