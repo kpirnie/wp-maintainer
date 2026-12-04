@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/kpirnie/wp-maintainer/internal/malwarescanner"
 	"github.com/kpirnie/wp-maintainer/internal/managedfiles"
 )
 
@@ -130,14 +131,16 @@ func (i Inspection) MaintenanceBlockers() []string {
 
 // InspectionRun is the last queued staging inspection visible to a site manager.
 type InspectionRun struct {
-	Visual        bool
-	VisualSummary *VisualSummary
-	Preflight     bool
-	ID            int64
-	State         string
-	Blackout      bool
-	QueuedAt      time.Time
-	Result        *Inspection
+	Malware        bool
+	MalwareSummary *malwarescanner.Result
+	Visual         bool
+	VisualSummary  *VisualSummary
+	Preflight      bool
+	ID             int64
+	State          string
+	Blackout       bool
+	QueuedAt       time.Time
+	Result         *Inspection
 }
 
 // SaveInspection records the observations produced by a running staging inspection.
@@ -207,15 +210,17 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 		return nil, err
 	}
 	rows, err := tx.QueryContext(ctx, `
-		SELECT r.id, r.status, r.blackout_held_at IS NOT NULL, r.created_at, s.name = ?, s.name = ?, COALESCE(v.summary, ''),
+		SELECT r.id, r.status, r.blackout_held_at IS NOT NULL, r.created_at, s.name = ?, s.name = ?, s.name = ?, COALESCE(v.summary, ''),
+			COALESCE((SELECT m.summary FROM malware_checks m JOIN run_attempts ma ON ma.id = m.attempt_id
+				WHERE ma.run_id = r.id AND ma.step = s.position ORDER BY ma.id DESC LIMIT 1), ''),
 			(SELECT max(a.id) FROM run_attempts a
 			 JOIN staging_inspections i ON i.attempt_id = a.id WHERE a.run_id = r.id)
 		FROM runs r JOIN run_steps s ON s.run_id = r.id AND s.position = 0
 		LEFT JOIN visual_checks v ON v.run_id = r.id
-		WHERE r.site_id = ? AND s.name IN (?, ?, ?) AND r.scheduled_date IS NULL
+		WHERE r.site_id = ? AND s.name IN (?, ?, ?, ?) AND r.scheduled_date IS NULL
 		AND (? = 0 OR r.id < ?)
 		AND NOT EXISTS (SELECT 1 FROM run_steps next WHERE next.run_id = r.id AND next.position > 0)
-		ORDER BY r.id DESC LIMIT ?`, MaintenancePreflight, VerifyUpdates, siteID, StagingInspection, MaintenancePreflight, VerifyUpdates, before, before, limit)
+		ORDER BY r.id DESC LIMIT ?`, MaintenancePreflight, VerifyUpdates, MalwareInspection, siteID, StagingInspection, MaintenancePreflight, VerifyUpdates, MalwareInspection, before, before, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -226,14 +231,20 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 		var run InspectionRun
 		var attempt sql.NullInt64
 		var created int64
-		var summary string
-		if err := rows.Scan(&run.ID, &run.State, &run.Blackout, &created, &run.Preflight, &run.Visual, &summary, &attempt); err != nil {
+		var summary, malware string
+		if err := rows.Scan(&run.ID, &run.State, &run.Blackout, &created, &run.Preflight, &run.Visual, &run.Malware, &summary, &malware, &attempt); err != nil {
 			return nil, err
 		}
 		run.QueuedAt = time.Unix(created, 0).UTC()
 		if summary != "" {
 			run.VisualSummary = new(VisualSummary)
 			if err := json.Unmarshal([]byte(summary), run.VisualSummary); err != nil {
+				return nil, err
+			}
+		}
+		if malware != "" {
+			run.MalwareSummary = new(malwarescanner.Result)
+			if err := json.Unmarshal([]byte(malware), run.MalwareSummary); err != nil {
 				return nil, err
 			}
 		}

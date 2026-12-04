@@ -145,7 +145,7 @@ Pre-pull the pinned image as the broker’s rootless Podman account.
 podman pull ghcr.io/kpirnie/wp-malware-scanner@sha256:47ccea989d133b7a3296838f3f7714e62f3e95e9a712f8df8ee3a84c0ea238d4
 ~~~
 
-The broker mounts the registered checkout read-only and runs with networking, AI, and ClamAV disabled. It validates one fresh JSON report from a per-invocation scratch directory and returns coverage and finding totals. Scans with missing required coverage remain incomplete, including cases where a required reputation or vulnerability check cannot run offline.
+The broker mounts the registered checkout read-only and runs with networking, AI, and ClamAV disabled. It validates one fresh JSON report from a per-invocation scratch directory and returns coverage and finding totals. Site managers can queue a standalone filesystem scan from Run checks. The same executor handles the pre-update and post-update scan stages. The worker saves the validated totals and coverage. Scans with missing required coverage remain incomplete, including cases where a required reputation or vulnerability check cannot run offline.
 
 ## Enable the Visual Regressor worker
 

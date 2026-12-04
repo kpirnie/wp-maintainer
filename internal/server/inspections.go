@@ -53,11 +53,13 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 	}
 	var err error
 	switch r.PostForm.Get("action") {
-	case "start", "preflight", "visual":
+	case "start", "preflight", "visual", "malware":
 		stage := workflow.StagingInspection
 		switch r.PostForm.Get("action") {
 		case "preflight":
 			stage = workflow.MaintenancePreflight
+		case "malware":
+			stage = workflow.MalwareInspection
 		case "visual":
 			stage = workflow.VerifyUpdates
 			if !s.visualChecks {

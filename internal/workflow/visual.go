@@ -79,7 +79,7 @@ func (q *Queue) PinVisualProject(ctx context.Context, attemptID int64, projectID
 		return ErrTransition
 	}
 	project := strconv.FormatUint(projectID, 10)
-	return updateVisualCheck(q.db.ExecContext(ctx, `
+	return requireAttemptUpdate(q.db.ExecContext(ctx, `
 		UPDATE visual_checks SET project_id = ?
 		WHERE (project_id = '' OR project_id = ?) AND outcome = '' AND run_id = (
 			SELECT a.run_id FROM run_attempts a JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
@@ -92,7 +92,7 @@ func (q *Queue) SaveVisualReceipt(ctx context.Context, attemptID int64, projectI
 		return ErrTransition
 	}
 	remote := strconv.FormatUint(remoteID, 10)
-	return updateVisualCheck(q.db.ExecContext(ctx, `
+	return requireAttemptUpdate(q.db.ExecContext(ctx, `
 		UPDATE visual_checks SET remote_run_id = ?
 		WHERE project_id = ? AND (remote_run_id = '' OR remote_run_id = ?) AND outcome = '' AND run_id = (
 			SELECT a.run_id FROM run_attempts a JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
@@ -124,14 +124,14 @@ func (q *Queue) SaveVisualOutcome(ctx context.Context, attemptID int64, outcome 
 	if err != nil {
 		return err
 	}
-	return updateVisualCheck(q.db.ExecContext(ctx, `
+	return requireAttemptUpdate(q.db.ExecContext(ctx, `
 		UPDATE visual_checks SET outcome = ?, summary = ?
 		WHERE (outcome = '' OR (outcome = ? AND summary = ?)) AND (? = 'failed' OR remote_run_id <> '') AND run_id = (
 			SELECT a.run_id FROM run_attempts a JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
 			WHERE a.id = ? AND a.status = 'running' AND s.name = ?)`, outcome, string(payload), outcome, string(payload), outcome, attemptID, VerifyUpdates))
 }
 
-func updateVisualCheck(result sql.Result, err error) error {
+func requireAttemptUpdate(result sql.Result, err error) error {
 	if err != nil {
 		return err
 	}

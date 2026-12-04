@@ -86,6 +86,10 @@ func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot, broke
 		inspection := wordpress.InspectionExecutor(inspections, execution, sitesRoot)
 		stages[workflow.StagingInspection] = inspection
 		stages[workflow.MaintenancePreflight] = inspection
+		scan := wordpress.MalwareExecutor(inspections, execution)
+		stages[workflow.MalwareInspection] = scan
+		stages[workflow.PreUpdateScan] = scan
+		stages[workflow.PostUpdateScan] = scan
 	}
 	visual, err := visualregressor.FromTokenFile(os.Getenv("WPM_VISUAL_REGRESSOR_ORIGIN"), os.Getenv("WPM_VISUAL_REGRESSOR_TOKEN_FILE"))
 	if err != nil {

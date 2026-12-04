@@ -74,10 +74,19 @@ const MaintenancePreflight = "preflight"
 // VerifyUpdates is the post-update Visual Regressor stage.
 const VerifyUpdates = "verify_updates"
 
+// MalwareInspection is a standalone, read-only staging filesystem scan.
+const MalwareInspection = "inspect_malware"
+
+// PreUpdateScan and PostUpdateScan gate the update and promotion phases.
+const (
+	PreUpdateScan  = "pre_update_scan"
+	PostUpdateScan = "post_update_scan"
+)
+
 var stageOrder = [...]string{
 	MaintenancePreflight, "production_sync", "stage_files", "refresh_database", "staging_health",
-	"pre_update_scan", "update_core", "update_themes", "update_plugins", "migrate_database",
-	"flush_caches", "post_update_scan", VerifyUpdates, "promote_staging", "public_staging_health",
+	PreUpdateScan, "update_core", "update_themes", "update_plugins", "migrate_database",
+	"flush_caches", PostUpdateScan, VerifyUpdates, "promote_staging", "public_staging_health",
 	"production_pr", "production_deploy", "production_health", "report",
 }
 
@@ -187,7 +196,7 @@ func validatePlan(plan Plan) error {
 			return fmt.Errorf("invalid scheduled date: %w", err)
 		}
 	}
-	if len(plan.Steps) == 1 && (plan.Steps[0].Name == StagingInspection || plan.Steps[0].Name == VerifyUpdates) &&
+	if len(plan.Steps) == 1 && (plan.Steps[0].Name == StagingInspection || plan.Steps[0].Name == VerifyUpdates || plan.Steps[0].Name == MalwareInspection) &&
 		!plan.Steps[0].ApprovalRequired && plan.ScheduledDate == "" {
 		return nil
 	}

@@ -54,7 +54,7 @@ func NewDispatcher(queue *Queue, limits *resources.Service, monitor *resources.M
 }
 
 func knownStage(name string) bool {
-	if name == StagingInspection {
+	if name == StagingInspection || name == MalwareInspection {
 		return true
 	}
 	for _, stage := range stageOrder {
@@ -85,6 +85,11 @@ func (d *Dispatcher) Run(ctx context.Context, stateDir string) error {
 	if _, ok := d.stages[VerifyUpdates]; ok {
 		if err := d.queue.recoverVisualChecks(ctx); err != nil {
 			return fmt.Errorf("recover Visual Regressor checks: %w", err)
+		}
+	}
+	if _, ok := d.stages[MalwareInspection]; ok {
+		if err := d.queue.recoverMalwareChecks(ctx); err != nil {
+			return fmt.Errorf("recover malware checks: %w", err)
 		}
 	}
 	ctx, stop := context.WithCancel(ctx)

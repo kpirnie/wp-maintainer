@@ -162,7 +162,7 @@
 {{with .InspectionHistory}}
 <h3>Previous inspections</h3>
 {{range .}}
-<details><summary>{{.QueuedAt.Format "Jan 2, 2006 15:04:05 MST"}} · {{if .Visual}}Visual check{{else if .Preflight}}Maintenance preflight{{else}}Inspection{{end}} · {{.State}}</summary>
+<details><summary>{{.QueuedAt.Format "Jan 2, 2006 15:04:05 MST"}} · {{if .Malware}}Filesystem malware scan{{else if .Visual}}Visual check{{else if .Preflight}}Maintenance preflight{{else}}Inspection{{end}} · {{.State}}</summary>
 {{template "inspection-result" .}}
 {{if .Result}}{{if .Result.HasFileReport}}
 <p><a class="button secondary" href="/sites/{{$.SiteInfo.ID}}/inspection/{{.ID}}/files">{{template "icon" "download"}}Download file changes</a></p>
@@ -187,7 +187,8 @@
 <form method="post" action="/sites/{{.SiteInfo.ID}}/inspection">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 {{if .InspectionEnabled}}<button name="action" value="start" type="submit">{{template "icon" "check"}}Queue inspection</button>
-<button name="action" value="preflight" type="submit">{{template "icon" "check"}}Queue maintenance preflight</button>{{end}}
+<button name="action" value="preflight" type="submit">{{template "icon" "check"}}Queue maintenance preflight</button>
+<button class="secondary" name="action" value="malware" type="submit">{{template "icon" "check"}}Queue filesystem malware scan</button>{{end}}
 {{if .VisualEnabled}}<button name="action" value="visual" type="submit">{{template "icon" "check"}}Queue visual check</button>{{end}}
 </form>
 </dialog>
@@ -206,8 +207,18 @@
 {{end}}
 
 {{define "inspection-result"}}
-<dl class="profile"><dt>Check</dt><dd>{{if .Visual}}Visual check{{else if .Preflight}}Maintenance preflight{{else}}Inspection{{end}}</dd><dt>Status</dt><dd><span class="badge">{{.State}}</span>{{if .Blackout}} · Held by a blackout{{end}}</dd>
+<dl class="profile"><dt>Check</dt><dd>{{if .Malware}}Filesystem malware scan{{else if .Visual}}Visual check{{else if .Preflight}}Maintenance preflight{{else}}Inspection{{end}}</dd><dt>Status</dt><dd><span class="badge">{{.State}}</span>{{if .Blackout}} · Held by a blackout{{end}}</dd>
 <dt>Queued</dt><dd><time datetime="{{.QueuedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{.QueuedAt.Format "Jan 2, 2006 15:04:05 MST"}}</time></dd>
+{{with .MalwareSummary}}
+<dt>Malware scan</dt><dd>
+{{if eq .Execution "unavailable"}}The scanner did not return a validated report.
+{{else}}<p>Coverage {{.Execution}}{{if and .Incomplete (ne .Execution "incomplete")}} · Required coverage incomplete{{end}} · Findings {{.FindingStatus}}</p>
+<p>{{index .Counts "high"}} high · {{index .Counts "medium"}} medium · {{index .Counts "low"}} low · {{index .Counts "info"}} informational</p>
+{{if .Coverage}}<details><summary>Check coverage</summary><ul>
+{{range $name, $check := .Coverage}}<li>{{$name}} · {{$check.State}}{{if $check.Required}} · required{{end}}</li>{{end}}
+</ul></details>{{end}}{{end}}
+</dd>
+{{end}}
 {{with .VisualSummary}}
 <dt>Visual result</dt><dd>
 {{if eq .Reason "project_association"}}No unique project matched the saved site URLs.
