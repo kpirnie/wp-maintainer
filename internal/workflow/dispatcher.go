@@ -97,6 +97,11 @@ func (d *Dispatcher) Run(ctx context.Context, stateDir string) error {
 			return fmt.Errorf("recover production sync preparations: %w", err)
 		}
 	}
+	if _, ok := d.stages[PrepareStagingSync]; ok {
+		if err := d.queue.recoverStagingPreparations(ctx); err != nil {
+			return fmt.Errorf("recover staging preparations: %w", err)
+		}
+	}
 	ctx, stop := context.WithCancel(ctx)
 	var tasks sync.WaitGroup
 	defer func() { stop(); tasks.Wait() }()

@@ -86,7 +86,10 @@ var malwareChecksSchema string
 //go:embed migrations/025_sync_preparations.sql
 var syncPreparationsSchema string
 
-var migrations = [...]string{accountsSchema, secretsSchema, authSchema, inventorySchema, workflowSchema, configurationSchema, schedulesSchema, lifecycleSchema, clientDetailsSchema, accountProfilesSchema, blackoutsSchema, resourceLimitsSchema, stagingInspectionsSchema, remoteGitInspectionSchema, stagingGitRelationSchema, updatesBranchInspectionSchema, maintenancePreflightSchema, productionComparisonSchema, productionComparisonPathsSchema, productionComparisonReportSchema, comparedCoreVersionsSchema, visualChecksSchema, visualCheckSummarySchema, malwareChecksSchema, syncPreparationsSchema}
+//go:embed migrations/026_staging_preparation.sql
+var stagingPreparationSchema string
+
+var migrations = [...]string{accountsSchema, secretsSchema, authSchema, inventorySchema, workflowSchema, configurationSchema, schedulesSchema, lifecycleSchema, clientDetailsSchema, accountProfilesSchema, blackoutsSchema, resourceLimitsSchema, stagingInspectionsSchema, remoteGitInspectionSchema, stagingGitRelationSchema, updatesBranchInspectionSchema, maintenancePreflightSchema, productionComparisonSchema, productionComparisonPathsSchema, productionComparisonReportSchema, comparedCoreVersionsSchema, visualChecksSchema, visualCheckSummarySchema, malwareChecksSchema, syncPreparationsSchema, stagingPreparationSchema}
 
 func migrate(ctx context.Context, db *sql.DB) error {
 	// An immediate transaction serializes version discovery and schema changes.

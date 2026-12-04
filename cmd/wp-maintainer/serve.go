@@ -87,6 +87,7 @@ func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot, broke
 		stages[workflow.StagingInspection] = inspection
 		stages[workflow.MaintenancePreflight] = inspection
 		stages[workflow.PrepareProductionSync] = wordpress.ProductionPreparationExecutor(inspections, execution)
+		stages[workflow.PrepareStagingSync] = wordpress.StagingPreparationExecutor(inspections, execution)
 		scan := wordpress.MalwareExecutor(inspections, execution)
 		stages[workflow.MalwareInspection] = scan
 		stages[workflow.PreUpdateScan] = scan

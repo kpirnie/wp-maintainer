@@ -215,6 +215,13 @@
 {{if .SyncPrepared}}{{if eq .SyncChanged 0}}No managed file changes{{else}}Prepared with {{.SyncChanged}} changed {{if eq .SyncChanged 1}}path{{else}}paths{{end}}{{end}}
 {{else if or (eq .State "failed") (eq .State "cancelled")}}No bundle prepared{{else}}Bundle pending{{end}}
 </dd>
+{{if or .StagingPrepared .StagingConflict}}
+<dt>Staging bundle</dt><dd>
+{{if .StagingConflict}}The production changes conflict with the verified staging commit.
+{{else if eq .StagingChanged 0}}No managed file changes
+{{else}}Prepared with {{.StagingChanged}} changed {{if eq .StagingChanged 1}}path{{else}}paths{{end}}{{end}}
+</dd>
+{{end}}
 {{end}}
 {{with .MalwareSummary}}
 <dt>Malware scan</dt><dd>

@@ -131,6 +131,9 @@ func (i Inspection) MaintenanceBlockers() []string {
 
 // InspectionRun is the last queued staging inspection visible to a site manager.
 type InspectionRun struct {
+	StagingPrepared bool
+	StagingConflict bool
+	StagingChanged  int
 	SyncPreparation bool
 	SyncChanged     int
 	SyncPrepared    bool
@@ -213,7 +216,7 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 		return nil, err
 	}
 	rows, err := tx.QueryContext(ctx, `
-		SELECT r.id, r.status, r.blackout_held_at IS NOT NULL, r.created_at, s.name = ?, s.name = ?, s.name = ?, COALESCE(v.summary, ''), next.run_id IS NOT NULL, p.changed_paths,
+		SELECT r.id, r.status, r.blackout_held_at IS NOT NULL, r.created_at, s.name = ?, s.name = ?, s.name = ?, COALESCE(v.summary, ''), next.run_id IS NOT NULL, p.changed_paths, COALESCE(st.conflict, 0), st.changed_paths,
 			COALESCE((SELECT m.summary FROM malware_checks m JOIN run_attempts ma ON ma.id = m.attempt_id
 				WHERE ma.run_id = r.id AND ma.step = s.position ORDER BY ma.id DESC LIMIT 1), ''),
 			(SELECT max(a.id) FROM run_attempts a
@@ -221,11 +224,13 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 		FROM runs r JOIN run_steps s ON s.run_id = r.id AND s.position = 0
 		LEFT JOIN visual_checks v ON v.run_id = r.id
 		LEFT JOIN sync_preparations p ON p.run_id = r.id
+		LEFT JOIN staging_preparations st ON st.run_id = r.id
 		LEFT JOIN run_steps next ON next.run_id = r.id AND next.position = 1 AND next.name = 'prepare_production_sync'
 		WHERE r.site_id = ? AND s.name IN (?, ?, ?, ?) AND r.scheduled_date IS NULL
 		AND (? = 0 OR r.id < ?)
 		AND NOT EXISTS (SELECT 1 FROM run_steps later WHERE later.run_id = r.id
-			AND later.position > 0 AND (later.position <> 1 OR later.name <> 'prepare_production_sync'))
+			AND later.position > 0 AND NOT ((later.position = 1 AND later.name = 'prepare_production_sync')
+			OR (later.position = 2 AND later.name = 'prepare_staging_sync')))
 		ORDER BY r.id DESC LIMIT ?`, MaintenancePreflight, VerifyUpdates, MalwareInspection, siteID, StagingInspection, MaintenancePreflight, VerifyUpdates, MalwareInspection, before, before, limit)
 	if err != nil {
 		return nil, err
@@ -238,12 +243,13 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 		var attempt sql.NullInt64
 		var created int64
 		var summary, malware string
-		var syncChanged sql.NullInt64
-		if err := rows.Scan(&run.ID, &run.State, &run.Blackout, &created, &run.Preflight, &run.Visual, &run.Malware, &summary, &run.SyncPreparation, &syncChanged, &malware, &attempt); err != nil {
+		var syncChanged, stagingChanged sql.NullInt64
+		if err := rows.Scan(&run.ID, &run.State, &run.Blackout, &created, &run.Preflight, &run.Visual, &run.Malware, &summary, &run.SyncPreparation, &syncChanged, &run.StagingConflict, &stagingChanged, &malware, &attempt); err != nil {
 			return nil, err
 		}
 		run.QueuedAt = time.Unix(created, 0).UTC()
 		run.SyncPrepared, run.SyncChanged = syncChanged.Valid, int(syncChanged.Int64)
+		run.StagingPrepared, run.StagingChanged = stagingChanged.Valid, int(stagingChanged.Int64)
 		if summary != "" {
 			run.VisualSummary = new(VisualSummary)
 			if err := json.Unmarshal([]byte(summary), run.VisualSummary); err != nil {
@@ -315,7 +321,8 @@ func (q *Queue) InspectionFileReport(ctx context.Context, actorID, siteID, runID
 		JOIN staging_inspections i ON i.attempt_id = a.id
 		WHERE r.id = ? AND r.site_id = ? AND s.name IN (?, ?) AND r.scheduled_date IS NULL
 		AND NOT EXISTS (SELECT 1 FROM run_steps later WHERE later.run_id = r.id
-			AND later.position > 0 AND (later.position <> 1 OR later.name <> 'prepare_production_sync'))
+			AND later.position > 0 AND NOT ((later.position = 1 AND later.name = 'prepare_production_sync')
+			OR (later.position = 2 AND later.name = 'prepare_staging_sync')))
 		ORDER BY a.id DESC LIMIT 1`, runID, siteID, StagingInspection, MaintenancePreflight).Scan(&report)
 	if err != nil {
 		return nil, err

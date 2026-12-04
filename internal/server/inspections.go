@@ -92,7 +92,7 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 						http.Error(w, "Register the production snapshot, Git remote, and sync artifact directory in the broker first", http.StatusConflict)
 						return
 					}
-					steps = append(steps, workflow.Step{Name: workflow.PrepareProductionSync})
+					steps = append(steps, workflow.Step{Name: workflow.PrepareProductionSync}, workflow.Step{Name: workflow.PrepareStagingSync})
 				}
 				_, err = s.inspections.Enqueue(r.Context(), actor.ID, workflow.Plan{
 					SiteID: site.ID, Workspace: config.Workspace, ConfigurationRevision: config.Revision,

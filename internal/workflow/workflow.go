@@ -86,8 +86,11 @@ const (
 // PrepareProductionSync builds the commit artifact used by production sync.
 const PrepareProductionSync = "prepare_production_sync"
 
+// PrepareStagingSync applies the production bundle to an isolated staging checkout.
+const PrepareStagingSync = "prepare_staging_sync"
+
 var stageOrder = [...]string{
-	MaintenancePreflight, PrepareProductionSync, "production_sync", "stage_files", "refresh_database", "staging_health",
+	MaintenancePreflight, PrepareProductionSync, "production_sync", PrepareStagingSync, "stage_files", "refresh_database", "staging_health",
 	PreUpdateScan, "update_core", "update_themes", "update_plugins", "migrate_database",
 	"flush_caches", PostUpdateScan, VerifyUpdates, "promote_staging", "public_staging_health",
 	"production_pr", "production_deploy", "production_health", "report",
