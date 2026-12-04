@@ -151,7 +151,7 @@ The managed-file updater can apply an operator-pinned WordPress ZIP to a disposa
 
 ## Prepare plugin and theme packages
 
-The managed-file updater can apply a checksum-pinned ZIP for one installed directory-based plugin or theme. It checks the entry header and expected version, restricts changes to the component’s directory, and preserves excluded files. The package must contain a single top-level directory matching the installed slug. Broker registrations use component_packages entries with kind, slug, version, sha256, and path. Plugin entries also require the main PHP filename. The broker prepares separate theme and plugin bundles in order and verifies each preceding commit and its parent before applying the next update.
+The managed-file updater can apply a checksum-pinned ZIP for one installed directory-based plugin or theme. It checks the entry header and expected version, restricts changes to the component’s directory, and preserves excluded files. The package must contain a single top-level directory matching the installed slug. Broker registrations use component_packages entries with kind, slug, version, sha256, and path. Plugin entries also require the main PHP filename. The broker prepares separate theme and plugin bundles in order and verifies each preceding commit and its parent before applying the next update. Site managers can use Prepare registered updates to queue the configured core, theme, and plugin packages. The worker pins each component package list before handing it to the broker.
 
 ## Run the filesystem malware scanner through the broker
 

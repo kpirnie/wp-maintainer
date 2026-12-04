@@ -92,9 +92,15 @@ const PrepareStagingSync = "prepare_staging_sync"
 // UpdateCore prepares the pinned WordPress core package for the staged code.
 const UpdateCore = "update_core"
 
+// UpdateThemes and UpdatePlugins prepare pinned component packages.
+const (
+	UpdateThemes  = "update_themes"
+	UpdatePlugins = "update_plugins"
+)
+
 var stageOrder = [...]string{
 	MaintenancePreflight, PrepareProductionSync, "production_sync", PrepareStagingSync, "stage_files", "refresh_database", "staging_health",
-	PreUpdateScan, UpdateCore, "update_themes", "update_plugins", "migrate_database",
+	PreUpdateScan, UpdateCore, UpdateThemes, UpdatePlugins, "migrate_database",
 	"flush_caches", PostUpdateScan, VerifyUpdates, "promote_staging", "public_staging_health",
 	"production_pr", "production_deploy", "production_health", "report",
 }

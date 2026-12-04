@@ -89,6 +89,8 @@ func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot, broke
 		stages[workflow.PrepareProductionSync] = wordpress.ProductionPreparationExecutor(inspections, execution)
 		stages[workflow.PrepareStagingSync] = wordpress.StagingPreparationExecutor(inspections, execution)
 		stages[workflow.UpdateCore] = wordpress.CorePreparationExecutor(inspections, execution)
+		stages[workflow.UpdateThemes] = wordpress.ComponentPreparationExecutor(inspections, execution, "theme")
+		stages[workflow.UpdatePlugins] = wordpress.ComponentPreparationExecutor(inspections, execution, "plugin")
 		scan := wordpress.MalwareExecutor(inspections, execution)
 		stages[workflow.MalwareInspection] = scan
 		stages[workflow.PreUpdateScan] = scan

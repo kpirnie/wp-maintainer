@@ -197,7 +197,8 @@
 <button class="secondary" name="action" value="malware" type="submit">{{template "icon" "check"}}Queue filesystem malware scan</button>
 <button class="secondary" name="action" value="prepare-sync" type="submit">{{template "icon" "check"}}Prepare sync bundles</button>
 <button class="secondary" name="action" value="prepare-and-scan" type="submit">{{template "icon" "check"}}Prepare and scan staging</button>
-<button class="secondary" name="action" value="prepare-core" type="submit">{{template "icon" "check"}}Prepare core update</button>{{end}}
+<button class="secondary" name="action" value="prepare-core" type="submit">{{template "icon" "check"}}Prepare core update</button>
+<button class="secondary" name="action" value="prepare-packages" type="submit">{{template "icon" "check"}}Prepare registered updates</button>{{end}}
 {{if .VisualEnabled}}<button name="action" value="visual" type="submit">{{template "icon" "check"}}Queue visual check</button>{{end}}
 </form>
 </dialog>
@@ -237,6 +238,8 @@
 {{else}}Bundle pending{{end}}
 </dd>
 {{end}}
+{{with .ThemesChanged}}<dt>Theme update bundle</dt><dd>Changed paths · {{.}}</dd>{{end}}
+{{with .PluginsChanged}}<dt>Plugin update bundle</dt><dd>Changed paths · {{.}}</dd>{{end}}
 {{with .MalwareSummary}}
 <dt>Malware scan</dt><dd>
 {{if .PreparedStaging}}<p>Scanned the prepared staging commit.</p>{{end}}

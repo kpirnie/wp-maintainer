@@ -55,10 +55,10 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 	}
 	var err error
 	switch r.PostForm.Get("action") {
-	case "start", "preflight", "visual", "malware", "prepare-sync", "prepare-and-scan", "prepare-core":
+	case "start", "preflight", "visual", "malware", "prepare-sync", "prepare-and-scan", "prepare-core", "prepare-packages":
 		stage := workflow.StagingInspection
 		switch r.PostForm.Get("action") {
-		case "preflight", "prepare-sync", "prepare-and-scan", "prepare-core":
+		case "preflight", "prepare-sync", "prepare-and-scan", "prepare-core", "prepare-packages":
 			stage = workflow.MaintenancePreflight
 		case "malware":
 			stage = workflow.MalwareInspection
@@ -80,7 +80,7 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 				err = workflow.ErrConfigurationChanged
 			} else {
 				steps := []workflow.Step{{Name: stage}}
-				if action := r.PostForm.Get("action"); action == "prepare-sync" || action == "prepare-and-scan" || action == "prepare-core" {
+				if action := r.PostForm.Get("action"); action == "prepare-sync" || action == "prepare-and-scan" || action == "prepare-core" || action == "prepare-packages" {
 					probe, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 					ready, probeErr := s.broker.SyncReady(probe, site.ID, config.Workspace)
 					cancel()
@@ -96,7 +96,7 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 					if action == "prepare-and-scan" {
 						steps = append(steps, workflow.Step{Name: workflow.PreUpdateScan})
 					}
-					if action == "prepare-core" {
+					if action == "prepare-core" || action == "prepare-packages" {
 						probe, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 						release, probeErr := s.broker.CorePackageInfo(probe, site.ID, config.Workspace)
 						cancel()
@@ -104,11 +104,31 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 							http.Error(w, "Could not check the broker's WordPress core package", http.StatusServiceUnavailable)
 							return
 						}
-						if release.Version == "" {
+						if action == "prepare-core" && release.Version == "" {
 							http.Error(w, "Register a WordPress core package in the broker first", http.StatusConflict)
 							return
 						}
-						steps = append(steps, workflow.Step{Name: workflow.UpdateCore})
+						if release.Version != "" {
+							steps = append(steps, workflow.Step{Name: workflow.UpdateCore})
+						}
+					}
+					if action == "prepare-packages" {
+						for _, target := range []struct{ kind, stage string }{{"theme", workflow.UpdateThemes}, {"plugin", workflow.UpdatePlugins}} {
+							probe, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+							packages, probeErr := s.broker.ComponentPackages(probe, site.ID, config.Workspace, target.kind)
+							cancel()
+							if probeErr != nil {
+								http.Error(w, "Could not check the broker's WordPress component packages", http.StatusServiceUnavailable)
+								return
+							}
+							if len(packages) > 0 {
+								steps = append(steps, workflow.Step{Name: target.stage})
+							}
+						}
+						if len(steps) == 3 {
+							http.Error(w, "Register a WordPress update package in the broker first", http.StatusConflict)
+							return
+						}
 					}
 				}
 				_, err = s.inspections.Enqueue(r.Context(), actor.ID, workflow.Plan{
