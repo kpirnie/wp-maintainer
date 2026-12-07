@@ -153,6 +153,10 @@ func (e Engine) runGit(ctx context.Context, workspace string, operation ...strin
 }
 
 func (e Engine) runGitIn(ctx context.Context, workspace, scratch string, operation ...string) ([]byte, error) {
+	return e.runGitJob(ctx, workspace, scratch, false, operation...)
+}
+
+func (e Engine) runGitJob(ctx context.Context, workspace, scratch string, tunneled bool, operation ...string) ([]byte, error) {
 	if err := safeWorkspace(workspace); err != nil {
 		return nil, err
 	}
@@ -181,19 +185,27 @@ func (e Engine) runGitIn(ctx context.Context, workspace, scratch string, operati
 		"--env", "GIT_TERMINAL_PROMPT=0", "--env", "GIT_OPTIONAL_LOCKS=0", "--env", "LC_ALL=C",
 	}
 	directory := "/workspace"
+	protocol := "file"
+	if tunneled {
+		protocol = "https"
+	}
 	if scratch != "" {
 		if err := safeDirectory(scratch); err != nil {
 			return nil, err
 		}
 		directory = "/scratch"
 		args = append(args, "--mount", "type=bind,source="+scratch+",target=/scratch,bind-nonrecursive",
-			"--env", "GIT_ALLOW_PROTOCOL=file", "--env", "GIT_COMMITTER_NAME=WP Maintainer",
+			"--env", "GIT_ALLOW_PROTOCOL="+protocol, "--env", "GIT_COMMITTER_NAME=WP Maintainer",
 			"--env", "GIT_COMMITTER_EMAIL=maintainer@localhost")
 	}
 	args = append(args, "--entrypoint", "git", GitImage,
 		"--no-pager", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
 		"-c", "core.untrackedCache=false", "-c", "status.aheadBehind=true",
 		"-C", directory)
+	if tunneled {
+		args = append(args, "-c", "http.proxy=socks5h://localhost/scratch/.git/wpm-egress.sock",
+			"-c", "http.followRedirects=false", "-c", "http.sslVerify=true", "-c", "credential.helper=")
+	}
 	cmd := exec.CommandContext(ctx, e.Binary, append(args, operation...)...)
 	cmd.Stdout = &out
 	cmd.Stderr = io.Discard

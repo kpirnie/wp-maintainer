@@ -64,6 +64,7 @@ type refRequest struct {
 
 type remoteProbe struct {
 	repo                *url.URL
+	target              string
 	http                *http.Client
 	username, tokenFile string
 }
@@ -108,7 +109,7 @@ func makeRemoteProbe(remote Remote) (*remoteProbe, error) {
 		},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	return &remoteProbe{repo: repo, http: client, username: remote.Username, tokenFile: remote.TokenFile}, nil
+	return &remoteProbe{repo: repo, target: target, http: client, username: remote.Username, tokenFile: remote.TokenFile}, nil
 }
 
 func gitRepositoryURL(raw string) (*url.URL, error) {

@@ -7,12 +7,54 @@ package broker
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"io"
 	"net"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 )
+
+func (e Engine) runTunneledGit(ctx context.Context, workspace, scratch string, remote *remoteProbe, operation ...string) ([]byte, error) {
+	if remote == nil || scratch == "" {
+		return nil, errors.New("Git HTTPS requires a pinned remote and private checkout")
+	}
+	if err := safeDirectory(scratch); err != nil {
+		return nil, err
+	}
+	gitDir := filepath.Join(scratch, ".git")
+	info, err := os.Lstat(gitDir)
+	if err != nil || !info.IsDir() {
+		return nil, errors.New("Git HTTPS requires a real scratch Git directory")
+	}
+	_, port, err := net.SplitHostPort(remote.target)
+	if err != nil {
+		return nil, err
+	}
+	number, err := strconv.ParseUint(port, 10, 16)
+	if err != nil {
+		return nil, err
+	}
+	socket := filepath.Join(gitDir, "wpm-egress.sock")
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		serveGitTunnel(ctx, listener, remote.repo.Hostname(), uint16(number), remote.target)
+	}()
+	defer func() {
+		cancel()
+		<-done
+	}()
+	return e.runGitJob(ctx, workspace, scratch, true, operation...)
+}
 
 // serveGitTunnel forwards SOCKS5 CONNECT requests for one configured Git
 // hostname and port to the broker-pinned address. TLS stays end to end.
