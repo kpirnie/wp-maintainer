@@ -38,6 +38,12 @@ func (e Engine) runTunneledGit(ctx context.Context, workspace, scratch string, r
 	if err != nil {
 		return nil, err
 	}
+	if len(remote.caPEM) != 0 {
+		if err := os.WriteFile(filepath.Join(gitDir, "wpm-ca.pem"), remote.caPEM, 0600); err != nil {
+			return nil, err
+		}
+		operation = append([]string{"-c", "http.sslCAInfo=/scratch/.git/wpm-ca.pem"}, operation...)
+	}
 	socket := filepath.Join(gitDir, "wpm-egress.sock")
 	listener, err := net.Listen("unix", socket)
 	if err != nil {

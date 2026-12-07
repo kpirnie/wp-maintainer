@@ -39,6 +39,8 @@ func (e Engine) publishReview(ctx context.Context, site Site, remote *remoteProb
 		refsCollide(input.Branch, input.Production) || refsCollide(input.Branch, input.Staging) {
 		return ReviewPublication{}, errors.New("review branch is outside the registered publishing scope")
 	}
+	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
+	defer cancel()
 	configured, err := e.remoteURL(ctx, site.Host, input.Remote)
 	if err != nil {
 		return ReviewPublication{}, err
@@ -57,8 +59,6 @@ func (e Engine) publishReview(ctx context.Context, site Site, remote *remoteProb
 	if saved.Changed <= 0 || saved.Commit != input.Commit {
 		return ReviewPublication{}, errors.New("review commit differs from the saved update bundle")
 	}
-	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
-	defer cancel()
 
 	checkout, err := os.MkdirTemp(e.SyncArtifacts, ".wpm-review-")
 	if err != nil {

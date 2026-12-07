@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -36,6 +37,7 @@ var gitRemoteName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$`)
 
 // Remote binds an optional Git HTTPS endpoint to an operator-approved address.
 type Remote struct {
+	CAFile           string `json:"ca_file,omitempty"`
 	ReviewPrefix     string `json:"review_prefix,omitempty"`
 	PublishTokenFile string `json:"publish_token_file,omitempty"`
 	URL              string `json:"url"`
@@ -66,6 +68,7 @@ type refRequest struct {
 }
 
 type remoteProbe struct {
+	caPEM                          []byte
 	repo                           *url.URL
 	target                         string
 	http                           *http.Client
@@ -91,6 +94,18 @@ func makeRemoteProbe(remote Remote) (*remoteProbe, error) {
 		(remote.ReviewPrefix != "" && (!validBranch(remote.ReviewPrefix) || !filepath.IsAbs(remote.PublishTokenFile) || remote.Username == "")) {
 		return nil, errors.New("review publishing requires a branch prefix, username, and absolute write-token file path")
 	}
+	var roots *x509.CertPool
+	var caPEM []byte
+	if remote.CAFile != "" {
+		caPEM, err = readGitCA(remote.CAFile)
+		if err != nil {
+			return nil, err
+		}
+		roots = x509.NewCertPool()
+		if !roots.AppendCertsFromPEM(caPEM) {
+			return nil, errors.New("Git CA file has no valid certificates")
+		}
+	}
 	port := repo.Port()
 	if port == "" {
 		port = "443"
@@ -101,7 +116,7 @@ func makeRemoteProbe(remote Remote) (*remoteProbe, error) {
 	client := &http.Client{
 		Timeout: 15 * time.Second,
 		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12},
+			TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots},
 			DialContext: func(ctx context.Context, network, host string) (net.Conn, error) {
 				// Connect only to the registered IP. TLS still validates the approved URL hostname.
 				if host != authority {
@@ -117,7 +132,27 @@ func makeRemoteProbe(remote Remote) (*remoteProbe, error) {
 		},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	return &remoteProbe{repo: repo, target: target, http: client, username: remote.Username, tokenFile: remote.TokenFile, reviewPrefix: remote.ReviewPrefix, publishTokenFile: remote.PublishTokenFile}, nil
+	return &remoteProbe{repo: repo, caPEM: caPEM, target: target, http: client, username: remote.Username, tokenFile: remote.TokenFile, reviewPrefix: remote.ReviewPrefix, publishTokenFile: remote.PublishTokenFile}, nil
+}
+
+func readGitCA(name string) ([]byte, error) {
+	if !filepath.IsAbs(name) || filepath.Clean(name) != name {
+		return nil, errors.New("Git CA requires a canonical absolute file path")
+	}
+	file, err := os.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, errors.New("could not open Git CA file")
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > 1<<20 {
+		return nil, errors.New("Git CA must be a bounded regular file")
+	}
+	value, err := io.ReadAll(io.LimitReader(file, 1<<20+1))
+	if err != nil || int64(len(value)) != info.Size() {
+		return nil, errors.New("could not read Git CA file")
+	}
+	return value, nil
 }
 
 func gitRepositoryURL(raw string) (*url.URL, error) {
