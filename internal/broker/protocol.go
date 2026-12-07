@@ -274,8 +274,12 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		if !ok {
 			return
 		}
-		writeBrokerJSON(w, syncReadiness{Ready: site.Source != "" && site.Remote != nil &&
-			engine.SyncArtifacts != "" && safeArtifactRoot(engine.SyncArtifacts) == nil && safeDirectory(site.Source) == nil})
+		ready := syncReadiness{Ready: site.Source != "" && site.Remote != nil &&
+			engine.SyncArtifacts != "" && safeArtifactRoot(engine.SyncArtifacts) == nil && safeDirectory(site.Source) == nil}
+		if ready.Ready {
+			ready.ReviewPrefix = probes[site.ID].reviewPrefix
+		}
+		writeBrokerJSON(w, ready)
 	})
 	handle(syncPreviewRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
 		var input syncPreviewRequest
@@ -461,6 +465,28 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 			return
 		}
 		writeBrokerJSON(w, result)
+	})
+	handle(reviewArtifactRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
+		var input stagingBundleRequest
+		if err := decode(bytes.NewReader(data), &input); err != nil || !syncKey.MatchString(input.Key) ||
+			!validObjectID(input.Base) || (input.Commit != "" && !validObjectID(input.Commit)) {
+			http.Error(w, "Invalid review artifact request", http.StatusBadRequest)
+			return
+		}
+		site, ok := siteFor(w, input.request)
+		if !ok {
+			return
+		}
+		if err := safeArtifactRoot(engine.SyncArtifacts); err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		saved, err := readNamedSyncArtifact(engine.SyncArtifacts, input.Key, site.ID, input.Base, assembledBundleName)
+		if err != nil || saved.Commit != input.Commit {
+			http.NotFound(w, r)
+			return
+		}
+		writeBrokerJSON(w, struct{}{})
 	})
 	return mux, nil
 }

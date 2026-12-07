@@ -144,6 +144,7 @@
 {{if .Inspection}}
 {{if or (eq .Inspection.State "queued") (eq .Inspection.State "running") (eq .Inspection.State "paused") (eq .Inspection.State "pausing") (eq .Inspection.State "cancelling")}}
 <a class="button secondary" href="/sites/{{.SiteInfo.ID}}#staging-inspection">{{template "icon" "check"}}Refresh status</a>
+{{if .Inspection.ReviewApproval}}<button type="button" data-dialog="approve-review">{{template "icon" "check"}}Approve review branch</button>{{end}}
 {{if ne .Inspection.State "cancelling"}}<button class="secondary" type="button" data-dialog="cancel-inspection">{{template "icon" "close"}}Cancel</button>{{end}}
 {{else if or .InspectionEnabled .VisualEnabled}}<button type="button" data-dialog="start-inspection">{{template "icon" "check"}}Run inspection</button>{{end}}
 {{else if or .InspectionEnabled .VisualEnabled}}<button type="button" data-dialog="start-inspection">{{template "icon" "check"}}Run inspection</button>{{end}}
@@ -155,7 +156,7 @@
 {{else if and (not .InspectionEnabled) (not .Inspection)}}<p>Enable maintenance for this client and site to run an inspection.</p>{{end}}
 {{with .Inspection}}
 {{template "inspection-result" .}}
-{{if and $.InspectionBroker .HasAssembledBundle (eq .State "completed")}}
+{{if and $.InspectionBroker .HasAssembledBundle (or (eq .State "completed") .ReviewApproval)}}
 <p><a class="button secondary" href="/sites/{{$.SiteInfo.ID}}/inspection/{{.ID}}/updates-bundle">{{template "icon" "download"}}Download updates bundle</a></p>
 {{else if and $.InspectionBroker (not .AssembledPaths) .StagingPrepared (gt .StagingChanged 0) (eq .State "completed")}}
 <p><a class="button secondary" href="/sites/{{$.SiteInfo.ID}}/inspection/{{.ID}}/bundle">{{template "icon" "download"}}Download staging bundle</a></p>
@@ -169,7 +170,7 @@
 {{range .}}
 <details><summary>{{.QueuedAt.Format "Jan 2, 2006 15:04:05 MST"}} · {{if .Malware}}Filesystem malware scan{{else if .Visual}}Visual check{{else if .SyncPreparation}}Production sync preparation{{else if .Preflight}}Maintenance preflight{{else}}Inspection{{end}} · {{.State}}</summary>
 {{template "inspection-result" .}}
-{{if and $.InspectionBroker .HasAssembledBundle (eq .State "completed")}}
+{{if and $.InspectionBroker .HasAssembledBundle (or (eq .State "completed") .ReviewApproval)}}
 <p><a class="button secondary" href="/sites/{{$.SiteInfo.ID}}/inspection/{{.ID}}/updates-bundle">{{template "icon" "download"}}Download updates bundle</a></p>
 {{else if and $.InspectionBroker (not .AssembledPaths) .StagingPrepared (gt .StagingChanged 0) (eq .State "completed")}}
 <p><a class="button secondary" href="/sites/{{$.SiteInfo.ID}}/inspection/{{.ID}}/bundle">{{template "icon" "download"}}Download staging bundle</a></p>
@@ -203,11 +204,23 @@
 <button class="secondary" name="action" value="prepare-and-scan" type="submit">{{template "icon" "check"}}Prepare and scan staging</button>
 <button class="secondary" name="action" value="prepare-core" type="submit">{{template "icon" "check"}}Prepare core update</button>
 <button class="secondary" name="action" value="prepare-packages" type="submit">{{template "icon" "check"}}Prepare registered updates</button>
-<button class="secondary" name="action" value="prepare-packages-scan" type="submit">{{template "icon" "check"}}Prepare and scan registered updates</button>{{end}}
+<button class="secondary" name="action" value="prepare-packages-scan" type="submit">{{template "icon" "check"}}Prepare and scan registered updates</button>
+<button class="secondary" name="action" value="prepare-review" type="submit">{{template "icon" "check"}}Prepare for review branch</button>{{end}}
 {{if .VisualEnabled}}<button name="action" value="visual" type="submit">{{template "icon" "check"}}Queue visual check</button>{{end}}
 </form>
 </dialog>
 {{end}}
+{{if .Inspection}}{{if .Inspection.ReviewApproval}}
+<dialog id="approve-review" aria-labelledby="approve-review-title">
+<header class="panel-heading"><h2 id="approve-review-title">Approve review branch</h2>{{template "dialog-close"}}</header>
+<p>Publish the prepared update bundle to the configured review branch after the broker rechecks it.</p>
+<form method="post" action="/sites/{{.SiteInfo.ID}}/inspection">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="run" value="{{.Inspection.ID}}">
+<button name="action" value="approve-review" type="submit">{{template "icon" "check"}}Approve publishing</button>
+</form>
+</dialog>
+{{end}}{{end}}
 {{if .Inspection}}
 <dialog id="cancel-inspection" aria-labelledby="cancel-inspection-title">
 <header class="panel-heading"><h2 id="cancel-inspection-title">Cancel staging check</h2>{{template "dialog-close"}}</header>
@@ -245,6 +258,7 @@
 {{end}}
 {{with .ThemesChanged}}<dt>Theme update bundle</dt><dd>Changed paths · {{.}}</dd>{{end}}
 {{with .PluginsChanged}}<dt>Plugin update bundle</dt><dd>Changed paths · {{.}}</dd>{{end}}
+{{if .PublishedBranch}}<dt>Published review branch</dt><dd><code>{{.PublishedBranch}}</code></dd>{{end}}
 {{with .AssembledPaths}}<dt>Final update bundle</dt><dd>Net changed paths · {{.}}</dd>{{end}}
 {{with .MalwareSummary}}
 <dt>Malware scan</dt><dd>

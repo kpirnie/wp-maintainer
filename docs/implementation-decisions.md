@@ -147,7 +147,7 @@ The broker can apply a saved production bundle to the pinned staging base in a d
 
 ## Publish a review branch
 
-Review publishing is opt-in through the broker remote’s review_prefix and publish_token_file settings. Use a dedicated write credential and a prefix that does not deploy anything. The broker checks the saved assembled bundle, verifies the approved repository and original staging head, then creates a dated branch in the configured prefix. Its create-only lease never replaces an existing ref. The broker confirms the final remote head before reporting success. The site approval action and queued publication stage are still pending.
+Review publishing is opt-in through the broker remote’s review_prefix and publish_token_file settings. Use a dedicated write credential and a prefix that does not deploy anything. The broker checks the saved assembled bundle, verifies the approved repository and original staging head, then creates a dated branch in the configured prefix. Its create-only lease never replaces an existing ref. The broker confirms the final remote head before reporting success. Site managers can select Prepare for review branch. The run requires a passing post-update scan and pauses after assembling its update bundle. A manager can download it to review, and the broker checks the exact saved receipt again before approval releases publishing.
 
 ## Prepare a WordPress core update
 

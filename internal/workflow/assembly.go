@@ -38,7 +38,10 @@ func (q *Queue) AssembledBundleForRun(ctx context.Context, actorID, siteID, runI
 	err = tx.QueryRowContext(ctx, `
 		SELECT r.workspace, p.staging_base, p.prepared_commit, p.artifact_key
 		FROM runs r JOIN assembled_updates p ON p.run_id = r.id
-		WHERE r.id = ? AND r.site_id = ? AND r.status = 'completed' AND p.changed_paths > 0`, runID, siteID).
+		WHERE r.id = ? AND r.site_id = ? AND p.changed_paths > 0 AND (r.status = 'completed' OR
+			(r.status = 'paused' AND r.pause_reason = 'approval' AND EXISTS (
+				SELECT 1 FROM run_steps s JOIN run_steps next ON next.run_id = s.run_id AND next.position = s.position + 1
+				WHERE s.run_id = r.id AND s.position = r.current_step AND s.name = 'assemble_updates' AND next.name = 'publish_review')))`, runID, siteID).
 		Scan(&bundle.Workspace, &bundle.Base, &bundle.Commit, &bundle.Key)
 	if err != nil {
 		return StagingBundle{}, err

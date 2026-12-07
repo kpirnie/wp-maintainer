@@ -24,7 +24,8 @@ const syncReadyRoute = "/v1/files/sync-ready"
 var syncKey = regexp.MustCompile("^[a-f0-9]{48}$")
 
 type syncReadiness struct {
-	Ready bool `json:"ready"`
+	ReviewPrefix string `json:"review_prefix,omitempty"`
+	Ready        bool   `json:"ready"`
 }
 
 // SyncReady checks whether the broker has the inputs needed to prepare a production bundle.
@@ -32,6 +33,13 @@ func (c *Client) SyncReady(ctx context.Context, siteID int64, path string) (bool
 	var result syncReadiness
 	err := c.call(ctx, syncReadyRoute, request{SiteID: siteID, Path: path}, &result)
 	return result.Ready, err
+}
+
+// ReviewReady checks that review publishing is enabled for the site's updates namespace.
+func (c *Client) ReviewReady(ctx context.Context, siteID int64, path, prefix string) (bool, error) {
+	var result syncReadiness
+	err := c.call(ctx, syncReadyRoute, request{SiteID: siteID, Path: path}, &result)
+	return result.Ready && prefix != "" && result.ReviewPrefix == prefix, err
 }
 
 type syncPreviewRequest struct {

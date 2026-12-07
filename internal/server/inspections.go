@@ -55,10 +55,10 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 	}
 	var err error
 	switch r.PostForm.Get("action") {
-	case "start", "preflight", "visual", "malware", "prepare-sync", "prepare-and-scan", "prepare-core", "prepare-packages", "prepare-packages-scan":
+	case "start", "preflight", "visual", "malware", "prepare-sync", "prepare-and-scan", "prepare-core", "prepare-packages", "prepare-packages-scan", "prepare-review":
 		stage := workflow.StagingInspection
 		switch r.PostForm.Get("action") {
-		case "preflight", "prepare-sync", "prepare-and-scan", "prepare-core", "prepare-packages", "prepare-packages-scan":
+		case "preflight", "prepare-sync", "prepare-and-scan", "prepare-core", "prepare-packages", "prepare-packages-scan", "prepare-review":
 			stage = workflow.MaintenancePreflight
 		case "malware":
 			stage = workflow.MalwareInspection
@@ -80,7 +80,7 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 				err = workflow.ErrConfigurationChanged
 			} else {
 				steps := []workflow.Step{{Name: stage}}
-				if action := r.PostForm.Get("action"); action == "prepare-sync" || action == "prepare-and-scan" || action == "prepare-core" || (action == "prepare-packages" || action == "prepare-packages-scan") {
+				if action := r.PostForm.Get("action"); action == "prepare-sync" || action == "prepare-and-scan" || action == "prepare-core" || (action == "prepare-packages" || action == "prepare-packages-scan" || action == "prepare-review") {
 					probe, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 					ready, probeErr := s.broker.SyncReady(probe, site.ID, config.Workspace)
 					cancel()
@@ -92,11 +92,20 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 						http.Error(w, "Register the production snapshot, Git remote, and sync artifact directory in the broker first", http.StatusConflict)
 						return
 					}
+					if action == "prepare-review" {
+						probe, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+						allowed, probeErr := s.broker.ReviewReady(probe, site.ID, config.Workspace, config.UpdatesPrefix)
+						cancel()
+						if probeErr != nil || !allowed {
+							http.Error(w, "Enable review publishing for the site's updates prefix in the broker", http.StatusConflict)
+							return
+						}
+					}
 					steps = append(steps, workflow.Step{Name: workflow.PrepareProductionSync}, workflow.Step{Name: workflow.PrepareStagingSync})
 					if action == "prepare-and-scan" {
 						steps = append(steps, workflow.Step{Name: workflow.PreUpdateScan})
 					}
-					if action == "prepare-core" || (action == "prepare-packages" || action == "prepare-packages-scan") {
+					if action == "prepare-core" || (action == "prepare-packages" || action == "prepare-packages-scan" || action == "prepare-review") {
 						probe, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 						release, probeErr := s.broker.CorePackageInfo(probe, site.ID, config.Workspace)
 						cancel()
@@ -112,7 +121,7 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 							steps = append(steps, workflow.Step{Name: workflow.UpdateCore})
 						}
 					}
-					if action == "prepare-packages" || action == "prepare-packages-scan" {
+					if action == "prepare-packages" || action == "prepare-packages-scan" || action == "prepare-review" {
 						for _, target := range []struct{ kind, stage string }{{"theme", workflow.UpdateThemes}, {"plugin", workflow.UpdatePlugins}} {
 							probe, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 							packages, probeErr := s.broker.ComponentPackages(probe, site.ID, config.Workspace, target.kind)
@@ -129,10 +138,13 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 							http.Error(w, "Register a WordPress update package in the broker first", http.StatusConflict)
 							return
 						}
-						if action == "prepare-packages-scan" {
+						if action == "prepare-packages-scan" || action == "prepare-review" {
 							steps = append(steps, workflow.Step{Name: workflow.PostUpdateScan})
 						}
-						steps = append(steps, workflow.Step{Name: workflow.AssembleUpdates})
+						steps = append(steps, workflow.Step{Name: workflow.AssembleUpdates, ApprovalRequired: action == "prepare-review"})
+						if action == "prepare-review" {
+							steps = append(steps, workflow.Step{Name: workflow.PublishReview})
+						}
 					}
 				}
 				_, err = s.inspections.Enqueue(r.Context(), actor.ID, workflow.Plan{
@@ -141,6 +153,26 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 				})
 			}
 		}
+	case "approve-review":
+		runID, parseErr := strconv.ParseInt(r.PostForm.Get("run"), 10, 64)
+		if s.broker == nil || parseErr != nil || runID <= 0 {
+			err = workflow.ErrTransition
+			break
+		}
+		var bundle workflow.StagingBundle
+		var attemptID int64
+		bundle, attemptID, err = s.inspections.ReviewApprovalInput(r.Context(), actor.ID, site.ID, runID)
+		if err != nil {
+			break
+		}
+		probe, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		verifyErr := s.broker.VerifyReviewArtifact(probe, site.ID, bundle.Workspace, bundle.Base, bundle.Commit, bundle.Key)
+		cancel()
+		if verifyErr != nil {
+			http.Error(w, "The saved update bundle could not be verified", http.StatusConflict)
+			return
+		}
+		err = s.inspections.ApproveVerified(r.Context(), actor.ID, runID, attemptID)
 	case "cancel":
 		var run *workflow.InspectionRun
 		run, err = s.inspections.LatestInspection(r.Context(), actor.ID, site.ID)

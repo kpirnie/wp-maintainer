@@ -16,6 +16,7 @@ import (
 )
 
 const publishReviewRoute = "/v1/files/publish-review"
+const reviewArtifactRoute = "/v1/files/review-artifact"
 
 type reviewRequest struct {
 	stagingBundleRequest
@@ -172,4 +173,12 @@ func (c *Client) PublishReview(ctx context.Context, siteID int64, path, base, co
 		Branch: branch, Production: production, Staging: staging, Remote: remote,
 	}, &result)
 	return result, err
+}
+
+// VerifyReviewArtifact verifies the exact saved bundle receipt before approval.
+func (c *Client) VerifyReviewArtifact(ctx context.Context, siteID int64, path, base, commit, key string) error {
+	var result struct{}
+	return c.call(ctx, reviewArtifactRoute, stagingBundleRequest{
+		request: request{SiteID: siteID, Path: path}, Base: base, Commit: commit, Key: key,
+	}, &result)
 }

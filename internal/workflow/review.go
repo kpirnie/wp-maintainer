@@ -4,7 +4,11 @@
 
 package workflow
 
-import "context"
+import (
+	"context"
+	"database/sql"
+	"errors"
+)
 
 // ReviewInput identifies the approved artifact and preflight branch choices.
 type ReviewInput struct {
@@ -50,4 +54,34 @@ func (q *Queue) SaveReviewPublication(ctx context.Context, attemptID int64, bran
 		FROM run_attempts a JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
 		JOIN assembled_updates b ON b.run_id = a.run_id AND b.prepared_commit = ?
 		WHERE a.id = ? AND a.status = 'running' AND s.name = ?`, branch, commit, attemptID, PublishReview))
+}
+
+// ReviewApprovalInput resolves a paused site's exact successful assembly attempt for revalidation.
+func (q *Queue) ReviewApprovalInput(ctx context.Context, actorID, siteID, runID int64) (StagingBundle, int64, error) {
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return StagingBundle{}, 0, err
+	}
+	defer tx.Rollback()
+	if err := authorize(ctx, tx, actorID, siteID); err != nil {
+		return StagingBundle{}, 0, err
+	}
+	var bundle StagingBundle
+	var attempt int64
+	err = tx.QueryRowContext(ctx, `
+		SELECT r.workspace, b.staging_base, b.prepared_commit, b.artifact_key, a.id
+		FROM runs r JOIN assembled_updates b ON b.run_id = r.id
+		JOIN run_steps s ON s.run_id = r.id AND s.position = r.current_step AND s.name = ? AND s.approval_required = 1
+		JOIN run_steps next ON next.run_id = r.id AND next.position = s.position + 1 AND next.name = ?
+		JOIN run_attempts a ON a.run_id = r.id AND a.step = s.position AND a.status = 'succeeded'
+		WHERE r.id = ? AND r.site_id = ? AND r.status = 'paused' AND r.pause_reason = 'approval'
+		ORDER BY a.id DESC LIMIT 1`, AssembleUpdates, PublishReview, runID, siteID).
+		Scan(&bundle.Workspace, &bundle.Base, &bundle.Commit, &bundle.Key, &attempt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return StagingBundle{}, 0, ErrTransition
+	}
+	if err != nil {
+		return StagingBundle{}, 0, err
+	}
+	return bundle, attempt, tx.Commit()
 }
