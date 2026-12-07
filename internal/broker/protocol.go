@@ -436,6 +436,32 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		}
 		writeBrokerJSON(w, result)
 	})
+	handle(publishReviewRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
+		var input reviewRequest
+		if err := decode(bytes.NewReader(data), &input); err != nil || !validObjectID(input.Base) ||
+			!validObjectID(input.Commit) || !syncKey.MatchString(input.Key) ||
+			!validUpdatesBranch(input.Branch) || input.Branch == "" ||
+			!validBranches(input.Production, input.Staging) || !gitRemoteName.MatchString(input.Remote) {
+			http.Error(w, "Invalid review publishing request", http.StatusBadRequest)
+			return
+		}
+		site, ok := siteFor(w, input.request)
+		if !ok {
+			return
+		}
+		probe := probes[site.ID]
+		if probe == nil || probe.reviewPrefix == "" {
+			http.Error(w, "Review publishing is disabled", http.StatusConflict)
+			return
+		}
+		result, err := engine.publishReview(r.Context(), site, probe, input)
+		if err != nil {
+			log.Printf("broker review publishing for site %d: %v", site.ID, err)
+			http.Error(w, "Review publication could not be confirmed", http.StatusBadGateway)
+			return
+		}
+		writeBrokerJSON(w, result)
+	})
 	return mux, nil
 }
 

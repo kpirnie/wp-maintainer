@@ -36,10 +36,12 @@ var gitRemoteName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$`)
 
 // Remote binds an optional Git HTTPS endpoint to an operator-approved address.
 type Remote struct {
-	URL       string `json:"url"`
-	Address   string `json:"address"`
-	Username  string `json:"username,omitempty"`
-	TokenFile string `json:"token_file,omitempty"`
+	ReviewPrefix     string `json:"review_prefix,omitempty"`
+	PublishTokenFile string `json:"publish_token_file,omitempty"`
+	URL              string `json:"url"`
+	Address          string `json:"address"`
+	Username         string `json:"username,omitempty"`
+	TokenFile        string `json:"token_file,omitempty"`
 }
 
 // RefCheck shows the advertised commits for the requested branch heads.
@@ -63,10 +65,11 @@ type refRequest struct {
 }
 
 type remoteProbe struct {
-	repo                *url.URL
-	target              string
-	http                *http.Client
-	username, tokenFile string
+	repo                           *url.URL
+	target                         string
+	http                           *http.Client
+	username, tokenFile            string
+	reviewPrefix, publishTokenFile string
 }
 
 func makeRemoteProbe(remote Remote) (*remoteProbe, error) {
@@ -83,6 +86,10 @@ func makeRemoteProbe(remote Remote) (*remoteProbe, error) {
 		return nil, errors.New("Git remote credentials require a username and absolute token file path")
 	}
 
+	if (remote.ReviewPrefix == "") != (remote.PublishTokenFile == "") ||
+		(remote.ReviewPrefix != "" && (!validBranch(remote.ReviewPrefix) || !filepath.IsAbs(remote.PublishTokenFile) || remote.Username == "")) {
+		return nil, errors.New("review publishing requires a branch prefix, username, and absolute write-token file path")
+	}
 	port := repo.Port()
 	if port == "" {
 		port = "443"
@@ -109,7 +116,7 @@ func makeRemoteProbe(remote Remote) (*remoteProbe, error) {
 		},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	return &remoteProbe{repo: repo, target: target, http: client, username: remote.Username, tokenFile: remote.TokenFile}, nil
+	return &remoteProbe{repo: repo, target: target, http: client, username: remote.Username, tokenFile: remote.TokenFile, reviewPrefix: remote.ReviewPrefix, publishTokenFile: remote.PublishTokenFile}, nil
 }
 
 func gitRepositoryURL(raw string) (*url.URL, error) {
