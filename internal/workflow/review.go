@@ -85,3 +85,33 @@ func (q *Queue) ReviewApprovalInput(ctx context.Context, actorID, siteID, runID 
 	}
 	return bundle, attempt, tx.Commit()
 }
+
+func (q *Queue) recoverReviewPublications(ctx context.Context) error {
+	rows, err := q.db.QueryContext(ctx, `
+		SELECT a.id FROM run_attempts a JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
+		JOIN assembled_updates b ON b.run_id = a.run_id
+		LEFT JOIN review_publications p ON p.run_id = a.run_id AND p.commit_hash = b.prepared_commit
+		WHERE a.status = 'unknown' AND s.name = ? AND p.run_id IS NOT NULL
+		ORDER BY a.id`, PublishReview)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var confirmed []int64
+	for rows.Next() {
+		var attempt int64
+		if err := rows.Scan(&attempt); err != nil {
+			return err
+		}
+		confirmed = append(confirmed, attempt)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, attempt := range confirmed {
+		if err := q.Resolve(ctx, attempt, Succeeded); err != nil {
+			return err
+		}
+	}
+	return nil
+}

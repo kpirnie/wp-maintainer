@@ -117,6 +117,11 @@ func (d *Dispatcher) Run(ctx context.Context, stateDir string) error {
 			return fmt.Errorf("recover assembled updates: %w", err)
 		}
 	}
+	if _, ok := d.stages[PublishReview]; ok {
+		if err := d.queue.recoverReviewPublications(ctx); err != nil {
+			return fmt.Errorf("recover review publications: %w", err)
+		}
+	}
 	ctx, stop := context.WithCancel(ctx)
 	var tasks sync.WaitGroup
 	defer func() { stop(); tasks.Wait() }()
