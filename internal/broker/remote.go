@@ -46,6 +46,7 @@ type Remote struct {
 
 // RefCheck shows the advertised commits for the requested branch heads.
 type RefCheck struct {
+	updatesHead   string
 	Failed        bool   `json:"failed,omitempty"`
 	LocalUpdates  string `json:"local_updates,omitempty"`
 	RemoteUpdates string `json:"remote_updates,omitempty"`
@@ -296,6 +297,12 @@ func readAdvertisement(r *bufio.Reader, production, staging, updates string) (Re
 				return RefCheck{}, errors.New("invalid conflicting Git branch advertisement")
 			}
 			refs.RemoteUpdates = "exists"
+			if name == "refs/heads/"+updates {
+				if refs.updatesHead != "" {
+					return RefCheck{}, errors.New("duplicate updates branch advertisement")
+				}
+				refs.updatesHead = object
+			}
 		}
 		var target *string
 		switch name {

@@ -16,6 +16,7 @@ import (
 )
 
 const publishReviewRoute = "/v1/files/publish-review"
+const reviewStatusRoute = "/v1/files/review-status"
 const reviewArtifactRoute = "/v1/files/review-artifact"
 
 type reviewRequest struct {
@@ -181,4 +182,18 @@ func (c *Client) VerifyReviewArtifact(ctx context.Context, siteID int64, path, b
 	return c.call(ctx, reviewArtifactRoute, stagingBundleRequest{
 		request: request{SiteID: siteID, Path: path}, Base: base, Commit: commit, Key: key,
 	}, &result)
+}
+
+type reviewStatus struct {
+	Confirmed bool `json:"confirmed"`
+}
+
+// ConfirmReviewBranch checks the approved commit against a fresh read-only Git advertisement.
+func (c *Client) ConfirmReviewBranch(ctx context.Context, siteID int64, path, commit, branch, production, staging, remote string) (bool, error) {
+	var result reviewStatus
+	err := c.call(ctx, reviewStatusRoute, reviewRequest{
+		stagingBundleRequest: stagingBundleRequest{request: request{SiteID: siteID, Path: path}, Commit: commit},
+		Branch:               branch, Production: production, Staging: staging, Remote: remote,
+	}, &result)
+	return result.Confirmed, err
 }

@@ -115,3 +115,63 @@ func (q *Queue) recoverReviewPublications(ctx context.Context) error {
 	}
 	return nil
 }
+
+// ReviewReconciliationInput reads the expected remote ref for an authorized uncertain publication.
+func (q *Queue) ReviewReconciliationInput(ctx context.Context, actorID, siteID, runID int64) (ReviewInput, int64, error) {
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return ReviewInput{}, 0, err
+	}
+	defer tx.Rollback()
+	if err := authorize(ctx, tx, actorID, siteID); err != nil {
+		return ReviewInput{}, 0, err
+	}
+	var input ReviewInput
+	var attempt int64
+	err = tx.QueryRowContext(ctx, `
+		SELECT r.workspace, b.prepared_commit, i.updates_branch, i.production_ref, i.staging_ref, c.git_remote, a.id
+		FROM runs r JOIN assembled_updates b ON b.run_id = r.id AND b.changed_paths > 0
+		JOIN site_configurations c ON c.site_id = r.site_id AND c.revision = r.configuration_revision
+		JOIN run_steps s ON s.run_id = r.id AND s.position = r.current_step AND s.name = ?
+		JOIN run_attempts a ON a.run_id = r.id AND a.step = s.position AND a.status = 'unknown'
+		JOIN run_attempts pre ON pre.run_id = r.id AND pre.step = 0 AND pre.status = 'succeeded'
+		JOIN staging_inspections i ON i.attempt_id = pre.id AND i.staging_head = b.staging_base
+		WHERE r.id = ? AND r.site_id = ? AND r.status = 'paused' AND r.pause_reason = 'reconciliation'`, PublishReview, runID, siteID).
+		Scan(&input.Workspace, &input.Commit, &input.Branch, &input.Production, &input.Staging, &input.Remote, &attempt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ReviewInput{}, 0, ErrTransition
+	}
+	if err != nil {
+		return ReviewInput{}, 0, err
+	}
+	return input, attempt, tx.Commit()
+}
+
+// RecordReconciledReview saves an observed receipt before resolving the uncertain attempt.
+func (q *Queue) RecordReconciledReview(ctx context.Context, actorID, siteID, attemptID int64, branch, commit string) error {
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := authorize(ctx, tx, actorID, siteID); err != nil {
+		return err
+	}
+	if err := requireAttemptUpdate(tx.ExecContext(ctx, `
+		INSERT INTO review_publications (run_id, branch, commit_hash)
+		SELECT r.id, ?, b.prepared_commit
+		FROM run_attempts a JOIN runs r ON r.id = a.run_id AND r.current_step = a.step
+		JOIN run_steps s ON s.run_id = r.id AND s.position = a.step AND s.name = ?
+		JOIN assembled_updates b ON b.run_id = r.id AND b.prepared_commit = ?
+		WHERE a.id = ? AND r.site_id = ? AND a.status = 'unknown'
+			AND r.status = 'paused' AND r.pause_reason = 'reconciliation'
+		ON CONFLICT(run_id) DO UPDATE SET branch = excluded.branch
+		WHERE branch = excluded.branch AND commit_hash = excluded.commit_hash`,
+		branch, PublishReview, commit, attemptID, siteID)); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return q.Resolve(ctx, attemptID, Succeeded)
+}

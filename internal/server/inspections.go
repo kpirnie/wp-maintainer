@@ -173,6 +173,26 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		err = s.inspections.ApproveVerified(r.Context(), actor.ID, runID, attemptID)
+	case "reconcile-review":
+		runID, parseErr := strconv.ParseInt(r.PostForm.Get("run"), 10, 64)
+		if s.broker == nil || parseErr != nil || runID <= 0 {
+			err = workflow.ErrTransition
+			break
+		}
+		input, attemptID, lookupErr := s.inspections.ReviewReconciliationInput(r.Context(), actor.ID, site.ID, runID)
+		if lookupErr != nil {
+			err = lookupErr
+			break
+		}
+		probe, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+		confirmed, verifyErr := s.broker.ConfirmReviewBranch(probe, site.ID, input.Workspace, input.Commit,
+			input.Branch, input.Production, input.Staging, input.Remote)
+		cancel()
+		if verifyErr != nil || !confirmed {
+			http.Error(w, "The approved commit could not be confirmed on the review branch. The run remains paused.", http.StatusConflict)
+			return
+		}
+		err = s.inspections.RecordReconciledReview(r.Context(), actor.ID, site.ID, attemptID, input.Branch, input.Commit)
 	case "cancel":
 		var run *workflow.InspectionRun
 		run, err = s.inspections.LatestInspection(r.Context(), actor.ID, site.ID)

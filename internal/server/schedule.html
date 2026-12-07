@@ -144,6 +144,7 @@
 {{if .Inspection}}
 {{if or (eq .Inspection.State "queued") (eq .Inspection.State "running") (eq .Inspection.State "paused") (eq .Inspection.State "pausing") (eq .Inspection.State "cancelling")}}
 <a class="button secondary" href="/sites/{{.SiteInfo.ID}}#staging-inspection">{{template "icon" "check"}}Refresh status</a>
+{{if .Inspection.ReviewReconciliation}}<button type="button" data-dialog="reconcile-review">{{template "icon" "check"}}Verify review branch</button>{{end}}
 {{if .Inspection.ReviewApproval}}<button type="button" data-dialog="approve-review">{{template "icon" "check"}}Approve review branch</button>{{end}}
 {{if ne .Inspection.State "cancelling"}}<button class="secondary" type="button" data-dialog="cancel-inspection">{{template "icon" "close"}}Cancel</button>{{end}}
 {{else if or .InspectionEnabled .VisualEnabled}}<button type="button" data-dialog="start-inspection">{{template "icon" "check"}}Run inspection</button>{{end}}
@@ -218,6 +219,17 @@
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <input type="hidden" name="run" value="{{.Inspection.ID}}">
 <button name="action" value="approve-review" type="submit">{{template "icon" "check"}}Approve publishing</button>
+</form>
+</dialog>
+{{end}}{{end}}
+{{if .Inspection}}{{if .Inspection.ReviewReconciliation}}
+<dialog id="reconcile-review" aria-labelledby="reconcile-review-title">
+<header class="panel-heading"><h2 id="reconcile-review-title">Verify review branch</h2>{{template "dialog-close"}}</header>
+<p>Check whether the remote review branch points to the approved commit.</p>
+<form method="post" action="/sites/{{.SiteInfo.ID}}/inspection">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="run" value="{{.Inspection.ID}}">
+<button name="action" value="reconcile-review" type="submit">{{template "icon" "check"}}Verify branch</button>
 </form>
 </dialog>
 {{end}}{{end}}

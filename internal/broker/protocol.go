@@ -488,6 +488,34 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		}
 		writeBrokerJSON(w, struct{}{})
 	})
+	handle(reviewStatusRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
+		var input reviewRequest
+		if err := decode(bytes.NewReader(data), &input); err != nil || !validObjectID(input.Commit) ||
+			input.Branch == "" || !validUpdatesBranch(input.Branch) ||
+			!validBranches(input.Production, input.Staging) || !gitRemoteName.MatchString(input.Remote) {
+			http.Error(w, "Invalid review status request", http.StatusBadRequest)
+			return
+		}
+		site, ok := siteFor(w, input.request)
+		if !ok {
+			return
+		}
+		probe := probes[site.ID]
+		prefix := input.Branch[:strings.LastIndexByte(input.Branch, '/')]
+		if probe == nil || prefix != probe.reviewPrefix ||
+			refsCollide(input.Branch, input.Production) || refsCollide(input.Branch, input.Staging) {
+			http.Error(w, "Review branch is outside the configured publishing scope", http.StatusConflict)
+			return
+		}
+		refs, err := probe.check(r.Context(), engine, site.Host, refRequest{
+			request: input.request, Remote: input.Remote, Production: input.Production, Staging: input.Staging, Updates: input.Branch,
+		})
+		if err != nil {
+			http.Error(w, "Review branch verification failed", http.StatusBadGateway)
+			return
+		}
+		writeBrokerJSON(w, reviewStatus{Confirmed: refs.updatesHead == input.Commit})
+	})
 	return mux, nil
 }
 
