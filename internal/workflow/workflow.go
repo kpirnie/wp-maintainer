@@ -101,10 +101,13 @@ const (
 // AssembleUpdates produces the final bundle for the verified update chain.
 const AssembleUpdates = "assemble_updates"
 
+// PublishReview publishes only an approved, scanned update bundle to a review branch.
+const PublishReview = "publish_review"
+
 var stageOrder = [...]string{
 	MaintenancePreflight, PrepareProductionSync, "production_sync", PrepareStagingSync, "stage_files", "refresh_database", "staging_health",
 	PreUpdateScan, UpdateCore, UpdateThemes, UpdatePlugins, "migrate_database",
-	"flush_caches", PostUpdateScan, AssembleUpdates, VerifyUpdates, "promote_staging", "public_staging_health",
+	"flush_caches", PostUpdateScan, AssembleUpdates, PublishReview, VerifyUpdates, "promote_staging", "public_staging_health",
 	"production_pr", "production_deploy", "production_health", "report",
 }
 
@@ -222,7 +225,11 @@ func validatePlan(plan Plan) error {
 		return fmt.Errorf("a maintenance plan must begin with preflight")
 	}
 	cursor := 0
-	for _, step := range plan.Steps {
+	for position, step := range plan.Steps {
+		if step.Name == PublishReview && (position < 2 || plan.Steps[position-1].Name != AssembleUpdates ||
+			!plan.Steps[position-1].ApprovalRequired || plan.Steps[position-2].Name != PostUpdateScan) {
+			return fmt.Errorf("review publication requires a post-update scan and approved assembly")
+		}
 		for cursor < len(stageOrder) && stageOrder[cursor] != step.Name {
 			cursor++
 		}

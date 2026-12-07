@@ -161,3 +161,15 @@ func publishReviewRef(git func(...string) ([]byte, error), endpoint string, inpu
 	}
 	return fmt.Errorf("could not verify review branch after push: %w", errors.Join(pushErr, err, errors.New("review commit not observed")))
 }
+
+// PublishReview requests create-only publication of the saved review bundle.
+func (c *Client) PublishReview(ctx context.Context, siteID int64, path, base, commit, key, branch, production, staging, remote string) (ReviewPublication, error) {
+	var result ReviewPublication
+	err := c.call(ctx, publishReviewRoute, reviewRequest{
+		stagingBundleRequest: stagingBundleRequest{
+			request: request{SiteID: siteID, Path: path}, Base: base, Commit: commit, Key: key,
+		},
+		Branch: branch, Production: production, Staging: staging, Remote: remote,
+	}, &result)
+	return result, err
+}
