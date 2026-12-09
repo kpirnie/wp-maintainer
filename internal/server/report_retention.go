@@ -6,12 +6,16 @@ package server
 
 import (
 	"bytes"
+	"database/sql"
 	_ "embed"
+	"encoding/hex"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 
+	"github.com/kpirnie/wp-maintainer/internal/auth"
 	"github.com/kpirnie/wp-maintainer/internal/inventory"
 	"github.com/kpirnie/wp-maintainer/internal/workflow"
 )
@@ -23,6 +27,7 @@ type reportRetentionPage struct {
 	Clients  []inventory.Client
 	ClientID int64
 	Before   string
+	CSRF     string
 	Preview  workflow.ReportRetentionPreview
 }
 
@@ -36,24 +41,16 @@ func (s *server) reportRetention(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	today := time.Now().UTC()
-	date := r.URL.Query().Get("before")
-	if date == "" {
-		date = today.AddDate(0, 0, -90).Format(time.DateOnly)
+	values := r.URL.Query()
+	if values.Get("before") == "" {
+		values.Set("before", time.Now().UTC().AddDate(0, 0, -90).Format(time.DateOnly))
 	}
-	before, err := time.Parse(time.DateOnly, date)
-	if err != nil || before.After(today) {
-		http.Error(w, "Choose a valid UTC cutoff date no later than today", http.StatusBadRequest)
+	clientID, before, err := reportRetentionFilter(values)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	page := reportRetentionPage{Before: date}
-	if raw := r.URL.Query().Get("client"); raw != "" {
-		page.ClientID, err = strconv.ParseInt(raw, 10, 64)
-		if err != nil || page.ClientID < 0 {
-			http.Error(w, "Invalid client", http.StatusBadRequest)
-			return
-		}
-	}
+	page := reportRetentionPage{ClientID: clientID, Before: before.Format(time.DateOnly), CSRF: s.csrfToken(w, r)}
 	if page.ClientID != 0 {
 		_, err := s.inventory.ClientDetails(r.Context(), actor.ID, page.ClientID)
 		if errors.Is(err, inventory.ErrForbidden) {
@@ -87,5 +84,64 @@ func (s *server) reportRetention(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if _, err := body.WriteTo(w); err != nil {
 		return
+	}
+}
+
+func reportRetentionFilter(values url.Values) (int64, time.Time, error) {
+	before, err := time.Parse(time.DateOnly, values.Get("before"))
+	if err != nil || before.After(time.Now().UTC()) {
+		return 0, time.Time{}, errors.New("Choose a valid UTC cutoff date no later than today")
+	}
+	var clientID int64
+	if raw := values.Get("client"); raw != "" {
+		clientID, err = strconv.ParseInt(raw, 10, 64)
+		if err != nil || clientID < 0 {
+			return 0, time.Time{}, errors.New("Invalid client")
+		}
+	}
+	return clientID, before, nil
+}
+
+func (s *server) purgeReports(w http.ResponseWriter, r *http.Request) {
+	actor, ok := s.requireAdmin(w, r)
+	if !ok {
+		return
+	}
+	if s.inspections == nil {
+		http.NotFound(w, r)
+		return
+	}
+	clientID, before, err := reportRetentionFilter(r.PostForm)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	selection := r.PostForm.Get("selection")
+	source := s.clientIP(r)
+	if decoded, err := hex.DecodeString(selection); err != nil || len(decoded) != 32 ||
+		r.PostForm.Get("confirm") != "yes" || source == nil {
+		http.Error(w, "Preview and confirm the report selection before purging", http.StatusBadRequest)
+		return
+	}
+	password := []byte(r.PostForm.Get("password"))
+	defer clear(password)
+	err = s.auth.AuthorizeAdminAction(r.Context(), source.String(), actor, password, r.PostForm.Get("factor"), func(tx *sql.Tx) error {
+		return workflow.PurgeReports(r.Context(), tx, actor.ID, clientID, before, selection)
+	})
+	switch {
+	case err == nil:
+		params := url.Values{"client": {strconv.FormatInt(clientID, 10)}, "before": {before.Format(time.DateOnly)}}
+		http.Redirect(w, r, "/reports/retention?"+params.Encode(), http.StatusSeeOther)
+	case errors.Is(err, auth.ErrCredentials):
+		http.Error(w, "The administrator password or fresh authenticator code was invalid", http.StatusUnauthorized)
+	case errors.Is(err, auth.ErrRateLimit):
+		w.Header().Set("Retry-After", "300")
+		http.Error(w, "Too many attempts. Try again in five minutes.", http.StatusTooManyRequests)
+	case errors.Is(err, workflow.ErrTransition):
+		http.Error(w, "The report selection changed. Preview the counts again before purging.", http.StatusConflict)
+	case errors.Is(err, workflow.ErrForbidden):
+		http.Error(w, "Access denied", http.StatusForbidden)
+	default:
+		s.internalError(w, err)
 	}
 }

@@ -183,7 +183,7 @@ After verifying a production release, select **Open completion report** on the r
 Use **Open updates audit** on a finished inspection with saved WordPress inventory. The audit records the observed staging inventory and aggregate differences from the production snapshot when that comparison was available. It does not infer available updates, license state, or deployment outcomes. Assigned readers can open and download the saved audit.
 New reports include the filesystem malware scan outcome when a saved scan passed and identifies the exact approved revision. Coverage limits are noted. Previously generated reports retain their saved content.
 Administrators and managers assigned to the client can open **Maintenance reports** from the client page. Select the inclusive UTC date range to view or download a summary of saved completion reports and audits. Site-only assignments continue to allow access to each assigned site’s report collection.
-Administrators can open **Report retention** from Accounts to preview the number of saved reports dated before a UTC cutoff, across all clients or one client.
+Administrators can open **Report retention** from Accounts to preview the number of saved reports dated before a UTC cutoff, across all clients or one client. After previewing the selection, confirm the purge with an administrator password and a fresh authenticator code. The purge records an audit event and leaves run history intact.
 
 ## Enable the Visual Regressor worker
 

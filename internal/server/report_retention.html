@@ -23,6 +23,18 @@
 <dt>Completion reports</dt><dd>{{.Preview.Completed}}</dd>
 <dt>Audit reports</dt><dd>{{.Preview.Audits}}</dd>
 </dl>
+{{if or .Preview.Completed .Preview.Audits}}
+<form method="post" action="/reports/retention">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="client" value="{{.ClientID}}">
+<input type="hidden" name="before" value="{{.Before}}">
+<input type="hidden" name="selection" value="{{.Preview.Selection}}">
+<label><input type="checkbox" name="confirm" value="yes" required> Permanently delete the saved reports in this preview</label>
+<label>Administrator password<input type="password" name="password" autocomplete="current-password" required></label>
+<label>Fresh authenticator code<input name="factor" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required></label>
+<button type="submit">Purge previewed reports</button>
+</form>
+{{end}}
 </section>
 </main>
 </body>
