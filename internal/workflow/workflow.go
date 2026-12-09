@@ -235,10 +235,14 @@ func validatePlan(plan Plan) error {
 		return fmt.Errorf("a maintenance plan must begin with preflight")
 	}
 	cursor := 0
+	baselineScan := false
 	for position, step := range plan.Steps {
-		if step.Name == PublishReview && (position < 2 || plan.Steps[position-1].Name != AssembleUpdates ||
+		if step.Name == PreUpdateScan {
+			baselineScan = true
+		}
+		if step.Name == PublishReview && (!baselineScan || position < 2 || plan.Steps[position-1].Name != AssembleUpdates ||
 			!plan.Steps[position-1].ApprovalRequired || plan.Steps[position-2].Name != PostUpdateScan) {
-			return fmt.Errorf("review publication requires a post-update scan and approved assembly")
+			return fmt.Errorf("review publication requires pre-update and post-update scans and approved assembly")
 		}
 		for cursor < len(stageOrder) && stageOrder[cursor] != step.Name {
 			cursor++

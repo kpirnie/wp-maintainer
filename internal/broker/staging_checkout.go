@@ -40,10 +40,22 @@ func (e Engine) scanRequest(ctx context.Context, site Site, input scannerChainRe
 		return malwarescanner.Result{}, err
 	}
 	defer os.RemoveAll(checkout)
+	head := input.Base
+	if input.Commit != "" {
+		head = input.Commit
+	}
 	if len(input.Layers) > 0 {
 		git := func(args ...string) ([]byte, error) { return e.runGitIn(prepare, site.Host, checkout, args...) }
 		if err := e.applyUpdateLayers(prepare, site.ID, checkout, input.scannerRequest, input.Layers, git); err != nil {
 			return malwarescanner.Result{}, err
+		}
+		output, err := git("rev-parse", "--verify", "HEAD")
+		if err != nil {
+			return malwarescanner.Result{}, err
+		}
+		head = strings.TrimSpace(string(output))
+		if !validObjectID(head) {
+			return malwarescanner.Result{}, errors.New("invalid prepared scan commit")
 		}
 		if err := os.RemoveAll(filepath.Join(checkout, ".git")); err != nil {
 			return malwarescanner.Result{}, err
@@ -54,6 +66,7 @@ func (e Engine) scanRequest(ctx context.Context, site Site, input scannerChainRe
 	if err == nil {
 		result.PreparedStaging = true
 		result.PreparedUpdates = len(input.Layers) > 0
+		result.PreparedCommit = head
 	}
 	return result, err
 }

@@ -21,6 +21,7 @@ type ReviewInput struct {
 // ReviewPublicationInput revalidates the exact assembly approval and preceding successful scan.
 func (q *Queue) ReviewPublicationInput(ctx context.Context, attemptID int64) (ReviewInput, error) {
 	var input ReviewInput
+	// Older saved scans verified the prepared chain before commit IDs were recorded.
 	err := q.db.QueryRowContext(ctx, `
 		SELECT r.workspace, b.staging_base, b.prepared_commit, b.artifact_key, b.changed_paths,
 			i.updates_branch, i.production_ref, i.staging_ref, c.git_remote, p.run_id IS NOT NULL
@@ -38,9 +39,17 @@ func (q *Queue) ReviewPublicationInput(ctx context.Context, attemptID int64) (Re
 		JOIN staging_inspections i ON i.attempt_id = pre.id AND i.staging_head = b.staging_base
 		LEFT JOIN review_publications p ON p.run_id = r.id
 		WHERE a.id = ? AND a.status = 'running' AND s.name = ?
+		AND (b.changed_paths = 0 OR json_type(m.summary, '$.PreparedCommit') IS NULL
+			OR json_extract(m.summary, '$.PreparedCommit') = b.prepared_commit)
+		AND NOT EXISTS (
+			SELECT 1 FROM run_steps baseline
+			WHERE baseline.run_id = r.id AND baseline.name = ? AND NOT EXISTS (
+				SELECT 1 FROM run_attempts checked JOIN malware_checks result ON result.attempt_id = checked.id
+				WHERE checked.run_id = r.id AND checked.step = baseline.position AND checked.status = 'succeeded'
+					AND result.passed = 1 AND json_extract(result.summary, '$.PreparedStaging') = 1))
 		AND EXISTS (SELECT 1 FROM run_events e
 			WHERE e.run_id = r.id AND e.attempt_id = assembled.id AND e.event = 'run.approve')`,
-		AssembleUpdates, PostUpdateScan, attemptID, PublishReview).
+		AssembleUpdates, PostUpdateScan, attemptID, PublishReview, PreUpdateScan).
 		Scan(&input.Workspace, &input.Base, &input.Commit, &input.Key, &input.Changed,
 			&input.Branch, &input.Production, &input.Staging, &input.Remote, &input.Published)
 	return input, err

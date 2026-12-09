@@ -274,6 +274,7 @@
 {{with .ThemesChanged}}<dt>Theme update bundle</dt><dd>Changed paths · {{.}}</dd>{{end}}
 {{with .PluginsChanged}}<dt>Plugin update bundle</dt><dd>Changed paths · {{.}}</dd>{{end}}
 {{if .PublishedBranch}}<dt>Published review branch</dt><dd><code>{{.PublishedBranch}}</code></dd>{{end}}
+{{if .PublishedCommit}}<dt>Published review commit</dt><dd><code>{{.PublishedCommit}}</code></dd>{{end}}
 {{with .AssembledPaths}}<dt>Final update bundle</dt><dd>Net changed paths · {{.}}</dd>{{end}}
 {{if .HealthEnvironment}}
 <dt>HTTP result</dt><dd>
@@ -287,6 +288,7 @@
 {{range .MalwareChecks}}
 <dt>{{.Label}}</dt><dd>
 {{with .Summary}}
+{{if .PreparedCommit}}<p>Scanned commit <code>{{.PreparedCommit}}</code></p>{{end}}
 {{if .PreparedUpdates}}<p>Scanned the prepared commit with all queued updates applied.</p>{{else if .PreparedStaging}}<p>Scanned the prepared staging commit.</p>{{end}}
 {{if eq .Execution "unavailable"}}The scanner did not return a validated report.
 {{else}}<p>Coverage {{.Execution}}{{if and .Incomplete (ne .Execution "incomplete")}} · Required coverage incomplete{{end}} · Findings {{.FindingStatus}}</p>
