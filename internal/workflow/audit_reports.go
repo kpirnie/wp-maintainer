@@ -1,0 +1,92 @@
+// WP Maintainer - WordPress maintenance orchestration.
+// Copyright (c) 2026 Kevin Pirnie <iam@kevinpirnie.com>
+// Licensed under the MIT License. See LICENSE for the full license text.
+
+package workflow
+
+import (
+	"context"
+	"time"
+
+	"github.com/kpirnie/wp-maintainer/internal/inventory"
+)
+
+// AuditReport captures WordPress inventory and the scope of any saved file comparison.
+type AuditReport struct {
+	RunID                                                  int64
+	SiteName, ClientName, CoreVersion                      string
+	InspectedAt                                            time.Time
+	Plugins, Themes                                        int
+	HasComparison                                          bool
+	FilesAdded, FilesModified, FilesRemoved, FilesReplaced int
+}
+
+// GenerateAuditReport saves the public inventory observations from a completed inspection attempt.
+func (q *Queue) GenerateAuditReport(ctx context.Context, actorID, siteID, runID int64) error {
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := authorize(ctx, tx, actorID, siteID); err != nil {
+		return err
+	}
+	result, err := tx.ExecContext(ctx, `
+		INSERT INTO audit_reports (run_id, site_id, site_name, client_name, inspected_at, core_version,
+			plugin_count, theme_count, comparison_recorded, files_added, files_modified, files_removed, files_replaced)
+		SELECT r.id, site.id, site.name, client.name, a.ended_at, i.core_version, i.plugin_count, i.theme_count,
+			i.comparison_state = 'compared', i.files_added, i.files_modified, i.files_removed, i.files_replaced
+		FROM runs r JOIN sites site ON site.id = r.site_id JOIN clients client ON client.id = site.client_id
+		JOIN run_steps step ON step.run_id = r.id AND step.position = 0 AND step.name IN (?, ?)
+		JOIN run_attempts a ON a.run_id = r.id AND a.step = 0 AND a.status IN ('succeeded', 'failed')
+		JOIN staging_inspections i ON i.attempt_id = a.id AND i.core_version <> ''
+		WHERE r.id = ? AND r.site_id = ? AND r.status IN ('failed', 'completed')
+		ORDER BY a.id DESC LIMIT 1
+		ON CONFLICT(run_id) DO NOTHING`, StagingInspection, MaintenancePreflight, runID, siteID)
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if count == 1 {
+		if err := event(ctx, tx, runID, actorID, 0, "report.audit_generated", time.Now().Unix()); err != nil {
+			return err
+		}
+	} else {
+		var exists bool
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM audit_reports WHERE run_id = ? AND site_id = ?)", runID, siteID).Scan(&exists); err != nil {
+			return err
+		}
+		if !exists {
+			return ErrTransition
+		}
+	}
+	return tx.Commit()
+}
+
+// AuditReport reads an existing snapshot for a site the actor can access.
+func (q *Queue) AuditReport(ctx context.Context, actorID, siteID, runID int64) (AuditReport, error) {
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return AuditReport{}, err
+	}
+	defer tx.Rollback()
+	if err := inventory.RequireSiteAccess(ctx, tx, actorID, siteID); err != nil {
+		return AuditReport{}, err
+	}
+	var report AuditReport
+	var inspected int64
+	err = tx.QueryRowContext(ctx, `
+		SELECT run_id, site_name, client_name, inspected_at, core_version, plugin_count, theme_count,
+			comparison_recorded, files_added, files_modified, files_removed, files_replaced
+		FROM audit_reports WHERE run_id = ? AND site_id = ?`, runID, siteID).
+		Scan(&report.RunID, &report.SiteName, &report.ClientName, &inspected, &report.CoreVersion,
+			&report.Plugins, &report.Themes, &report.HasComparison, &report.FilesAdded, &report.FilesModified, &report.FilesRemoved, &report.FilesReplaced)
+	if err != nil {
+		return AuditReport{}, err
+	}
+	report.InspectedAt = time.Unix(inspected, 0).UTC()
+	return report, tx.Commit()
+}

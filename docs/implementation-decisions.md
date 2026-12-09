@@ -180,6 +180,7 @@ For HTTPS endpoints protected by HTTP Basic Auth, set `username` and `password_f
 ## Share a completion report
 
 After verifying a production release, select **Open completion report** on the review run. The first request saves a snapshot of the site, client, verification time, and available package versions. Users with access to the site can open existing reports through **Maintenance reports** and download a standalone HTML copy.
+Use **Open updates audit** on a finished inspection with saved WordPress inventory. The audit records the observed staging inventory and aggregate differences from the production snapshot when that comparison was available. It does not infer available updates, license state, or deployment outcomes. Assigned readers can open and download the saved audit.
 New reports include the filesystem malware scan outcome when a saved scan passed and identifies the exact approved revision. Coverage limits are noted. Previously generated reports retain their saved content.
 Administrators and managers assigned to the client can open **Maintenance reports** from the client page. Select the inclusive UTC date range to view or download a summary of saved completion reports. Site-only assignments continue to allow access to each assigned site’s report collection.
 

@@ -158,6 +158,13 @@
 {{else if and (not .InspectionEnabled) (not .Inspection)}}<p>Enable maintenance for this client and site to run an inspection.</p>{{end}}
 {{with .Inspection}}
 {{template "inspection-result" .}}
+{{if .CanGenerateAudit}}
+<form method="post" action="/sites/{{$.SiteInfo.ID}}/inspection">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<input type="hidden" name="run" value="{{.ID}}">
+<button class="secondary" name="action" value="generate-audit-report" type="submit">Open updates audit</button>
+</form>
+{{end}}
 {{if .ProductionReleasedCommit}}
 <form method="post" action="/sites/{{$.SiteInfo.ID}}/inspection">
 <input type="hidden" name="csrf" value="{{$.CSRF}}">
@@ -196,6 +203,13 @@
 {{range .}}
 <details><summary>{{.QueuedAt.Format "Jan 2, 2006 15:04:05 MST"}} · {{if .HealthEnvironment}}{{.HealthEnvironment}} HTTP availability{{else if .Malware}}Filesystem malware scan{{else if .Visual}}Visual check{{else if .SyncPreparation}}Production sync preparation{{else if .Preflight}}Maintenance preflight{{else}}Inspection{{end}} · {{.State}}</summary>
 {{template "inspection-result" .}}
+{{if .CanGenerateAudit}}
+<form method="post" action="/sites/{{$.SiteInfo.ID}}/inspection">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<input type="hidden" name="run" value="{{.ID}}">
+<button class="secondary" name="action" value="generate-audit-report" type="submit">Open updates audit</button>
+</form>
+{{end}}
 {{if .ProductionReleasedCommit}}
 <form method="post" action="/sites/{{$.SiteInfo.ID}}/inspection">
 <input type="hidden" name="csrf" value="{{$.CSRF}}">

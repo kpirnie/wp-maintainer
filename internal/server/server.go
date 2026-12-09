@@ -131,6 +131,7 @@ func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Se
 	mux.HandleFunc("GET /sites/{id}/installation", s.installation)
 	mux.HandleFunc("GET /sites/{id}/reports", s.completionReports)
 	mux.HandleFunc("GET /sites/{id}/reports/{run}", s.completionReports)
+	mux.HandleFunc("GET /sites/{id}/reports/{report}/{run}", s.completionReports)
 	mux.HandleFunc("GET /clients/{id}/reports", s.clientCompletionReports)
 	mux.HandleFunc("POST /sites/{id}/git-preflight", s.gitPreflight)
 	mux.HandleFunc("GET /sites/{id}/inspection/{run}/updates-bundle", s.updatesBundleDownload)

@@ -6,6 +6,7 @@ package workflow
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"time"
@@ -125,8 +126,14 @@ func readCompletionReport(row interface{ Scan(...any) error }) (CompletionReport
 	return report, nil
 }
 
-// SiteCompletionReports lists completed reports in current site scope, newest run first.
-func (q *Queue) SiteCompletionReports(ctx context.Context, actorID, siteID, before int64) ([]CompletionReport, error) {
+// SiteReportEntry lists a run's available completion and audit reports.
+type SiteReportEntry struct {
+	RunID                  int64
+	CompletedAt, AuditedAt time.Time
+}
+
+// SiteReports lists saved reports in current site scope, newest run first.
+func (q *Queue) SiteReports(ctx context.Context, actorID, siteID, before int64) ([]SiteReportEntry, error) {
 	tx, err := q.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -136,20 +143,30 @@ func (q *Queue) SiteCompletionReports(ctx context.Context, actorID, siteID, befo
 		return nil, err
 	}
 	rows, err := tx.QueryContext(ctx, `
-		SELECT run_id, site_name, verified_at FROM completion_reports
-		WHERE site_id = ? AND (? = 0 OR run_id < ?) ORDER BY run_id DESC LIMIT 21`, siteID, before, before)
+		SELECT run_id, MAX(completed_at), MAX(audited_at) FROM (
+			SELECT run_id, verified_at AS completed_at, NULL AS audited_at FROM completion_reports
+			WHERE site_id = ?1 AND (?2 = 0 OR run_id < ?2)
+			UNION ALL
+			SELECT run_id, NULL, inspected_at FROM audit_reports
+			WHERE site_id = ?1 AND (?2 = 0 OR run_id < ?2)
+		) GROUP BY run_id ORDER BY run_id DESC LIMIT 21`, siteID, before)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var reports []CompletionReport
+	var reports []SiteReportEntry
 	for rows.Next() {
-		var report CompletionReport
-		var verified int64
-		if err := rows.Scan(&report.RunID, &report.SiteName, &verified); err != nil {
+		var report SiteReportEntry
+		var completed, audited sql.NullInt64
+		if err := rows.Scan(&report.RunID, &completed, &audited); err != nil {
 			return nil, err
 		}
-		report.VerifiedAt = time.Unix(verified, 0).UTC()
+		if completed.Valid {
+			report.CompletedAt = time.Unix(completed.Int64, 0).UTC()
+		}
+		if audited.Valid {
+			report.AuditedAt = time.Unix(audited.Int64, 0).UTC()
+		}
 		reports = append(reports, report)
 	}
 	if err := rows.Err(); err != nil {

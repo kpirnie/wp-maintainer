@@ -125,7 +125,10 @@ var completionReportsSchema string
 //go:embed migrations/038_completion_report_security.sql
 var completionReportSecuritySchema string
 
-var migrations = [...]string{accountsSchema, secretsSchema, authSchema, inventorySchema, workflowSchema, configurationSchema, schedulesSchema, lifecycleSchema, clientDetailsSchema, accountProfilesSchema, blackoutsSchema, resourceLimitsSchema, stagingInspectionsSchema, remoteGitInspectionSchema, stagingGitRelationSchema, updatesBranchInspectionSchema, maintenancePreflightSchema, productionComparisonSchema, productionComparisonPathsSchema, productionComparisonReportSchema, comparedCoreVersionsSchema, visualChecksSchema, visualCheckSummarySchema, malwareChecksSchema, syncPreparationsSchema, stagingPreparationSchema, corePreparationsSchema, componentPreparationSchema, assembledUpdatesSchema, reviewPublicationsSchema, healthChecksSchema, reviewStagingObservationsSchema, reviewDeploymentObservationsSchema, reviewStagingApprovalsSchema, reviewProductionHandoffsSchema, reviewProductionVerificationsSchema, completionReportsSchema, completionReportSecuritySchema}
+//go:embed migrations/039_audit_reports.sql
+var auditReportsSchema string
+
+var migrations = [...]string{accountsSchema, secretsSchema, authSchema, inventorySchema, workflowSchema, configurationSchema, schedulesSchema, lifecycleSchema, clientDetailsSchema, accountProfilesSchema, blackoutsSchema, resourceLimitsSchema, stagingInspectionsSchema, remoteGitInspectionSchema, stagingGitRelationSchema, updatesBranchInspectionSchema, maintenancePreflightSchema, productionComparisonSchema, productionComparisonPathsSchema, productionComparisonReportSchema, comparedCoreVersionsSchema, visualChecksSchema, visualCheckSummarySchema, malwareChecksSchema, syncPreparationsSchema, stagingPreparationSchema, corePreparationsSchema, componentPreparationSchema, assembledUpdatesSchema, reviewPublicationsSchema, healthChecksSchema, reviewStagingObservationsSchema, reviewDeploymentObservationsSchema, reviewStagingApprovalsSchema, reviewProductionHandoffsSchema, reviewProductionVerificationsSchema, completionReportsSchema, completionReportSecuritySchema, auditReportsSchema}
 
 func migrate(ctx context.Context, db *sql.DB) error {
 	// An immediate transaction serializes version discovery and schema changes.

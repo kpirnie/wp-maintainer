@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{if .Report}}Updates completed{{else}}Maintenance reports{{end}} · {{.Name}}</title>
+<title>{{if .Audit}}Updates audit{{else if .Report}}Updates completed{{else}}Maintenance reports{{end}} · {{.Name}}</title>
 {{if not .Download}}{{template "styles"}}{{end}}
 </head>
 <body>
@@ -13,12 +13,31 @@
 <nav class="actions" aria-label="Report navigation">
 {{if .ClientID}}<a class="button secondary" href="/clients/{{.ClientID}}">Back to client</a>
 {{if and .Reports (not .Message)}}<a class="button secondary" href="?from={{.From}}&amp;through={{.Through}}&amp;download=1">Download HTML</a>{{end}}
-{{else if .Report}}<a class="button secondary" href="/sites/{{.SiteID}}/reports">All maintenance reports</a>
+{{else if or .Report .Audit}}<a class="button secondary" href="/sites/{{.SiteID}}/reports">All maintenance reports</a>
 <a class="button secondary" href="?download=1">Download HTML</a>
 {{else}}<a class="button secondary" href="/sites/{{.SiteID}}">Back to site</a>{{end}}
 </nav>
 {{end}}
-{{if .Report}}
+{{if .Audit}}
+<h1>Updates audit</h1>
+<p>{{.Audit.SiteName}} · {{.Audit.ClientName}}</p>
+<p>Inventory observed on <time datetime="{{.Audit.InspectedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{.Audit.InspectedAt.Format "Jan 2, 2006 15:04 MST"}}</time>.</p>
+<h2>Staging inventory</h2>
+<dl class="profile">
+<dt>WordPress</dt><dd>{{.Audit.CoreVersion}}</dd>
+<dt>Installed plugins</dt><dd>{{.Audit.Plugins}}</dd>
+<dt>Installed themes</dt><dd>{{.Audit.Themes}}</dd>
+</dl>
+{{if .Audit.HasComparison}}
+<h2>Managed files compared with the production snapshot</h2>
+<dl class="profile">
+<dt>Added in production</dt><dd>{{.Audit.FilesAdded}}</dd>
+<dt>Modified in production</dt><dd>{{.Audit.FilesModified}}</dd>
+<dt>Removed in production</dt><dd>{{.Audit.FilesRemoved}}</dd>
+<dt>Replaced in production</dt><dd>{{.Audit.FilesReplaced}}</dd>
+</dl>
+{{end}}
+{{else if .Report}}
 <h1>Updates completed</h1>
 <p>{{.Report.SiteName}} · {{.Report.ClientName}}</p>
 {{template "completed-release" .Report}}
@@ -43,9 +62,12 @@
 {{else}}
 <h1>Maintenance reports</h1>
 <p>{{.Name}}</p>
-{{with .Reports}}
+{{with .Entries}}
 <ul>
-{{range .}}<li><a href="/sites/{{$.SiteID}}/reports/{{.RunID}}">Updates completed · <time datetime="{{.VerifiedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{.VerifiedAt.Format "Jan 2, 2006 15:04 MST"}}</time></a></li>{{end}}
+{{range .}}
+{{if not .CompletedAt.IsZero}}<li><a href="/sites/{{$.SiteID}}/reports/{{.RunID}}">Updates completed · <time datetime="{{.CompletedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{.CompletedAt.Format "Jan 2, 2006 15:04 MST"}}</time></a></li>{{end}}
+{{if not .AuditedAt.IsZero}}<li><a href="/sites/{{$.SiteID}}/reports/audit/{{.RunID}}">Updates audit · <time datetime="{{.AuditedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{.AuditedAt.Format "Jan 2, 2006 15:04 MST"}}</time></a></li>{{end}}
+{{end}}
 </ul>
 {{else}}<p>No reports are available.</p>{{end}}
 {{if .Before}}<a class="button secondary" href="?before={{.Before}}">Older reports</a>{{end}}

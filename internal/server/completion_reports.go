@@ -25,6 +25,8 @@ type completionReportPage struct {
 	SiteID        int64
 	Name          string
 	Report        *workflow.CompletionReport
+	Audit         *workflow.AuditReport
+	Entries       []workflow.SiteReportEntry
 	Reports       []workflow.CompletionReport
 	Before        int64
 	Download      bool
@@ -49,11 +51,23 @@ func (s *server) completionReports(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
-		report, err := s.inspections.CompletionReport(r.Context(), actor.ID, siteID, runID)
-		if !s.completionReportAccess(w, r, err) {
+		switch r.PathValue("report") {
+		case "":
+			report, err := s.inspections.CompletionReport(r.Context(), actor.ID, siteID, runID)
+			if !s.completionReportAccess(w, r, err) {
+				return
+			}
+			page.Name, page.Report = report.SiteName, &report
+		case "audit":
+			report, err := s.inspections.AuditReport(r.Context(), actor.ID, siteID, runID)
+			if !s.completionReportAccess(w, r, err) {
+				return
+			}
+			page.Name, page.Audit = report.SiteName, &report
+		default:
+			http.NotFound(w, r)
 			return
 		}
-		page.Name, page.Report = report.SiteName, &report
 		page.Download = r.URL.Query().Get("download") == "1"
 	} else {
 		var before int64
@@ -69,14 +83,14 @@ func (s *server) completionReports(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		page.Name = site.Name
-		page.Reports, err = s.inspections.SiteCompletionReports(r.Context(), actor.ID, siteID, before)
+		page.Entries, err = s.inspections.SiteReports(r.Context(), actor.ID, siteID, before)
 		if !s.completionReportAccess(w, r, err) {
 			return
 		}
 		const pageSize = 20
-		if len(page.Reports) > pageSize {
-			page.Reports = page.Reports[:pageSize]
-			page.Before = page.Reports[pageSize-1].RunID
+		if len(page.Entries) > pageSize {
+			page.Entries = page.Entries[:pageSize]
+			page.Before = page.Entries[pageSize-1].RunID
 		}
 	}
 
@@ -123,7 +137,9 @@ func (s *server) renderCompletionReports(w http.ResponseWriter, page completionR
 	}
 	if page.Download {
 		filename := "updates-completed.html"
-		if page.ClientID != 0 {
+		if page.Audit != nil {
+			filename = "updates-audit.html"
+		} else if page.ClientID != 0 {
 			filename = "client-maintenance-reports.html"
 		}
 		w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)

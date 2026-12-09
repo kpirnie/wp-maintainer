@@ -181,6 +181,11 @@ func (r InspectionRun) HasAssembledBundle() bool {
 	return r.AssembledPaths != nil && *r.AssembledPaths > 0
 }
 
+// CanGenerateAudit reports whether an inventory observation is available for an audit report.
+func (r InspectionRun) CanGenerateAudit() bool {
+	return (r.State == "completed" || r.State == "failed") && r.Result != nil && r.Result.CoreVersion != ""
+}
+
 // SaveInspection records the observations produced by a running staging inspection.
 func (q *Queue) SaveInspection(ctx context.Context, attemptID int64, value Inspection) error {
 	if value.RemoteState == "" {
