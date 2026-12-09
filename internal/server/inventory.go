@@ -20,6 +20,17 @@ func (s *server) loadInventory(r *http.Request, page *accountPage) error {
 		return err
 	}
 	page.SiteAfter, _ = strconv.ParseInt(r.URL.Query().Get("sites_after"), 10, 64)
+	if page.Actor.Role == "admin" || page.Actor.Role == "manager" {
+		page.AttentionAfter, _ = strconv.ParseInt(r.URL.Query().Get("attention_after"), 10, 64)
+		page.Attention, err = s.inventory.MaintenanceAttention(r.Context(), page.Actor.ID, page.AttentionAfter)
+		if err != nil {
+			return err
+		}
+		if len(page.Attention) > 10 {
+			page.Attention = page.Attention[:10]
+			page.NextAttention = page.Attention[9].RunID
+		}
+	}
 	page.Sites, err = s.inventory.Sites(r.Context(), page.Actor.ID, page.SiteAfter)
 	if err != nil {
 		return err

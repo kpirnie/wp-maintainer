@@ -47,6 +47,18 @@
 </div>
 </header>
 {{if .Message}}<p role="alert">{{.Message}}</p>{{end}}
+{{if or .Attention .AttentionAfter}}
+<section class="panel" id="maintenance-attention">
+<h2>Maintenance needs attention</h2>
+{{with .Attention}}
+<ul>{{range .}}<li><a href="/sites/{{.SiteID}}#staging-inspection">{{.Site}}</a> · {{.Client}} · {{.Reason}}</li>{{end}}</ul>
+{{else}}<p>No pending decisions on this page.</p>{{end}}
+<nav class="page-links" aria-label="Maintenance decisions">
+{{if .AttentionAfter}}<a href="/?sites_after={{.SiteAfter}}#maintenance-attention">First page</a>{{end}}
+{{if .NextAttention}}<a href="/?sites_after={{.SiteAfter}}&amp;attention_after={{.NextAttention}}#maintenance-attention">Next page</a>{{end}}
+</nav>
+</section>
+{{end}}
 <section class="panel">
 <h2>Site inventory</h2>
 {{template "site-table" .Sites}}

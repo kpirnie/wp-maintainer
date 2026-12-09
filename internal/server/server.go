@@ -58,8 +58,10 @@ type accountPage struct {
 	CSRF         string
 	Message      string
 
-	Sites               []inventory.Site
-	SiteAfter, NextSite int64
+	Sites                         []inventory.Site
+	SiteAfter, NextSite           int64
+	Attention                     []inventory.MaintenanceAttention
+	AttentionAfter, NextAttention int64
 }
 
 // New builds the authenticated web interface for a fixed HTTPS or loopback HTTP origin.
