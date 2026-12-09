@@ -185,6 +185,7 @@ New reports include the filesystem malware scan outcome when a saved scan passed
 Administrators and managers assigned to the client can open **Maintenance reports** from the client page. Select the inclusive UTC date range to view or download a summary of saved completion reports and audits. Site-only assignments continue to allow access to each assigned site’s report collection.
 Administrators can open **Report retention** from Accounts to preview the number of saved reports dated before a UTC cutoff, across all clients or one client. After previewing the selection, confirm the purge with an administrator password and a fresh authenticator code. The purge records an audit event and leaves run history intact.
 The initial report-retention default is 90 days. Set a different default or a client override to change the suggested preview cutoff. Saving a policy does not purge reports.
+Set `WPM_AUTOMATIC_REPORT_RETENTION=1` on the primary application to enable daily cleanup. The worker uses the UTC date and each client’s applicable policy. It removes only saved reports attached to terminal runs and records the purge totals. Run history remains available.
 
 ## Enable the Visual Regressor worker
 

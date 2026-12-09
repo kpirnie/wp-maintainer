@@ -119,6 +119,18 @@ func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot, broke
 		return err
 	}
 
+	if os.Getenv("WPM_AUTOMATIC_REPORT_RETENTION") == "1" {
+		retentionStopped := make(chan struct{})
+		go func() {
+			defer close(retentionStopped)
+			inspections.RunReportRetention(ctx)
+		}()
+		defer func() {
+			stop()
+			<-retentionStopped
+		}()
+	}
+
 	var workerErrors chan error
 	if dispatcher != nil {
 		workerErrors = make(chan error, 1)
