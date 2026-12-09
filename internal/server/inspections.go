@@ -108,9 +108,10 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 						}
 					}
 					steps = append(steps, workflow.Step{Name: workflow.PrepareProductionSync}, workflow.Step{Name: workflow.PrepareStagingSync})
-					if action == "prepare-and-scan" {
+					if action == "prepare-and-scan" || action == "prepare-review" {
 						steps = append(steps, workflow.Step{Name: workflow.PreUpdateScan})
 					}
+					beforeUpdates := len(steps)
 					if action == "prepare-core" || (action == "prepare-packages" || action == "prepare-packages-scan" || action == "prepare-review") {
 						probe, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 						release, probeErr := s.broker.CorePackageInfo(probe, site.ID, config.Workspace)
@@ -140,7 +141,7 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 								steps = append(steps, workflow.Step{Name: target.stage})
 							}
 						}
-						if len(steps) == 3 {
+						if len(steps) == beforeUpdates {
 							http.Error(w, "Register a WordPress update package in the broker first", http.StatusConflict)
 							return
 						}
