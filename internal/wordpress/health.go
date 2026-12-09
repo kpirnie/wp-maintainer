@@ -13,17 +13,17 @@ import (
 	"github.com/kpirnie/wp-maintainer/internal/workflow"
 )
 
-// StagingHealthExecutor probes the local staging URL through the execution broker.
-func StagingHealthExecutor(queue *workflow.Queue, execution *broker.Client) workflow.StageExecutor {
+// StagingHealthExecutor probes the saved staging URL through the execution broker.
+func StagingHealthExecutor(queue *workflow.Queue, execution *broker.Client, scope string) workflow.StageExecutor {
 	return workflow.StageExecutor{
 		Demand: resources.Demand{MemoryMiB: 16},
 		Execute: func(ctx context.Context, attempt workflow.Attempt) workflow.Outcome {
-			url, err := queue.StagingHealthURL(ctx, attempt.ID)
+			url, err := queue.StagingHealthURL(ctx, attempt.ID, attempt.Step.Name)
 			if err != nil {
 				log.Printf("read staging health configuration for site %d: %v", attempt.SiteID, err)
 				return workflow.Unknown
 			}
-			result, err := execution.CheckHealth(ctx, attempt.SiteID, attempt.Workspace, "local", url)
+			result, err := execution.CheckHealth(ctx, attempt.SiteID, attempt.Workspace, scope, url)
 			if ctx.Err() != nil {
 				return workflow.Unknown
 			}

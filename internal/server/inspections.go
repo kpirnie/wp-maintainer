@@ -55,13 +55,15 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 	}
 	var err error
 	switch r.PostForm.Get("action") {
-	case "start", "preflight", "visual", "malware", "staging-health", "prepare-sync", "prepare-and-scan", "prepare-core", "prepare-packages", "prepare-packages-scan", "prepare-review":
+	case "start", "preflight", "visual", "malware", "staging-health", "public-staging-health", "prepare-sync", "prepare-and-scan", "prepare-core", "prepare-packages", "prepare-packages-scan", "prepare-review":
 		stage := workflow.StagingInspection
 		switch r.PostForm.Get("action") {
 		case "preflight", "prepare-sync", "prepare-and-scan", "prepare-core", "prepare-packages", "prepare-packages-scan", "prepare-review":
 			stage = workflow.MaintenancePreflight
 		case "staging-health":
 			stage = workflow.StagingHealth
+		case "public-staging-health":
+			stage = workflow.PublicStagingHealth
 		case "malware":
 			stage = workflow.MalwareInspection
 		case "visual":
