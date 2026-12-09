@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Report retention · WP Maintainer</title>
+{{template "styles"}}
+</head>
+<body>
+{{template "masthead" "accounts"}}
+<main class="stack">
+<section class="panel">
+<header class="panel-heading"><h1>Report retention preview</h1></header>
+<form method="get" action="/reports/retention">
+<label>Client <select name="client">
+<option value="0">All clients</option>
+{{range .Clients}}<option value="{{.ID}}"{{if eq .ID $.ClientID}} selected{{end}}>{{.Name}}</option>{{end}}
+</select></label>
+<label>Reports dated before (UTC)<input type="date" name="before" value="{{.Before}}" required></label>
+<button type="submit">Preview report counts</button>
+</form>
+<dl class="profile">
+<dt>Completion reports</dt><dd>{{.Preview.Completed}}</dd>
+<dt>Audit reports</dt><dd>{{.Preview.Audits}}</dd>
+</dl>
+</section>
+</main>
+</body>
+</html>
