@@ -315,6 +315,7 @@
 {{define "inspection-result"}}
 <dl class="profile"><dt>Check</dt><dd>{{if .HealthEnvironment}}{{.HealthEnvironment}} HTTP availability{{else if .Malware}}Filesystem malware scan{{else if .Visual}}Visual check{{else if .SyncPreparation}}Production sync preparation{{else if .Preflight}}Maintenance preflight{{else}}Inspection{{end}}</dd><dt>Status</dt><dd><span class="badge">{{.State}}</span>{{if .Blackout}} · Held by a blackout{{end}}</dd>
 <dt>Queued</dt><dd><time datetime="{{.QueuedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{.QueuedAt.Format "Jan 2, 2006 15:04:05 MST"}}</time></dd>
+{{if .ScheduledDate}}<dt>Scheduled date</dt><dd>{{.ScheduledDate}}</dd>{{end}}
 {{if .SyncPreparation}}
 <dt>Production bundle</dt><dd>
 {{if .SyncPrepared}}{{if eq .SyncChanged 0}}No managed file changes{{else}}Prepared with {{.SyncChanged}} changed {{if eq .SyncChanged 1}}path{{else}}paths{{end}}{{end}}

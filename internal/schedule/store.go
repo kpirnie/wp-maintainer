@@ -169,22 +169,37 @@ type Candidate struct {
 // Due evaluates a page of eligible sites and selects at most one missed occurrence per site.
 // afterSite is a pagination cursor. The next cursor is zero at the end of the scan.
 func (s *Service) Due(ctx context.Context, now time.Time, afterSite int64) ([]Candidate, int64, error) {
-	rows, err := s.db.QueryContext(ctx, `
+	return dueCandidates(ctx, s.db, now, afterSite, 0)
+}
+
+// DueForSite re-evaluates one candidate inside the booking transaction.
+func DueForSite(ctx context.Context, tx *sql.Tx, now time.Time, siteID int64) (Candidate, bool, error) {
+	candidates, _, err := dueCandidates(ctx, tx, now, 0, siteID)
+	if err != nil || len(candidates) == 0 {
+		return Candidate{}, false, err
+	}
+	return candidates[0], true, nil
+}
+
+func dueCandidates(ctx context.Context, q interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}, now time.Time, afterSite, siteID int64) ([]Candidate, int64, error) {
+	rows, err := q.QueryContext(ctx, `
 		SELECT s.id, c.revision, c.workspace, chosen.anchor_date, chosen.local_time,
 			chosen.time_zone, chosen.frequency, chosen.interval,
 			COALESCE((SELECT max(r.scheduled_date) FROM runs r WHERE r.site_id = s.id), ''),
-max(s.maintenance_resumed_at, cl.maintenance_resumed_at)
+			max(s.maintenance_resumed_at, cl.maintenance_resumed_at)
 		FROM sites s JOIN clients cl ON cl.id = s.client_id AND cl.status = 'active'
 		JOIN site_configurations c ON c.site_id = s.id AND c.revision =
 			(SELECT max(sc.revision) FROM site_configurations sc WHERE sc.site_id = s.id)
 		LEFT JOIN schedules site ON site.site_id = s.id
 		LEFT JOIN schedules client ON client.client_id = s.client_id
 		JOIN schedules chosen ON chosen.id = COALESCE(site.id, client.id) AND chosen.enabled = 1
-		WHERE s.id > ? AND s.status = 'active' AND NOT EXISTS (
+		WHERE s.id > ?1 AND (?2 = 0 OR s.id = ?2) AND s.status = 'active' AND NOT EXISTS (
 			SELECT 1 FROM runs r WHERE r.site_id = s.id
 			AND r.status IN ('queued', 'running', 'pausing', 'paused', 'cancelling')
 		)
-		ORDER BY s.id LIMIT 100`, afterSite)
+		ORDER BY s.id LIMIT 100`, afterSite, siteID)
 	if err != nil {
 		return nil, 0, err
 	}

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/kpirnie/wp-maintainer/internal/resources"
+	"github.com/kpirnie/wp-maintainer/internal/schedule"
 )
 
 // ErrBusy indicates a conflicting active run or an already booked scheduled date.
@@ -188,7 +189,17 @@ func (q *Queue) Enqueue(ctx context.Context, actorID int64, plan Plan) (int64, e
 		return 0, ErrBusy
 	}
 
-	now := time.Now().Unix()
+	registeredAt := time.Now()
+	if plan.ScheduledDate != "" {
+		candidate, due, err := schedule.DueForSite(ctx, tx, registeredAt, plan.SiteID)
+		if err != nil {
+			return 0, err
+		}
+		if !due || candidate.Date != plan.ScheduledDate || !candidate.Due.Equal(plan.NotBefore) {
+			return 0, ErrScheduleChanged
+		}
+	}
+	now := registeredAt.Unix()
 	due := now
 	if !plan.NotBefore.IsZero() {
 		due = plan.NotBefore.Unix()

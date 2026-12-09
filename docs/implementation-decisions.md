@@ -98,7 +98,7 @@ Save the production, local staging, and public staging URLs and the Git names. S
 
 Set a client schedule from the sites page. A site can inherit that rule, use its own rule, or turn scheduling off. Rules support daily, weekly, and monthly intervals in an IANA time zone. Weekly and monthly rules use the anchor weekday or day of month. A monthly rule skips months without that date.
 
-For a repeated local time, choose the earlier instant. For a missing local time, use the next valid minute that day. Skip a civil date that was removed entirely. After downtime, select only the latest due local date after the site's latest booked schedule date. An active job keeps its existing reservation. The form previews recurrence. Automatic booking and worker dispatch still require the maintenance executor.
+For a repeated local time, choose the earlier instant. For a missing local time, use the next valid minute that day. Skip a civil date that was removed entirely. After downtime, select only the latest due local date after the site's latest booked schedule date. An active job keeps its existing reservation. The form previews recurrence. With an execution broker configured, set `WPM_SCHEDULED_PREFLIGHT=1` on the primary application to book read-only maintenance preflight checks from saved schedules. They appear in site history with the scheduled date and use the existing blackout and worker admission rules. They do not prepare packages or publish Git branches.
 
 ## Check Git through the execution broker
 

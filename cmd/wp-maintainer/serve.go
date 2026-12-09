@@ -114,7 +114,8 @@ func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot, broke
 			return err
 		}
 	}
-	handler, err := server.New(auth.New(db, vault), inventory.New(db), schedule.NewService(db), execution, origin, sitesRoot, proxyIP, capacity, inspections, visual != nil)
+	calendars := schedule.NewService(db)
+	handler, err := server.New(auth.New(db, vault), inventory.New(db), calendars, execution, origin, sitesRoot, proxyIP, capacity, inspections, visual != nil)
 	if err != nil {
 		return err
 	}
@@ -128,6 +129,18 @@ func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot, broke
 		defer func() {
 			stop()
 			<-retentionStopped
+		}()
+	}
+
+	if execution != nil && os.Getenv("WPM_SCHEDULED_PREFLIGHT") == "1" {
+		schedulerStopped := make(chan struct{})
+		go func() {
+			defer close(schedulerStopped)
+			inspections.RunScheduledPreflight(ctx, calendars)
+		}()
+		defer func() {
+			stop()
+			<-schedulerStopped
 		}()
 	}
 

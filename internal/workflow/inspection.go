@@ -167,6 +167,7 @@ type InspectionRun struct {
 	State                         string
 	Blackout                      bool
 	QueuedAt                      time.Time
+	ScheduledDate                 string
 	Result                        *Inspection
 }
 
@@ -267,7 +268,7 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 			COALESCE((SELECT m.summary FROM malware_checks m JOIN run_attempts ma ON ma.id = m.attempt_id
 				JOIN run_steps ms ON ms.run_id = ma.run_id AND ms.position = ma.step
 				WHERE ma.run_id = r.id AND ms.name = ? ORDER BY ma.id DESC LIMIT 1), ''),
-			s.name, COALESCE(h.state, ''), COALESCE(h.http_status, 0),
+			s.name, COALESCE(r.scheduled_date, ''), COALESCE(h.state, ''), COALESCE(h.http_status, 0),
 			(SELECT max(a.id) FROM run_attempts a
 			 JOIN staging_inspections i ON i.attempt_id = a.id WHERE a.run_id = r.id)
 		FROM runs r JOIN run_steps s ON s.run_id = r.id AND s.position = 0
@@ -288,14 +289,14 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 		LEFT JOIN review_production_handoffs handoff ON handoff.run_id = staging_approval.run_id
 		LEFT JOIN review_production_verifications released ON released.run_id = handoff.run_id
 		LEFT JOIN run_steps next ON next.run_id = r.id AND next.position = 1 AND next.name = 'prepare_production_sync'
-		WHERE r.site_id = ? AND s.name IN (?, ?, ?, ?, ?, ?, ?) AND r.scheduled_date IS NULL
+		WHERE r.site_id = ? AND s.name IN (?, ?, ?, ?, ?, ?, ?) AND (r.scheduled_date IS NULL OR s.name = ?)
 		AND (? = 0 OR r.id < ?)
 		AND NOT EXISTS (SELECT 1 FROM run_steps later WHERE later.run_id = r.id
 			AND later.position > 0 AND NOT ((later.position = 1 AND later.name = 'prepare_production_sync')
 			OR (later.position = 2 AND later.name = 'prepare_staging_sync')
 			OR (later.position >= 3 AND later.name IN ('pre_update_scan', 'update_core', 'update_themes', 'update_plugins', 'post_update_scan', 'assemble_updates', 'publish_review'))))
 		ORDER BY r.id DESC LIMIT ?`, MaintenancePreflight, VerifyUpdates, MalwareInspection, MalwareInspection, PreUpdateScan, PostUpdateScan,
-		siteID, StagingInspection, MaintenancePreflight, VerifyUpdates, MalwareInspection, StagingHealth, PublicStagingHealth, ProductionHealth, before, before, limit)
+		siteID, StagingInspection, MaintenancePreflight, VerifyUpdates, MalwareInspection, StagingHealth, PublicStagingHealth, ProductionHealth, MaintenancePreflight, before, before, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -308,7 +309,7 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 		var created int64
 		var summary, malware, preUpdateMalware, postUpdateMalware, firstStage string
 		var syncChanged, stagingChanged, coreChanged, stagingCheckedAt, deploymentCheckedAt, stagingApprovedAt, productionVerifiedAt sql.NullInt64
-		if err := rows.Scan(&run.ID, &run.State, &run.Blackout, &created, &run.Preflight, &run.Visual, &run.Malware, &summary, &run.SyncPreparation, &syncChanged, &run.StagingConflict, &stagingChanged, &run.CoreVersion, &coreChanged, &run.ThemesChanged, &run.PluginsChanged, &run.AssembledPaths, &run.ReviewApproval, &run.ReviewReconciliation, &run.PublishedBranch, &run.PublishedCommit, &stagingCheckedAt, &run.StagingCheckedHead, &deploymentCheckedAt, &run.DeploymentHTTPStatus, &run.DeploymentRevision, &stagingApprovedAt, &run.ProductionTarget, &run.ProductionTargetHead, &run.ProductionReleasedCommit, &productionVerifiedAt, &malware, &preUpdateMalware, &postUpdateMalware, &firstStage, &run.HealthResult.State, &run.HealthResult.HTTPStatus, &attempt); err != nil {
+		if err := rows.Scan(&run.ID, &run.State, &run.Blackout, &created, &run.Preflight, &run.Visual, &run.Malware, &summary, &run.SyncPreparation, &syncChanged, &run.StagingConflict, &stagingChanged, &run.CoreVersion, &coreChanged, &run.ThemesChanged, &run.PluginsChanged, &run.AssembledPaths, &run.ReviewApproval, &run.ReviewReconciliation, &run.PublishedBranch, &run.PublishedCommit, &stagingCheckedAt, &run.StagingCheckedHead, &deploymentCheckedAt, &run.DeploymentHTTPStatus, &run.DeploymentRevision, &stagingApprovedAt, &run.ProductionTarget, &run.ProductionTargetHead, &run.ProductionReleasedCommit, &productionVerifiedAt, &malware, &preUpdateMalware, &postUpdateMalware, &firstStage, &run.ScheduledDate, &run.HealthResult.State, &run.HealthResult.HTTPStatus, &attempt); err != nil {
 			return nil, err
 		}
 		if stagingCheckedAt.Valid {
@@ -412,7 +413,7 @@ func (q *Queue) InspectionFileReport(ctx context.Context, actorID, siteID, runID
 		JOIN run_steps s ON s.run_id = r.id AND s.position = 0
 		JOIN run_attempts a ON a.run_id = r.id AND a.step = s.position
 		JOIN staging_inspections i ON i.attempt_id = a.id
-		WHERE r.id = ? AND r.site_id = ? AND s.name IN (?, ?) AND r.scheduled_date IS NULL
+		WHERE r.id = ? AND r.site_id = ? AND s.name IN (?, ?) AND (r.scheduled_date IS NULL OR s.name = ?)
 		AND NOT EXISTS (SELECT 1 FROM run_steps later WHERE later.run_id = r.id
 			AND later.position > 0 AND NOT ((later.position = 1 AND later.name = 'prepare_production_sync')
 			OR (later.position = 2 AND later.name = 'prepare_staging_sync')
