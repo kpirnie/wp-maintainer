@@ -544,8 +544,12 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 			return
 		}
 		result, err := probe.check(r.Context(), input.URL)
-		if err != nil {
+		if errors.Is(err, errHealthURLMismatch) {
 			http.Error(w, "Health check did not match the registered endpoint", http.StatusConflict)
+			return
+		}
+		if err != nil {
+			http.Error(w, "Could not run the registered health check", http.StatusBadGateway)
 			return
 		}
 		writeBrokerJSON(w, result)

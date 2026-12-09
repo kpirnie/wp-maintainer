@@ -14,6 +14,7 @@ import (
 	"net/netip"
 	"net/url"
 	"path"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -21,11 +22,15 @@ import (
 
 const healthRoute = "/v1/sites/health"
 
+var errHealthURLMismatch = errors.New("saved site URL differs from the registered health endpoint")
+
 // HealthEndpoint registers one exact URL and pinned address for a site health probe.
 type HealthEndpoint struct {
-	URL     string `json:"url"`
-	Address string `json:"address"`
-	CAFile  string `json:"ca_file,omitempty"`
+	URL          string `json:"url"`
+	Address      string `json:"address"`
+	CAFile       string `json:"ca_file,omitempty"`
+	Username     string `json:"username,omitempty"`
+	PasswordFile string `json:"password_file,omitempty"`
 }
 
 // HealthResult reports whether a registered endpoint returned a successful HTTP response.
@@ -41,8 +46,10 @@ type healthRequest struct {
 	URL   string `json:"url"`
 }
 type healthProbe struct {
-	url  string
-	http *http.Client
+	url          string
+	http         *http.Client
+	username     string
+	passwordFile string
 }
 
 func validHealthScope(scope string) bool {
@@ -81,6 +88,14 @@ func newHealthProbe(scope string, endpoint HealthEndpoint) (*healthProbe, error)
 	}
 	if !validHealthScope(scope) || (endpoint.CAFile != "" && u.Scheme != "https") {
 		return nil, errors.New("invalid health scope or TLS configuration")
+	}
+	if (endpoint.Username == "") != (endpoint.PasswordFile == "") || len(endpoint.Username) > 128 ||
+		strings.ContainsAny(endpoint.Username, ":\r\n\x00") {
+		return nil, errors.New("health Basic Auth requires a valid username and password file")
+	}
+	if endpoint.PasswordFile != "" && (u.Scheme != "https" || !filepath.IsAbs(endpoint.PasswordFile) ||
+		filepath.Clean(endpoint.PasswordFile) != endpoint.PasswordFile) {
+		return nil, errors.New("health Basic Auth requires HTTPS and a canonical absolute password file path")
 	}
 	ip, err := netip.ParseAddr(endpoint.Address)
 	if err != nil || ip.Zone() != "" || ip.IsUnspecified() || ip.IsMulticast() || ip.IsLinkLocalUnicast() {
@@ -124,19 +139,28 @@ func newHealthProbe(scope string, endpoint HealthEndpoint) (*healthProbe, error)
 		},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	return &healthProbe{url: u.String(), http: client}, nil
+	return &healthProbe{url: u.String(), http: client, username: endpoint.Username, passwordFile: endpoint.PasswordFile}, nil
 }
 
 func (p *healthProbe) check(ctx context.Context, configured string) (HealthResult, error) {
 	u, err := healthURL(configured)
 	if err != nil || u.String() != p.url {
-		return HealthResult{}, errors.New("saved site URL differs from the registered health endpoint")
+		return HealthResult{}, errHealthURLMismatch
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.url, nil)
 	if err != nil {
 		return HealthResult{}, err
 	}
 	req.Header.Set("Cache-Control", "no-cache")
+	if p.passwordFile != "" {
+		// URL matching, the pinned IP, and disabled redirects keep credentials with the registered HTTPS endpoint.
+		password, err := readPrivateCredential(p.passwordFile, 32)
+		if err != nil {
+			return HealthResult{}, err
+		}
+		defer clear(password)
+		req.SetBasicAuth(p.username, string(password))
+	}
 	resp, err := p.http.Do(req)
 	if err != nil {
 		return HealthResult{Configured: true}, nil

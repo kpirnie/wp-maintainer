@@ -269,28 +269,36 @@ func (p *remoteProbe) check(ctx context.Context, e Engine, workspace string, inp
 }
 
 func readGitToken(name string) ([]byte, error) {
+	value, err := readPrivateCredential(name, 33)
+	if err != nil {
+		return nil, fmt.Errorf("read Git credential: %w", err)
+	}
+	return value, nil
+}
+
+func readPrivateCredential(name string, firstPrintable rune) ([]byte, error) {
 	file, err := os.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return nil, errors.New("could not open the Git credential file")
+		return nil, errors.New("could not open credential file")
 	}
 	defer file.Close()
 	info, err := file.Stat()
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
-		return nil, errors.New("Git credential file must be regular and private")
+		return nil, errors.New("credential file must be regular and private")
 	}
 	owner, ok := info.Sys().(*syscall.Stat_t)
 	if !ok || (owner.Uid != 0 && int(owner.Uid) != os.Geteuid()) {
-		return nil, errors.New("Git credential file owner is not trusted")
+		return nil, errors.New("credential file owner is not trusted")
 	}
 	value, err := io.ReadAll(io.LimitReader(file, 4097))
 	if err != nil || len(value) > 4096 {
 		clear(value)
-		return nil, errors.New("could not read the Git credential")
+		return nil, errors.New("could not read credential")
 	}
 	token := bytes.TrimRight(value, "\r\n")
-	if len(token) == 0 || bytes.IndexFunc(token, func(r rune) bool { return r < 33 || r > 126 }) >= 0 {
+	if len(token) == 0 || bytes.IndexFunc(token, func(r rune) bool { return r < firstPrintable || r > 126 }) >= 0 {
 		clear(value)
-		return nil, errors.New("invalid Git credential")
+		return nil, errors.New("invalid credential")
 	}
 	return token, nil
 }
