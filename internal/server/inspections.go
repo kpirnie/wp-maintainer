@@ -200,7 +200,7 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		err = s.inspections.RecordReconciledReview(r.Context(), actor.ID, site.ID, attemptID, input.Branch, input.Commit)
-	case "verify-staging-ref":
+	case "verify-staging-ref", "verify-staging-deployment":
 		runID, parseErr := strconv.ParseInt(r.PostForm.Get("run"), 10, 64)
 		if s.broker == nil || parseErr != nil || runID <= 0 {
 			err = workflow.ErrTransition
@@ -209,6 +209,21 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 		input, lookupErr := s.inspections.PublishedReviewInput(r.Context(), actor.ID, site.ID, runID)
 		if lookupErr != nil {
 			err = lookupErr
+			break
+		}
+		if r.PostForm.Get("action") == "verify-staging-deployment" {
+			probe, cancel := context.WithTimeout(r.Context(), 12*time.Second)
+			result, probeErr := s.broker.CheckHealth(probe, site.ID, input.Workspace, "public", input.PublicStagingURL)
+			cancel()
+			if probeErr != nil {
+				http.Error(w, "The public staging deployment could not be checked", http.StatusBadGateway)
+				return
+			}
+			if !result.ReportsRevision {
+				http.Error(w, "Enable revision reporting for the registered public staging HTTPS endpoint", http.StatusConflict)
+				return
+			}
+			err = s.inspections.RecordReviewDeployment(r.Context(), actor.ID, site.ID, runID, input.Commit, result.Status, result.Revision)
 			break
 		}
 		probe, cancel := context.WithTimeout(r.Context(), 25*time.Second)

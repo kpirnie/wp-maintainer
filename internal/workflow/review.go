@@ -15,6 +15,7 @@ import (
 type ReviewInput struct {
 	StagingBundle
 	Branch, Production, Staging, Remote string
+	PublicStagingURL                    string
 	Changed                             int
 	Published                           bool
 }
@@ -198,13 +199,13 @@ func (q *Queue) PublishedReviewInput(ctx context.Context, actorID, siteID, runID
 	}
 	var input ReviewInput
 	err = tx.QueryRowContext(ctx, `
-		SELECT r.workspace, p.commit_hash, i.production_ref, i.staging_ref, c.git_remote
+		SELECT r.workspace, p.commit_hash, i.production_ref, i.staging_ref, c.git_remote, c.public_staging_url
 		FROM runs r JOIN review_publications p ON p.run_id = r.id
 		JOIN site_configurations c ON c.site_id = r.site_id AND c.revision = r.configuration_revision
 		JOIN run_attempts pre ON pre.run_id = r.id AND pre.step = 0 AND pre.status = 'succeeded'
 		JOIN staging_inspections i ON i.attempt_id = pre.id
 		WHERE r.id = ? AND r.site_id = ? AND r.status = 'completed'`, runID, siteID).
-		Scan(&input.Workspace, &input.Commit, &input.Production, &input.Staging, &input.Remote)
+		Scan(&input.Workspace, &input.Commit, &input.Production, &input.Staging, &input.Remote, &input.PublicStagingURL)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ReviewInput{}, ErrTransition
 	}
@@ -230,6 +231,27 @@ func (q *Queue) RecordReviewStagingHead(ctx context.Context, actorID, siteID, ru
 		WHERE run_id = ? AND commit_hash = ? AND EXISTS (
 			SELECT 1 FROM runs r WHERE r.id = review_publications.run_id AND r.site_id = ? AND r.status = 'completed')`,
 		now, head, runID, commit, siteID)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// RecordReviewDeployment saves the latest HTTPS response observed for the published review.
+func (q *Queue) RecordReviewDeployment(ctx context.Context, actorID, siteID, runID int64, commit string, status int, revision string) error {
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := authorize(ctx, tx, actorID, siteID); err != nil {
+		return err
+	}
+	now := time.Now().Unix()
+	if err := requireAttemptUpdate(tx.ExecContext(ctx, `
+		UPDATE review_publications SET deployment_checked_at = ?, deployment_http_status = ?, deployment_revision = ?
+		WHERE run_id = ? AND commit_hash = ? AND EXISTS (
+			SELECT 1 FROM runs r WHERE r.id = review_publications.run_id AND r.site_id = ? AND r.status = 'completed')`,
+		now, status, revision, runID, commit, siteID)); err != nil {
 		return err
 	}
 	return tx.Commit()

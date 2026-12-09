@@ -162,6 +162,7 @@
 <input type="hidden" name="csrf" value="{{$.CSRF}}">
 <input type="hidden" name="run" value="{{.ID}}">
 <button class="secondary" name="action" value="verify-staging-ref" type="submit">{{template "icon" "check"}}Check public staging Git branch</button>
+<button class="secondary" name="action" value="verify-staging-deployment" type="submit">{{template "icon" "check"}}Check public staging deployment</button>
 </form>
 {{end}}
 {{if and $.InspectionBroker .HasAssembledBundle (or (eq .State "completed") .ReviewApproval)}}
@@ -183,6 +184,7 @@
 <input type="hidden" name="csrf" value="{{$.CSRF}}">
 <input type="hidden" name="run" value="{{.ID}}">
 <button class="secondary" name="action" value="verify-staging-ref" type="submit">{{template "icon" "check"}}Check public staging Git branch</button>
+<button class="secondary" name="action" value="verify-staging-deployment" type="submit">{{template "icon" "check"}}Check public staging deployment</button>
 </form>
 {{end}}
 {{if and $.InspectionBroker .HasAssembledBundle (or (eq .State "completed") .ReviewApproval)}}
@@ -298,6 +300,16 @@
 </dd>
 {{end}}
 {{with .AssembledPaths}}<dt>Final update bundle</dt><dd>Net changed paths · {{.}}</dd>{{end}}
+{{if not .DeploymentCheckedAt.IsZero}}
+<dt>Public staging deployment observation</dt><dd>
+{{if .DeploymentHTTPStatus}}HTTP {{.DeploymentHTTPStatus}} · {{end}}
+{{if eq .DeploymentRevision .PublishedCommit}}Reported the published review commit
+{{else if .DeploymentRevision}}Reported <code>{{.DeploymentRevision}}</code>
+{{else if eq .DeploymentHTTPStatus 0}}No HTTP response
+{{else}}No valid deployment revision was reported{{end}}
+ · {{.DeploymentCheckedAt.Format "Jan 2, 2006 15:04:05 MST"}}
+</dd>
+{{end}}
 {{if .HealthEnvironment}}
 <dt>HTTP result</dt><dd>
 {{if eq .HealthResult.State "response"}}HTTP {{.HealthResult.HTTPStatus}}{{if .HealthResult.Passed}} · Available{{end}}

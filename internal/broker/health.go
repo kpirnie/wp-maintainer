@@ -21,23 +21,27 @@ import (
 )
 
 const healthRoute = "/v1/sites/health"
+const deploymentRevisionHeader = "X-WP-Maintainer-Revision"
 
 var errHealthURLMismatch = errors.New("saved site URL differs from the registered health endpoint")
 
 // HealthEndpoint registers one exact URL and pinned address for a site health probe.
 type HealthEndpoint struct {
-	URL          string `json:"url"`
-	Address      string `json:"address"`
-	CAFile       string `json:"ca_file,omitempty"`
-	Username     string `json:"username,omitempty"`
-	PasswordFile string `json:"password_file,omitempty"`
+	URL            string `json:"url"`
+	Address        string `json:"address"`
+	CAFile         string `json:"ca_file,omitempty"`
+	Username       string `json:"username,omitempty"`
+	PasswordFile   string `json:"password_file,omitempty"`
+	ReportRevision bool   `json:"report_revision,omitempty"`
 }
 
 // HealthResult reports whether a registered endpoint returned a successful HTTP response.
 type HealthResult struct {
-	Configured bool `json:"configured"`
-	Status     int  `json:"status,omitempty"`
-	Healthy    bool `json:"healthy"`
+	Configured      bool   `json:"configured"`
+	Status          int    `json:"status,omitempty"`
+	Healthy         bool   `json:"healthy"`
+	ReportsRevision bool   `json:"reports_revision,omitempty"`
+	Revision        string `json:"revision,omitempty"`
 }
 
 type healthRequest struct {
@@ -46,10 +50,11 @@ type healthRequest struct {
 	URL   string `json:"url"`
 }
 type healthProbe struct {
-	url          string
-	http         *http.Client
-	username     string
-	passwordFile string
+	url            string
+	http           *http.Client
+	username       string
+	passwordFile   string
+	reportRevision bool
 }
 
 func validHealthScope(scope string) bool {
@@ -97,6 +102,9 @@ func newHealthProbe(scope string, endpoint HealthEndpoint) (*healthProbe, error)
 		filepath.Clean(endpoint.PasswordFile) != endpoint.PasswordFile) {
 		return nil, errors.New("health Basic Auth requires HTTPS and a canonical absolute password file path")
 	}
+	if endpoint.ReportRevision && u.Scheme != "https" {
+		return nil, errors.New("deployment revision reporting requires HTTPS")
+	}
 	ip, err := netip.ParseAddr(endpoint.Address)
 	if err != nil || ip.Zone() != "" || ip.IsUnspecified() || ip.IsMulticast() || ip.IsLinkLocalUnicast() {
 		return nil, errors.New("health endpoint requires an explicit unicast IP address")
@@ -139,7 +147,7 @@ func newHealthProbe(scope string, endpoint HealthEndpoint) (*healthProbe, error)
 		},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	return &healthProbe{url: u.String(), http: client, username: endpoint.Username, passwordFile: endpoint.PasswordFile}, nil
+	return &healthProbe{url: u.String(), http: client, username: endpoint.Username, passwordFile: endpoint.PasswordFile, reportRevision: endpoint.ReportRevision}, nil
 }
 
 func (p *healthProbe) check(ctx context.Context, configured string) (HealthResult, error) {
@@ -162,11 +170,20 @@ func (p *healthProbe) check(ctx context.Context, configured string) (HealthResul
 		req.SetBasicAuth(p.username, string(password))
 	}
 	resp, err := p.http.Do(req)
+	result := HealthResult{Configured: true, ReportsRevision: p.reportRevision}
 	if err != nil {
-		return HealthResult{Configured: true}, nil
+		return result, nil
 	}
 	resp.Body.Close()
-	return HealthResult{Configured: true, Status: resp.StatusCode, Healthy: resp.StatusCode >= 200 && resp.StatusCode < 300}, nil
+	result.Status = resp.StatusCode
+	result.Healthy = result.Status >= 200 && result.Status < 300
+	if result.Healthy && p.reportRevision {
+		// Only a single complete object ID is accepted from the trusted HTTPS endpoint.
+		if values := resp.Header.Values(deploymentRevisionHeader); len(values) == 1 && validObjectID(values[0]) {
+			result.Revision = strings.ToLower(values[0])
+		}
+	}
+	return result, nil
 }
 
 // CheckHealth requests a pinned probe for one configured site environment.
