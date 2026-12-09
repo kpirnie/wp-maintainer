@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
+	"time"
 )
 
 // VisualCheck is the durable booking state for a run's Visual Regressor stage.
@@ -197,4 +198,46 @@ func (q *Queue) recoverVisualChecks(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// AbandonVisualBooking records a failed local check when its remote booking cannot be identified.
+func (q *Queue) AbandonVisualBooking(ctx context.Context, actorID, siteID, runID int64) error {
+	summary, err := json.Marshal(VisualSummary{Reason: "booking_abandoned"})
+	if err != nil {
+		return err
+	}
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := authorize(ctx, tx, actorID, siteID); err != nil {
+		return err
+	}
+	var attemptID int64
+	err = tx.QueryRowContext(ctx, `
+		SELECT a.id FROM runs r
+		JOIN run_steps s ON s.run_id = r.id AND s.position = r.current_step AND s.name = ?
+		JOIN run_attempts a ON a.run_id = r.id AND a.step = r.current_step AND a.status = 'unknown'
+		JOIN visual_checks v ON v.run_id = r.id AND v.project_id <> '' AND v.remote_run_id = '' AND v.outcome = ''
+		WHERE r.id = ? AND r.site_id = ? AND r.status = 'paused' AND r.pause_reason = 'reconciliation'`,
+		VerifyUpdates, runID, siteID).Scan(&attemptID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrTransition
+	}
+	if err != nil {
+		return err
+	}
+	if err := requireAttemptUpdate(tx.ExecContext(ctx, `
+		UPDATE visual_checks SET outcome = 'failed', summary = ? WHERE run_id = ?`, string(summary), runID)); err != nil {
+		return err
+	}
+	if err := event(ctx, tx, runID, actorID, attemptID, "visual.booking_abandoned", time.Now().Unix()); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	// Recovery can resolve the durable failure if the process stops here.
+	return q.Resolve(ctx, attemptID, Failed)
 }

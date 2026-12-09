@@ -194,7 +194,7 @@ Set `WPM_AUTOMATIC_REPORT_RETENTION=1` on the primary application to enable dail
 
 ## Enable the Visual Regressor worker
 
-Set WPM_VISUAL_REGRESSOR_ORIGIN to the trusted HTTPS origin and WPM_VISUAL_REGRESSOR_TOKEN_FILE to the absolute path of a private token file. The worker uses the run’s saved production and public staging URLs to select a uniquely matching project. Site managers can use Run checks to queue a standalone visual check and review its verdict and coverage in the site history. A saved remote receipt lets a restarted worker resume polling. A booking interrupted before its receipt was saved remains paused for reconciliation.
+Set WPM_VISUAL_REGRESSOR_ORIGIN to the trusted HTTPS origin and WPM_VISUAL_REGRESSOR_TOKEN_FILE to the absolute path of a private token file. The worker uses the run’s saved production and public staging URLs to select a uniquely matching project. Site managers can use Run checks to queue a standalone visual check and review its verdict and coverage in the site history. A saved remote receipt lets a restarted worker resume polling. A booking interrupted before its receipt was saved remains paused for reconciliation. If its remote identity cannot be confirmed, a site manager can use **Abandon visual check** to record a local failure and release the site. This does not change the remote run or satisfy the staging approval gate.
 
 ## Milestone status
 

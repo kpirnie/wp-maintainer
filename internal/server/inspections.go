@@ -282,6 +282,13 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, path+strconv.FormatInt(runID, 10), http.StatusSeeOther)
 			return
 		}
+	case "abandon-visual-booking":
+		runID, parseErr := strconv.ParseInt(r.PostForm.Get("run"), 10, 64)
+		if parseErr != nil || runID <= 0 {
+			err = workflow.ErrTransition
+			break
+		}
+		err = s.inspections.AbandonVisualBooking(r.Context(), actor.ID, site.ID, runID)
 	case "pause", "resume", "cancel":
 		var run *workflow.InspectionRun
 		run, err = s.inspections.LatestInspection(r.Context(), actor.ID, site.ID)
