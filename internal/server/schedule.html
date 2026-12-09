@@ -284,8 +284,9 @@
 {{else}}No HTTP result recorded{{end}}
 </dd>
 {{end}}
-{{with .MalwareSummary}}
-<dt>Malware scan</dt><dd>
+{{range .MalwareChecks}}
+<dt>{{.Label}}</dt><dd>
+{{with .Summary}}
 {{if .PreparedUpdates}}<p>Scanned the prepared commit with all queued updates applied.</p>{{else if .PreparedStaging}}<p>Scanned the prepared staging commit.</p>{{end}}
 {{if eq .Execution "unavailable"}}The scanner did not return a validated report.
 {{else}}<p>Coverage {{.Execution}}{{if and .Incomplete (ne .Execution "incomplete")}} · Required coverage incomplete{{end}} · Findings {{.FindingStatus}}</p>
@@ -293,6 +294,7 @@
 {{if .Coverage}}<details><summary>Check coverage</summary><ul>
 {{range $name, $check := .Coverage}}<li>{{$name}} · {{$check.State}}{{if $check.Required}} · required{{end}}</li>{{end}}
 </ul></details>{{end}}{{end}}
+{{end}}
 </dd>
 {{end}}
 {{with .VisualSummary}}
