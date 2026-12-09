@@ -200,7 +200,7 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		err = s.inspections.RecordReconciledReview(r.Context(), actor.ID, site.ID, attemptID, input.Branch, input.Commit)
-	case "verify-staging-ref", "verify-staging-deployment":
+	case "verify-staging-ref", "verify-staging-deployment", "approve-staging":
 		runID, parseErr := strconv.ParseInt(r.PostForm.Get("run"), 10, 64)
 		if s.broker == nil || parseErr != nil || runID <= 0 {
 			err = workflow.ErrTransition
@@ -227,11 +227,28 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		probe, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+		defer cancel()
 		refs, verifyErr := s.broker.RemoteRefs(probe, site.ID, input.Workspace, input.Remote, input.Production, input.Staging, "", "")
-		cancel()
 		if verifyErr != nil || !refs.Configured || refs.Failed {
 			http.Error(w, "The remote public staging branch could not be checked", http.StatusBadGateway)
 			return
+		}
+		if r.PostForm.Get("action") == "approve-staging" {
+			if refs.Staging != input.Commit {
+				http.Error(w, "Public staging must point to the published review commit before approval", http.StatusConflict)
+				return
+			}
+			result, probeErr := s.broker.CheckHealth(probe, site.ID, input.Workspace, "public", input.PublicStagingURL)
+			if probeErr != nil {
+				http.Error(w, "The public staging deployment could not be checked", http.StatusBadGateway)
+				return
+			}
+			if !result.Healthy || result.Revision != input.Commit {
+				http.Error(w, "Public staging must report the published review commit before approval", http.StatusConflict)
+				return
+			}
+			err = s.inspections.ApproveReviewStaging(r.Context(), actor.ID, site.ID, runID, input.Commit, refs.Staging, result.Revision, result.Status)
+			break
 		}
 		err = s.inspections.RecordReviewStagingHead(r.Context(), actor.ID, site.ID, runID, input.Commit, refs.Staging)
 	case "cancel":

@@ -8,6 +8,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"net/http"
 	"time"
 )
 
@@ -252,6 +253,40 @@ func (q *Queue) RecordReviewDeployment(ctx context.Context, actorID, siteID, run
 		WHERE run_id = ? AND commit_hash = ? AND EXISTS (
 			SELECT 1 FROM runs r WHERE r.id = review_publications.run_id AND r.site_id = ? AND r.status = 'completed')`,
 		now, status, revision, runID, commit, siteID)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// ApproveReviewStaging records an operator's approval of a freshly observed review revision.
+func (q *Queue) ApproveReviewStaging(ctx context.Context, actorID, siteID, runID int64, commit, stagingHead, deployedRevision string, status int) error {
+	if commit == "" || stagingHead != commit || deployedRevision != commit || status < http.StatusOK || status >= http.StatusMultipleChoices {
+		return ErrTransition
+	}
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := authorize(ctx, tx, actorID, siteID); err != nil {
+		return err
+	}
+	now := time.Now().Unix()
+	if err := requireAttemptUpdate(tx.ExecContext(ctx, `
+		INSERT INTO review_staging_approvals (run_id, commit_hash, actor_id, approved_at)
+		SELECT p.run_id, p.commit_hash, ?, ?
+		FROM review_publications p JOIN runs r ON r.id = p.run_id
+		WHERE p.run_id = ? AND p.commit_hash = ? AND r.site_id = ? AND r.status = 'completed'
+		ON CONFLICT(run_id) DO NOTHING`, actorID, now, runID, commit, siteID)); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE review_publications SET staging_checked_at = ?, staging_checked_head = ?,
+			deployment_checked_at = ?, deployment_http_status = ?, deployment_revision = ?
+		WHERE run_id = ?`, now, stagingHead, now, status, deployedRevision, runID); err != nil {
+		return err
+	}
+	if err := event(ctx, tx, runID, actorID, 0, "review.staging_approved", now); err != nil {
 		return err
 	}
 	return tx.Commit()
