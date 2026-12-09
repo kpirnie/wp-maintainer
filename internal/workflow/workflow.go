@@ -83,6 +83,9 @@ const StagingHealth = "staging_health"
 // PublicStagingHealth checks HTTP availability at the saved public staging URL.
 const PublicStagingHealth = "public_staging_health"
 
+// ProductionHealth checks HTTP availability at the saved production URL.
+const ProductionHealth = "production_health"
+
 // PreUpdateScan and PostUpdateScan gate the update and promotion phases.
 const (
 	PreUpdateScan  = "pre_update_scan"
@@ -114,7 +117,7 @@ var stageOrder = [...]string{
 	MaintenancePreflight, PrepareProductionSync, "production_sync", PrepareStagingSync, "stage_files", "refresh_database", StagingHealth,
 	PreUpdateScan, UpdateCore, UpdateThemes, UpdatePlugins, "migrate_database",
 	"flush_caches", PostUpdateScan, AssembleUpdates, PublishReview, VerifyUpdates, "promote_staging", PublicStagingHealth,
-	"production_pr", "production_deploy", "production_health", "report",
+	"production_pr", "production_deploy", ProductionHealth, "report",
 }
 
 // Enqueue reserves the site and canonical workspace until the run reaches a terminal state.
@@ -224,7 +227,7 @@ func validatePlan(plan Plan) error {
 		}
 	}
 	if len(plan.Steps) == 1 && (plan.Steps[0].Name == StagingInspection || plan.Steps[0].Name == VerifyUpdates || plan.Steps[0].Name == MalwareInspection || plan.Steps[0].Name == StagingHealth ||
-		plan.Steps[0].Name == PublicStagingHealth) &&
+		plan.Steps[0].Name == PublicStagingHealth || plan.Steps[0].Name == ProductionHealth) &&
 		!plan.Steps[0].ApprovalRequired && plan.ScheduledDate == "" {
 		return nil
 	}

@@ -13,14 +13,14 @@ import (
 	"github.com/kpirnie/wp-maintainer/internal/workflow"
 )
 
-// StagingHealthExecutor probes the saved staging URL through the execution broker.
-func StagingHealthExecutor(queue *workflow.Queue, execution *broker.Client, scope string) workflow.StageExecutor {
+// HealthExecutor probes the saved environment URL through the execution broker.
+func HealthExecutor(queue *workflow.Queue, execution *broker.Client, scope string) workflow.StageExecutor {
 	return workflow.StageExecutor{
 		Demand: resources.Demand{MemoryMiB: 16},
 		Execute: func(ctx context.Context, attempt workflow.Attempt) workflow.Outcome {
-			url, err := queue.StagingHealthURL(ctx, attempt.ID, attempt.Step.Name)
+			url, err := queue.HealthURL(ctx, attempt.ID, attempt.Step.Name)
 			if err != nil {
-				log.Printf("read staging health configuration for site %d: %v", attempt.SiteID, err)
+				log.Printf("read HTTP health configuration for site %d (%s): %v", attempt.SiteID, scope, err)
 				return workflow.Unknown
 			}
 			result, err := execution.CheckHealth(ctx, attempt.SiteID, attempt.Workspace, scope, url)
@@ -28,11 +28,11 @@ func StagingHealthExecutor(queue *workflow.Queue, execution *broker.Client, scop
 				return workflow.Unknown
 			}
 			if err != nil {
-				log.Printf("staging health check for site %d: %v", attempt.SiteID, err)
+				log.Printf("HTTP health check for site %d (%s): %v", attempt.SiteID, scope, err)
 				return workflow.Failed
 			}
 			if !result.Healthy {
-				log.Printf("staging health check for site %d failed (configured=%t, HTTP status=%d)", attempt.SiteID, result.Configured, result.Status)
+				log.Printf("HTTP health check for site %d (%s) failed (configured=%t, HTTP status=%d)", attempt.SiteID, scope, result.Configured, result.Status)
 				return workflow.Failed
 			}
 			return workflow.Succeeded

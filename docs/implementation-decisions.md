@@ -167,9 +167,9 @@ podman pull ghcr.io/kpirnie/wp-malware-scanner@sha256:47ccea989d133b7a3296838f3f
 
 The broker mounts the registered checkout read-only and runs with networking, AI, and ClamAV disabled. It validates one fresh JSON report from a per-invocation scratch directory and returns coverage and finding totals. Site managers can queue a standalone filesystem scan from Run checks. The same executor handles the pre-update and post-update scan stages. The worker saves the validated totals and coverage. Scans with missing required coverage remain incomplete, including cases where a required reputation or vulnerability check cannot run offline.
 
-## Check staging availability
+## Check site availability
 
-In the broker registry, add a `health_endpoints.local` entry to the site with `url` matching its saved local staging URL and `address` set to the IP the broker should connect to. For HTTPS with a private CA, set `ca_file` to the absolute path of its certificate bundle. For public staging, use `health_endpoints.public` with the saved public staging URL and its pinned IP. Site managers can queue either check from **Run staging checks**. Both checks require a 2xx response and do not follow redirects.
+In the broker registry, add a `health_endpoints.local` entry to the site with `url` matching its saved local staging URL and `address` set to the IP the broker should connect to. For HTTPS with a private CA, set `ca_file` to the absolute path of its certificate bundle. For public staging, use `health_endpoints.public` with the saved public staging URL and its pinned IP. For production, use `health_endpoints.production` with the saved production URL and its pinned IP. Site managers can queue these checks from **Run site checks**. All checks require a 2xx response and do not follow redirects.
 
 ## Enable the Visual Regressor worker
 

@@ -193,7 +193,7 @@
 </section>
 {{if or .InspectionEnabled .VisualEnabled}}
 <dialog id="start-inspection" aria-labelledby="start-inspection-title">
-<header class="panel-heading"><h2 id="start-inspection-title">Run staging checks</h2>{{template "dialog-close"}}</header>
+<header class="panel-heading"><h2 id="start-inspection-title">Run site checks</h2>{{template "dialog-close"}}</header>
 {{if .InspectionEnabled}}<p>An inspection records what it finds. Maintenance preflight also checks whether those results would allow a maintenance run to proceed.</p>{{end}}
 {{if .VisualEnabled}}<p>A visual check compares the saved production and public staging sites through Visual Regressor.</p>{{end}}
 <form method="post" action="/sites/{{.SiteInfo.ID}}/inspection">
@@ -203,6 +203,7 @@
 <button class="secondary" name="action" value="malware" type="submit">{{template "icon" "check"}}Queue filesystem malware scan</button>
 <button class="secondary" name="action" value="staging-health" type="submit">{{template "icon" "check"}}Check local staging HTTP availability</button>
 <button class="secondary" name="action" value="public-staging-health" type="submit">{{template "icon" "check"}}Check public staging HTTP availability</button>
+<button class="secondary" name="action" value="production-health" type="submit">{{template "icon" "check"}}Check production HTTP availability</button>
 <button class="secondary" name="action" value="prepare-sync" type="submit">{{template "icon" "check"}}Prepare sync bundles</button>
 <button class="secondary" name="action" value="prepare-and-scan" type="submit">{{template "icon" "check"}}Prepare and scan staging</button>
 <button class="secondary" name="action" value="prepare-core" type="submit">{{template "icon" "check"}}Prepare core update</button>

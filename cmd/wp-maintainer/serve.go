@@ -95,8 +95,9 @@ func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot, broke
 		stages[workflow.PublishReview] = wordpress.ReviewPublicationExecutor(inspections, execution)
 		scan := wordpress.MalwareExecutor(inspections, execution)
 		stages[workflow.MalwareInspection] = scan
-		stages[workflow.StagingHealth] = wordpress.StagingHealthExecutor(inspections, execution, "local")
-		stages[workflow.PublicStagingHealth] = wordpress.StagingHealthExecutor(inspections, execution, "public")
+		stages[workflow.StagingHealth] = wordpress.HealthExecutor(inspections, execution, "local")
+		stages[workflow.PublicStagingHealth] = wordpress.HealthExecutor(inspections, execution, "public")
+		stages[workflow.ProductionHealth] = wordpress.HealthExecutor(inspections, execution, "production")
 		stages[workflow.PreUpdateScan] = scan
 		stages[workflow.PostUpdateScan] = scan
 	}
