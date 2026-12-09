@@ -104,7 +104,10 @@ var reviewPublicationsSchema string
 //go:embed migrations/031_health_checks.sql
 var healthChecksSchema string
 
-var migrations = [...]string{accountsSchema, secretsSchema, authSchema, inventorySchema, workflowSchema, configurationSchema, schedulesSchema, lifecycleSchema, clientDetailsSchema, accountProfilesSchema, blackoutsSchema, resourceLimitsSchema, stagingInspectionsSchema, remoteGitInspectionSchema, stagingGitRelationSchema, updatesBranchInspectionSchema, maintenancePreflightSchema, productionComparisonSchema, productionComparisonPathsSchema, productionComparisonReportSchema, comparedCoreVersionsSchema, visualChecksSchema, visualCheckSummarySchema, malwareChecksSchema, syncPreparationsSchema, stagingPreparationSchema, corePreparationsSchema, componentPreparationSchema, assembledUpdatesSchema, reviewPublicationsSchema, healthChecksSchema}
+//go:embed migrations/032_review_staging_observations.sql
+var reviewStagingObservationsSchema string
+
+var migrations = [...]string{accountsSchema, secretsSchema, authSchema, inventorySchema, workflowSchema, configurationSchema, schedulesSchema, lifecycleSchema, clientDetailsSchema, accountProfilesSchema, blackoutsSchema, resourceLimitsSchema, stagingInspectionsSchema, remoteGitInspectionSchema, stagingGitRelationSchema, updatesBranchInspectionSchema, maintenancePreflightSchema, productionComparisonSchema, productionComparisonPathsSchema, productionComparisonReportSchema, comparedCoreVersionsSchema, visualChecksSchema, visualCheckSummarySchema, malwareChecksSchema, syncPreparationsSchema, stagingPreparationSchema, corePreparationsSchema, componentPreparationSchema, assembledUpdatesSchema, reviewPublicationsSchema, healthChecksSchema, reviewStagingObservationsSchema}
 
 func migrate(ctx context.Context, db *sql.DB) error {
 	// An immediate transaction serializes version discovery and schema changes.

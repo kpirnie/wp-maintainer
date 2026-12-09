@@ -200,6 +200,25 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		err = s.inspections.RecordReconciledReview(r.Context(), actor.ID, site.ID, attemptID, input.Branch, input.Commit)
+	case "verify-staging-ref":
+		runID, parseErr := strconv.ParseInt(r.PostForm.Get("run"), 10, 64)
+		if s.broker == nil || parseErr != nil || runID <= 0 {
+			err = workflow.ErrTransition
+			break
+		}
+		input, lookupErr := s.inspections.PublishedReviewInput(r.Context(), actor.ID, site.ID, runID)
+		if lookupErr != nil {
+			err = lookupErr
+			break
+		}
+		probe, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+		refs, verifyErr := s.broker.RemoteRefs(probe, site.ID, input.Workspace, input.Remote, input.Production, input.Staging, "", "")
+		cancel()
+		if verifyErr != nil || !refs.Configured || refs.Failed {
+			http.Error(w, "The remote public staging branch could not be checked", http.StatusBadGateway)
+			return
+		}
+		err = s.inspections.RecordReviewStagingHead(r.Context(), actor.ID, site.ID, runID, input.Commit, refs.Staging)
 	case "cancel":
 		var run *workflow.InspectionRun
 		run, err = s.inspections.LatestInspection(r.Context(), actor.ID, site.ID)

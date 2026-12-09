@@ -135,6 +135,8 @@ type InspectionRun struct {
 	ReviewReconciliation          bool
 	PublishedBranch               string
 	PublishedCommit               string
+	StagingCheckedAt              time.Time
+	StagingCheckedHead            string
 	AssembledPaths                *int
 	ThemesChanged, PluginsChanged *int
 	CorePrepared                  bool
@@ -239,7 +241,7 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 	}
 	rows, err := tx.QueryContext(ctx, `
 		SELECT r.id, r.status, r.blackout_held_at IS NOT NULL, r.created_at, s.name = ?, s.name = ?, s.name = ?, COALESCE(v.summary, ''), next.run_id IS NOT NULL, p.changed_paths, COALESCE(st.conflict, 0), st.changed_paths, COALESCE(cp.package_version, ''), cp.changed_paths, th.changed_paths, pl.changed_paths, assembled.changed_paths, COALESCE(r.status = 'paused' AND r.pause_reason = 'approval' AND current.name = 'assemble_updates' AND review.name IS NOT NULL, 0), COALESCE(r.status = 'paused' AND r.pause_reason = 'reconciliation' AND current.name = 'publish_review', 0), COALESCE(publication.branch, ''),
-			COALESCE(publication.commit_hash, ''),
+			COALESCE(publication.commit_hash, ''), publication.staging_checked_at, COALESCE(publication.staging_checked_head, ''),
 			COALESCE((SELECT m.summary FROM malware_checks m JOIN run_attempts ma ON ma.id = m.attempt_id
 				WHERE ma.run_id = r.id AND ma.step = 0 AND s.name = ? ORDER BY ma.id DESC LIMIT 1), ''),
 			COALESCE((SELECT m.summary FROM malware_checks m JOIN run_attempts ma ON ma.id = m.attempt_id
@@ -284,9 +286,12 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 		var attempt sql.NullInt64
 		var created int64
 		var summary, malware, preUpdateMalware, postUpdateMalware, firstStage string
-		var syncChanged, stagingChanged, coreChanged sql.NullInt64
-		if err := rows.Scan(&run.ID, &run.State, &run.Blackout, &created, &run.Preflight, &run.Visual, &run.Malware, &summary, &run.SyncPreparation, &syncChanged, &run.StagingConflict, &stagingChanged, &run.CoreVersion, &coreChanged, &run.ThemesChanged, &run.PluginsChanged, &run.AssembledPaths, &run.ReviewApproval, &run.ReviewReconciliation, &run.PublishedBranch, &run.PublishedCommit, &malware, &preUpdateMalware, &postUpdateMalware, &firstStage, &run.HealthResult.State, &run.HealthResult.HTTPStatus, &attempt); err != nil {
+		var syncChanged, stagingChanged, coreChanged, stagingCheckedAt sql.NullInt64
+		if err := rows.Scan(&run.ID, &run.State, &run.Blackout, &created, &run.Preflight, &run.Visual, &run.Malware, &summary, &run.SyncPreparation, &syncChanged, &run.StagingConflict, &stagingChanged, &run.CoreVersion, &coreChanged, &run.ThemesChanged, &run.PluginsChanged, &run.AssembledPaths, &run.ReviewApproval, &run.ReviewReconciliation, &run.PublishedBranch, &run.PublishedCommit, &stagingCheckedAt, &run.StagingCheckedHead, &malware, &preUpdateMalware, &postUpdateMalware, &firstStage, &run.HealthResult.State, &run.HealthResult.HTTPStatus, &attempt); err != nil {
 			return nil, err
+		}
+		if stagingCheckedAt.Valid {
+			run.StagingCheckedAt = time.Unix(stagingCheckedAt.Int64, 0).UTC()
 		}
 		run.QueuedAt = time.Unix(created, 0).UTC()
 		switch firstStage {

@@ -8,6 +8,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"time"
 )
 
 // ReviewInput identifies the approved artifact and preflight branch choices.
@@ -183,4 +184,53 @@ func (q *Queue) RecordReconciledReview(ctx context.Context, actorID, siteID, att
 		return err
 	}
 	return q.Resolve(ctx, attemptID, Succeeded)
+}
+
+// PublishedReviewInput returns the saved commit and remote branch choices for a completed review run.
+func (q *Queue) PublishedReviewInput(ctx context.Context, actorID, siteID, runID int64) (ReviewInput, error) {
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return ReviewInput{}, err
+	}
+	defer tx.Rollback()
+	if err := authorize(ctx, tx, actorID, siteID); err != nil {
+		return ReviewInput{}, err
+	}
+	var input ReviewInput
+	err = tx.QueryRowContext(ctx, `
+		SELECT r.workspace, p.commit_hash, i.production_ref, i.staging_ref, c.git_remote
+		FROM runs r JOIN review_publications p ON p.run_id = r.id
+		JOIN site_configurations c ON c.site_id = r.site_id AND c.revision = r.configuration_revision
+		JOIN run_attempts pre ON pre.run_id = r.id AND pre.step = 0 AND pre.status = 'succeeded'
+		JOIN staging_inspections i ON i.attempt_id = pre.id
+		WHERE r.id = ? AND r.site_id = ? AND r.status = 'completed'`, runID, siteID).
+		Scan(&input.Workspace, &input.Commit, &input.Production, &input.Staging, &input.Remote)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ReviewInput{}, ErrTransition
+	}
+	if err != nil {
+		return ReviewInput{}, err
+	}
+	return input, tx.Commit()
+}
+
+// RecordReviewStagingHead saves the last observed public staging ref for the published review.
+func (q *Queue) RecordReviewStagingHead(ctx context.Context, actorID, siteID, runID int64, commit, head string) error {
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := authorize(ctx, tx, actorID, siteID); err != nil {
+		return err
+	}
+	now := time.Now().Unix()
+	if err := requireAttemptUpdate(tx.ExecContext(ctx, `
+		UPDATE review_publications SET staging_checked_at = ?, staging_checked_head = ?
+		WHERE run_id = ? AND commit_hash = ? AND EXISTS (
+			SELECT 1 FROM runs r WHERE r.id = review_publications.run_id AND r.site_id = ? AND r.status = 'completed')`,
+		now, head, runID, commit, siteID)); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

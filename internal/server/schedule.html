@@ -157,6 +157,13 @@
 {{else if and (not .InspectionEnabled) (not .Inspection)}}<p>Enable maintenance for this client and site to run an inspection.</p>{{end}}
 {{with .Inspection}}
 {{template "inspection-result" .}}
+{{if and $.InspectionBroker .PublishedCommit (eq .State "completed")}}
+<form method="post" action="/sites/{{$.SiteInfo.ID}}/inspection">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<input type="hidden" name="run" value="{{.ID}}">
+<button class="secondary" name="action" value="verify-staging-ref" type="submit">{{template "icon" "check"}}Check public staging Git branch</button>
+</form>
+{{end}}
 {{if and $.InspectionBroker .HasAssembledBundle (or (eq .State "completed") .ReviewApproval)}}
 <p><a class="button secondary" href="/sites/{{$.SiteInfo.ID}}/inspection/{{.ID}}/updates-bundle">{{template "icon" "download"}}Download updates bundle</a></p>
 {{else if and $.InspectionBroker (not .AssembledPaths) .StagingPrepared (gt .StagingChanged 0) (eq .State "completed")}}
@@ -171,6 +178,13 @@
 {{range .}}
 <details><summary>{{.QueuedAt.Format "Jan 2, 2006 15:04:05 MST"}} · {{if .HealthEnvironment}}{{.HealthEnvironment}} HTTP availability{{else if .Malware}}Filesystem malware scan{{else if .Visual}}Visual check{{else if .SyncPreparation}}Production sync preparation{{else if .Preflight}}Maintenance preflight{{else}}Inspection{{end}} · {{.State}}</summary>
 {{template "inspection-result" .}}
+{{if and $.InspectionBroker .PublishedCommit (eq .State "completed")}}
+<form method="post" action="/sites/{{$.SiteInfo.ID}}/inspection">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<input type="hidden" name="run" value="{{.ID}}">
+<button class="secondary" name="action" value="verify-staging-ref" type="submit">{{template "icon" "check"}}Check public staging Git branch</button>
+</form>
+{{end}}
 {{if and $.InspectionBroker .HasAssembledBundle (or (eq .State "completed") .ReviewApproval)}}
 <p><a class="button secondary" href="/sites/{{$.SiteInfo.ID}}/inspection/{{.ID}}/updates-bundle">{{template "icon" "download"}}Download updates bundle</a></p>
 {{else if and $.InspectionBroker (not .AssembledPaths) .StagingPrepared (gt .StagingChanged 0) (eq .State "completed")}}
@@ -275,6 +289,14 @@
 {{with .PluginsChanged}}<dt>Plugin update bundle</dt><dd>Changed paths · {{.}}</dd>{{end}}
 {{if .PublishedBranch}}<dt>Published review branch</dt><dd><code>{{.PublishedBranch}}</code></dd>{{end}}
 {{if .PublishedCommit}}<dt>Published review commit</dt><dd><code>{{.PublishedCommit}}</code></dd>{{end}}
+{{if not .StagingCheckedAt.IsZero}}
+<dt>Public staging Git observation</dt><dd>
+{{if eq .StagingCheckedHead .PublishedCommit}}Matched the published review commit
+{{else if .StagingCheckedHead}}Pointed to <code>{{.StagingCheckedHead}}</code>
+{{else}}The public staging branch was missing{{end}}
+ · {{.StagingCheckedAt.Format "Jan 2, 2006 15:04:05 MST"}}
+</dd>
+{{end}}
 {{with .AssembledPaths}}<dt>Final update bundle</dt><dd>Net changed paths · {{.}}</dd>{{end}}
 {{if .HealthEnvironment}}
 <dt>HTTP result</dt><dd>
