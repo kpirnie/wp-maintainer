@@ -7,6 +7,7 @@ package workflow
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/kpirnie/wp-maintainer/internal/inventory"
@@ -26,6 +27,9 @@ type CompletionReport struct {
 	CoreVersion          string
 	Themes, Plugins      []ReportVersion
 }
+
+// ErrCompletionReportLimit indicates that the requested client range contains too many reports.
+var ErrCompletionReportLimit = errors.New("The selected dates contain more than 200 reports. Choose a shorter range.")
 
 // GenerateCompletionReport snapshots the public report facts for a verified release.
 func (q *Queue) GenerateCompletionReport(ctx context.Context, actorID, siteID, runID int64) error {
@@ -84,13 +88,20 @@ func (q *Queue) CompletionReport(ctx context.Context, actorID, siteID, runID int
 	if err := inventory.RequireSiteAccess(ctx, tx, actorID, siteID); err != nil {
 		return CompletionReport{}, err
 	}
+	report, err := readCompletionReport(tx.QueryRowContext(ctx, `
+		SELECT run_id, site_name, client_name, verified_at, core_version, themes, plugins
+		FROM completion_reports WHERE run_id = ? AND site_id = ?`, runID, siteID))
+	if err != nil {
+		return CompletionReport{}, err
+	}
+	return report, tx.Commit()
+}
+
+func readCompletionReport(row interface{ Scan(...any) error }) (CompletionReport, error) {
 	var report CompletionReport
 	var verified int64
 	var themes, plugins string
-	err = tx.QueryRowContext(ctx, `
-		SELECT run_id, site_name, client_name, verified_at, core_version, themes, plugins
-		FROM completion_reports WHERE run_id = ? AND site_id = ?`, runID, siteID).
-		Scan(&report.RunID, &report.SiteName, &report.ClientName, &verified, &report.CoreVersion, &themes, &plugins)
+	err := row.Scan(&report.RunID, &report.SiteName, &report.ClientName, &verified, &report.CoreVersion, &themes, &plugins)
 	if err != nil {
 		return CompletionReport{}, err
 	}
@@ -101,7 +112,7 @@ func (q *Queue) CompletionReport(ctx context.Context, actorID, siteID, runID int
 	if err := json.Unmarshal([]byte(plugins), &report.Plugins); err != nil {
 		return CompletionReport{}, err
 	}
-	return report, tx.Commit()
+	return report, nil
 }
 
 // SiteCompletionReports lists completed reports in current site scope, newest run first.
@@ -138,4 +149,45 @@ func (q *Queue) SiteCompletionReports(ctx context.Context, actorID, siteID, befo
 		return nil, err
 	}
 	return reports, tx.Commit()
+}
+
+// ClientCompletionReports reads saved reports in a date range for an actor with client-level access.
+func (q *Queue) ClientCompletionReports(ctx context.Context, actorID, clientID int64, from, until time.Time) (string, []CompletionReport, error) {
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", nil, err
+	}
+	defer tx.Rollback()
+	client, err := inventory.ReadClient(ctx, tx, actorID, clientID)
+	if err != nil {
+		return "", nil, err
+	}
+	const limit = 200
+	rows, err := tx.QueryContext(ctx, `
+		SELECT r.run_id, r.site_name, r.client_name, r.verified_at, r.core_version, r.themes, r.plugins
+		FROM completion_reports r JOIN sites s ON s.id = r.site_id
+		WHERE s.client_id = ? AND r.verified_at >= ? AND r.verified_at < ?
+		ORDER BY r.verified_at DESC, r.run_id DESC LIMIT ?`, clientID, from.Unix(), until.Unix(), limit+1)
+	if err != nil {
+		return "", nil, err
+	}
+	defer rows.Close()
+	var reports []CompletionReport
+	for rows.Next() {
+		if len(reports) == limit {
+			return client.Name, nil, ErrCompletionReportLimit
+		}
+		report, err := readCompletionReport(rows)
+		if err != nil {
+			return "", nil, err
+		}
+		reports = append(reports, report)
+	}
+	if err := rows.Err(); err != nil {
+		return "", nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return "", nil, err
+	}
+	return client.Name, reports, tx.Commit()
 }

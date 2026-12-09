@@ -180,6 +180,7 @@ For HTTPS endpoints protected by HTTP Basic Auth, set `username` and `password_f
 ## Share a completion report
 
 After verifying a production release, select **Open completion report** on the review run. The first request saves a snapshot of the site, client, verification time, and available package versions. Users with access to the site can open existing reports through **Maintenance reports** and download a standalone HTML copy.
+Administrators and managers assigned to the client can open **Maintenance reports** from the client page. Select the inclusive UTC date range to view or download a summary of saved completion reports. Site-only assignments continue to allow access to each assigned site’s report collection.
 
 ## Enable the Visual Regressor worker
 

@@ -17,7 +17,7 @@
 <div class="actions">
 {{if and .CanEdit (not .Archived)}}<button class="secondary" type="button" data-dialog="edit-details">{{template "icon" "edit"}}Edit details</button>{{end}}
 {{template "status-controls" .Controls}}
-{{if .ReportsEnabled}}<a class="button secondary" href="/sites/{{.SiteInfo.ID}}/reports">Maintenance reports</a>{{end}}
+{{if .ReportsEnabled}}<a class="button secondary" href="{{if .Site}}/sites/{{.SiteInfo.ID}}{{else}}/clients/{{.ClientID}}{{end}}/reports">Maintenance reports</a>{{end}}
 </div>
 </header>
 <dl class="profile">

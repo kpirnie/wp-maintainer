@@ -83,6 +83,19 @@ func (s *Service) Clients(ctx context.Context, actorID, afterID int64) ([]Client
 	return clients, rows.Err()
 }
 
+// ReadClient verifies client-level access within a caller's transaction.
+func ReadClient(ctx context.Context, q siteQuerier, actorID, clientID int64) (Client, error) {
+	var client Client
+	err := q.QueryRowContext(ctx, `
+		SELECT c.id, c.name, c.status FROM clients c
+		JOIN accounts a ON a.id = ? AND a.disabled_at IS NULL
+		WHERE c.id = ? AND (`+clientAccess+`)`, actorID, clientID).Scan(&client.ID, &client.Name, &client.Status)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Client{}, ErrForbidden
+	}
+	return client, err
+}
+
 // Sites lists only sites currently visible to the actor.
 func (s *Service) Sites(ctx context.Context, actorID, afterID int64) ([]Site, error) {
 	return s.listSites(ctx, actorID, 0, afterID)

@@ -127,6 +127,7 @@ func (s *server) calendar(w http.ResponseWriter, r *http.Request) {
 		client, selected, err = s.schedules.ForClient(r.Context(), actor.ID, id)
 		if err == nil {
 			page.Title, page.ClientID, page.Sidebar.ClientID = client.Name, id, id
+			page.ReportsEnabled = s.inspections != nil
 			maintenanceEnabled = client.Status == inventory.Active
 			page.Archived, page.CanEdit = client.Status == inventory.Archived, true
 			page.Controls = statusControls{Path: detailPath("clients", id) + "/status", State: client.Status, Allowed: actor.Role == "admin"}
