@@ -282,7 +282,7 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, path+strconv.FormatInt(runID, 10), http.StatusSeeOther)
 			return
 		}
-	case "cancel":
+	case "pause", "resume", "cancel":
 		var run *workflow.InspectionRun
 		run, err = s.inspections.LatestInspection(r.Context(), actor.ID, site.ID)
 		id, parseErr := strconv.ParseInt(r.PostForm.Get("run"), 10, 64)
@@ -290,7 +290,7 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 			if run == nil || parseErr != nil || run.ID != id {
 				err = workflow.ErrTransition
 			} else {
-				err = s.inspections.Transition(r.Context(), actor.ID, run.ID, workflow.Cancel)
+				err = s.inspections.Transition(r.Context(), actor.ID, run.ID, workflow.Control(r.PostForm.Get("action")))
 			}
 		}
 	default:

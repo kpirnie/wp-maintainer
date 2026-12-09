@@ -147,6 +147,15 @@
 <a class="button secondary" href="/sites/{{.SiteInfo.ID}}#staging-inspection">{{template "icon" "check"}}Refresh status</a>
 {{if .Inspection.ReviewReconciliation}}<button type="button" data-dialog="reconcile-review">{{template "icon" "check"}}Verify review branch</button>{{end}}
 {{if .Inspection.ReviewApproval}}<button type="button" data-dialog="approve-review">{{template "icon" "check"}}Approve review branch</button>{{end}}
+{{if or (eq .Inspection.State "queued") (eq .Inspection.State "running") (eq .Inspection.PauseReason "operator")}}
+<form method="post" action="/sites/{{.SiteInfo.ID}}/inspection">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="run" value="{{.Inspection.ID}}">
+{{if eq .Inspection.PauseReason "operator"}}
+<button class="secondary" name="action" value="resume" type="submit">Resume run</button>
+{{else}}<button class="secondary" name="action" value="pause" type="submit">Pause run</button>{{end}}
+</form>
+{{end}}
 {{if ne .Inspection.State "cancelling"}}<button class="secondary" type="button" data-dialog="cancel-inspection">{{template "icon" "close"}}Cancel</button>{{end}}
 {{else if or .InspectionEnabled .VisualEnabled}}<button type="button" data-dialog="start-inspection">{{template "icon" "check"}}Run inspection</button>{{end}}
 {{else if or .InspectionEnabled .VisualEnabled}}<button type="button" data-dialog="start-inspection">{{template "icon" "check"}}Run inspection</button>{{end}}
@@ -321,6 +330,12 @@
 {{define "inspection-result"}}
 <dl class="profile"><dt>Check</dt><dd>{{if .HealthEnvironment}}{{.HealthEnvironment}} HTTP availability{{else if .Malware}}Filesystem malware scan{{else if .ReviewVisualSource}}Review visual check{{else if .Visual}}Visual check{{else if .SyncPreparation}}Production sync preparation{{else if .Preflight}}Maintenance preflight{{else}}Inspection{{end}}</dd><dt>Status</dt><dd><span class="badge">{{.State}}</span>{{if .Blackout}} · Held by a blackout{{end}}</dd>
 <dt>Queued</dt><dd><time datetime="{{.QueuedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{.QueuedAt.Format "Jan 2, 2006 15:04:05 MST"}}</time></dd>
+{{with .StageLabel}}<dt>Stage</dt><dd>{{.}}</dd>{{end}}
+{{if .PauseReason}}<dt>Pause reason</dt><dd>
+{{if eq .PauseReason "operator"}}Paused by an operator
+{{else if eq .PauseReason "approval"}}Awaiting approval
+{{else if eq .PauseReason "reconciliation"}}Awaiting reconciliation{{end}}
+</dd>{{end}}
 {{if .ScheduledDate}}<dt>Scheduled date</dt><dd>{{.ScheduledDate}}</dd>{{end}}
 {{if .SyncPreparation}}
 <dt>Production bundle</dt><dd>
