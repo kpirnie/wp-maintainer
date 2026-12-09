@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/kpirnie/wp-maintainer/internal/inventory"
+	"github.com/kpirnie/wp-maintainer/internal/wordpress"
 	"github.com/kpirnie/wp-maintainer/internal/workflow"
 )
 
@@ -55,10 +56,10 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 	}
 	var err error
 	switch r.PostForm.Get("action") {
-	case "start", "preflight", "visual", "malware", "staging-health", "public-staging-health", "production-health", "prepare-sync", "prepare-and-scan", "prepare-core", "prepare-packages", "prepare-packages-scan", "prepare-review":
+	case "start", "preflight", "visual", "malware", "staging-health", "public-staging-health", "production-health":
 		stage := workflow.StagingInspection
 		switch r.PostForm.Get("action") {
-		case "preflight", "prepare-sync", "prepare-and-scan", "prepare-core", "prepare-packages", "prepare-packages-scan", "prepare-review":
+		case "preflight":
 			stage = workflow.MaintenancePreflight
 		case "staging-health":
 			stage = workflow.StagingHealth
@@ -86,80 +87,38 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 				err = workflow.ErrConfigurationChanged
 			} else {
 				steps := []workflow.Step{{Name: stage}}
-				if action := r.PostForm.Get("action"); action == "prepare-sync" || action == "prepare-and-scan" || action == "prepare-core" || (action == "prepare-packages" || action == "prepare-packages-scan" || action == "prepare-review") {
-					probe, cancel := context.WithTimeout(r.Context(), 3*time.Second)
-					ready, probeErr := s.broker.SyncReady(probe, site.ID, config.Workspace)
-					cancel()
-					if probeErr != nil {
-						http.Error(w, "Could not check production sync configuration in the broker", http.StatusServiceUnavailable)
-						return
-					}
-					if !ready {
-						http.Error(w, "Register the production snapshot, Git remote, and sync artifact directory in the broker first", http.StatusConflict)
-						return
-					}
-					if action == "prepare-review" {
-						probe, cancel := context.WithTimeout(r.Context(), 3*time.Second)
-						allowed, probeErr := s.broker.ReviewReady(probe, site.ID, config.Workspace, config.UpdatesPrefix)
-						cancel()
-						if probeErr != nil || !allowed {
-							http.Error(w, "Enable review publishing for the site's updates prefix in the broker", http.StatusConflict)
-							return
-						}
-					}
-					steps = append(steps, workflow.Step{Name: workflow.PrepareProductionSync}, workflow.Step{Name: workflow.PrepareStagingSync})
-					if action == "prepare-and-scan" || action == "prepare-review" {
-						steps = append(steps, workflow.Step{Name: workflow.PreUpdateScan})
-					}
-					beforeUpdates := len(steps)
-					if action == "prepare-core" || (action == "prepare-packages" || action == "prepare-packages-scan" || action == "prepare-review") {
-						probe, cancel := context.WithTimeout(r.Context(), 3*time.Second)
-						release, probeErr := s.broker.CorePackageInfo(probe, site.ID, config.Workspace)
-						cancel()
-						if probeErr != nil {
-							http.Error(w, "Could not check the broker's WordPress core package", http.StatusServiceUnavailable)
-							return
-						}
-						if action == "prepare-core" && release.Version == "" {
-							http.Error(w, "Register a WordPress core package in the broker first", http.StatusConflict)
-							return
-						}
-						if release.Version != "" {
-							steps = append(steps, workflow.Step{Name: workflow.UpdateCore})
-						}
-					}
-					if action == "prepare-packages" || action == "prepare-packages-scan" || action == "prepare-review" {
-						for _, target := range []struct{ kind, stage string }{{"theme", workflow.UpdateThemes}, {"plugin", workflow.UpdatePlugins}} {
-							probe, cancel := context.WithTimeout(r.Context(), 3*time.Second)
-							packages, probeErr := s.broker.ComponentPackages(probe, site.ID, config.Workspace, target.kind)
-							cancel()
-							if probeErr != nil {
-								http.Error(w, "Could not check the broker's WordPress component packages", http.StatusServiceUnavailable)
-								return
-							}
-							if len(packages) > 0 {
-								steps = append(steps, workflow.Step{Name: target.stage})
-							}
-						}
-						if len(steps) == beforeUpdates {
-							http.Error(w, "Register a WordPress update package in the broker first", http.StatusConflict)
-							return
-						}
-						if action == "prepare-packages-scan" || action == "prepare-review" {
-							steps = append(steps, workflow.Step{Name: workflow.PostUpdateScan})
-						}
-						steps = append(steps, workflow.Step{Name: workflow.AssembleUpdates, ApprovalRequired: action == "prepare-review"})
-						if action == "prepare-review" {
-							steps = append(steps, workflow.Step{Name: workflow.PublishReview})
-						}
-					}
-				}
 				_, err = s.inspections.Enqueue(r.Context(), actor.ID, workflow.Plan{
 					SiteID: site.ID, Workspace: config.Workspace, ConfigurationRevision: config.Revision,
 					Steps: steps,
 				})
 			}
 		}
+	case "prepare-sync", "prepare-and-scan", "prepare-core", "prepare-packages", "prepare-packages-scan", "prepare-review":
+		if s.broker == nil {
+			http.Error(w, "Configure the Git execution broker first", http.StatusServiceUnavailable)
+			return
+		}
+		config, lookupErr := s.inventory.Configuration(r.Context(), actor.ID, site.ID)
+		if lookupErr != nil {
+			err = lookupErr
+			break
+		}
+		if config.Revision == 0 {
+			err = workflow.ErrConfigurationChanged
+			break
+		}
+		steps, planErr := wordpress.PreparationPlan(r.Context(), s.broker, site.ID, config.Workspace, config.UpdatesPrefix, r.PostForm.Get("action"))
+		if errors.Is(planErr, wordpress.ErrPreparationUnconfigured) {
+			http.Error(w, planErr.Error(), http.StatusConflict)
+			return
+		}
+		if planErr != nil {
+			http.Error(w, "Could not read WordPress preparation settings from the broker", http.StatusServiceUnavailable)
+			return
+		}
+		_, err = s.inspections.Enqueue(r.Context(), actor.ID, workflow.Plan{
+			SiteID: site.ID, Workspace: config.Workspace, ConfigurationRevision: config.Revision, Steps: steps,
+		})
 	case "approve-review":
 		runID, parseErr := strconv.ParseInt(r.PostForm.Get("run"), 10, 64)
 		if s.broker == nil || parseErr != nil || runID <= 0 {

@@ -16,13 +16,16 @@ import (
 // ErrScheduleChanged indicates that the occurrence changed while it was being booked.
 var ErrScheduleChanged = errors.New("scheduled occurrence changed before booking")
 
-// RunScheduledPreflight evaluates read-only preflight bookings at startup and once per minute.
-func (q *Queue) RunScheduledPreflight(ctx context.Context, calendars *schedule.Service) {
+// ScheduledPlanner selects stages for one due site. An empty plan leaves its occurrence unbooked.
+type ScheduledPlanner func(context.Context, schedule.Candidate) ([]Step, error)
+
+// RunScheduledMaintenance evaluates saved schedules at startup and once per minute.
+func (q *Queue) RunScheduledMaintenance(ctx context.Context, calendars *schedule.Service, planner ScheduledPlanner) {
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
 	for {
-		if err := q.BookScheduledPreflights(ctx, calendars, time.Now()); err != nil && ctx.Err() == nil {
-			log.Printf("book scheduled preflight: %v", err)
+		if err := q.BookScheduledMaintenance(ctx, calendars, time.Now(), planner); err != nil && ctx.Err() == nil {
+			log.Printf("book scheduled maintenance: %v", err)
 		}
 		select {
 		case <-ctx.Done():
@@ -32,8 +35,8 @@ func (q *Queue) RunScheduledPreflight(ctx context.Context, calendars *schedule.S
 	}
 }
 
-// BookScheduledPreflights queues at most the latest due preflight for each idle site.
-func (q *Queue) BookScheduledPreflights(ctx context.Context, calendars *schedule.Service, now time.Time) error {
+// BookScheduledMaintenance queues at most the latest due occurrence for each idle site.
+func (q *Queue) BookScheduledMaintenance(ctx context.Context, calendars *schedule.Service, now time.Time, planner ScheduledPlanner) error {
 	var cursor int64
 	for {
 		candidates, next, err := calendars.Due(ctx, now, cursor)
@@ -41,10 +44,24 @@ func (q *Queue) BookScheduledPreflights(ctx context.Context, calendars *schedule
 			return err
 		}
 		for _, candidate := range candidates {
+			steps := []Step{{Name: MaintenancePreflight}}
+			if planner != nil {
+				steps, err = planner(ctx, candidate)
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				if err != nil {
+					log.Printf("plan scheduled maintenance for site %d: %v", candidate.SiteID, err)
+					continue
+				}
+				if len(steps) == 0 {
+					continue
+				}
+			}
 			_, err := q.Enqueue(ctx, 0, Plan{
 				SiteID: candidate.SiteID, Workspace: candidate.Workspace,
 				ConfigurationRevision: candidate.Revision, ScheduledDate: candidate.Date, NotBefore: candidate.Due,
-				Priority: -1, Steps: []Step{{Name: MaintenancePreflight}},
+				Priority: -1, Steps: steps,
 			})
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -53,7 +70,7 @@ func (q *Queue) BookScheduledPreflights(ctx context.Context, calendars *schedule
 			case err == nil, errors.Is(err, ErrBusy), errors.Is(err, ErrSiteUnavailable),
 				errors.Is(err, ErrConfigurationChanged), errors.Is(err, ErrScheduleChanged):
 			default:
-				log.Printf("book scheduled preflight for site %d: %v", candidate.SiteID, err)
+				log.Printf("book scheduled maintenance for site %d: %v", candidate.SiteID, err)
 			}
 		}
 		if next == 0 {

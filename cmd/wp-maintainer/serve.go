@@ -132,11 +132,22 @@ func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot, broke
 		}()
 	}
 
-	if execution != nil && os.Getenv("WPM_SCHEDULED_PREFLIGHT") == "1" {
+	scheduledReview := os.Getenv("WPM_SCHEDULED_REVIEW") == "1"
+	if execution != nil && (scheduledReview || os.Getenv("WPM_SCHEDULED_PREFLIGHT") == "1") {
+		var planner workflow.ScheduledPlanner
+		if scheduledReview {
+			planner = func(ctx context.Context, candidate schedule.Candidate) ([]workflow.Step, error) {
+				steps, err := wordpress.PreparationPlan(ctx, execution, candidate.SiteID, candidate.Workspace, candidate.UpdatesPrefix, "prepare-review")
+				if errors.Is(err, wordpress.ErrPreparationUnconfigured) {
+					return nil, nil
+				}
+				return steps, err
+			}
+		}
 		schedulerStopped := make(chan struct{})
 		go func() {
 			defer close(schedulerStopped)
-			inspections.RunScheduledPreflight(ctx, calendars)
+			inspections.RunScheduledMaintenance(ctx, calendars, planner)
 		}()
 		defer func() {
 			stop()

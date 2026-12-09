@@ -160,9 +160,9 @@ func load(ctx context.Context, tx *sql.Tx, where string, id int64) (*Entry, erro
 
 // Candidate identifies an idle site with a due scheduled occurrence and its latest settings.
 type Candidate struct {
-	SiteID    int64
-	Revision  int64
-	Workspace string
+	SiteID                   int64
+	Revision                 int64
+	Workspace, UpdatesPrefix string
 	Occurrence
 }
 
@@ -185,7 +185,7 @@ func dueCandidates(ctx context.Context, q interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }, now time.Time, afterSite, siteID int64) ([]Candidate, int64, error) {
 	rows, err := q.QueryContext(ctx, `
-		SELECT s.id, c.revision, c.workspace, chosen.anchor_date, chosen.local_time,
+		SELECT s.id, c.revision, c.workspace, c.updates_prefix, chosen.anchor_date, chosen.local_time,
 			chosen.time_zone, chosen.frequency, chosen.interval,
 			COALESCE((SELECT max(r.scheduled_date) FROM runs r WHERE r.site_id = s.id), ''),
 			max(s.maintenance_resumed_at, cl.maintenance_resumed_at)
@@ -213,7 +213,7 @@ func dueCandidates(ctx context.Context, q interface {
 		var spec Spec
 		var previous string
 		var resumedAt int64
-		if err := rows.Scan(&candidate.SiteID, &candidate.Revision, &candidate.Workspace, &spec.FirstDate,
+		if err := rows.Scan(&candidate.SiteID, &candidate.Revision, &candidate.Workspace, &candidate.UpdatesPrefix, &spec.FirstDate,
 			&spec.LocalTime, &spec.TimeZone, &spec.Frequency, &spec.Interval, &previous, &resumedAt); err != nil {
 			return nil, 0, err
 		}
