@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{if .Audit}}Updates audit{{else if .Report}}Updates completed{{else}}Maintenance reports{{end}} · {{.Name}}</title>
-{{if not .Download}}{{template "styles"}}{{end}}
+{{if not .Download}}{{template "styles"}}<script defer src="/assets/dialogs.js"></script>{{end}}
 </head>
-<body>
+<body class="report-sheet">
 <main class="stack">
 <section class="panel">
 {{if not .Download}}
@@ -16,6 +16,7 @@
 {{else if or .Report .Audit}}<a class="button secondary" href="/sites/{{.SiteID}}/reports">All maintenance reports</a>
 <a class="button secondary" href="?download=1">Download HTML</a>
 {{else}}<a class="button secondary" href="/sites/{{.SiteID}}">Back to site</a>{{end}}
+{{if or .Report .Audit .Reports .Audits}}<button class="secondary" type="button" data-print-report>Print report</button>{{end}}
 </nav>
 {{end}}
 {{if .Audit}}
@@ -76,6 +77,7 @@
 {{define "completed-release"}}
 <p>The production release was verified on <time datetime="{{.VerifiedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{.VerifiedAt.Format "Jan 2, 2006 15:04 MST"}}</time>.</p>
 {{if .FilesystemSecurity}}<p>The filesystem malware scan found no issues requiring review in the checks that ran.{{if eq .FilesystemSecurity "limited"}} Scan coverage was limited.{{end}}</p>{{end}}
+{{if .VisualComparisons}}<p>{{.VisualComparisons}} visual {{if eq .VisualComparisons 1}}comparison passed{{else}}comparisons passed{{end}}.</p>{{end}}
 {{if or .CoreVersion .Themes .Plugins}}
 <h3>Versions in the verified release</h3>
 {{if .CoreVersion}}<p>WordPress {{.CoreVersion}}</p>{{end}}
