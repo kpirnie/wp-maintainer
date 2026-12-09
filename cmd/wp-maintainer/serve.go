@@ -106,7 +106,7 @@ func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot, broke
 		return fmt.Errorf("configure Visual Regressor: %w", err)
 	}
 	if visual != nil {
-		stages[workflow.VerifyUpdates] = visual.Executor(inspections)
+		stages[workflow.VerifyUpdates] = visual.Executor(inspections, execution)
 	}
 	if len(stages) > 0 {
 		dispatcher, err = workflow.NewDispatcher(inspections, capacity.Service, monitor, stages)
@@ -115,7 +115,8 @@ func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot, broke
 		}
 	}
 	calendars := schedule.NewService(db)
-	handler, err := server.New(auth.New(db, vault), inventory.New(db), calendars, execution, origin, sitesRoot, proxyIP, capacity, inspections, visual != nil)
+	requireReviewVisual := os.Getenv("WPM_REQUIRE_REVIEW_VISUAL") == "1"
+	handler, err := server.New(auth.New(db, vault), inventory.New(db), calendars, execution, origin, sitesRoot, proxyIP, capacity, inspections, visual != nil, requireReviewVisual)
 	if err != nil {
 		return err
 	}
@@ -147,7 +148,7 @@ func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot, broke
 		schedulerStopped := make(chan struct{})
 		go func() {
 			defer close(schedulerStopped)
-			inspections.RunScheduledMaintenance(ctx, calendars, planner)
+			inspections.RunScheduledMaintenance(ctx, calendars, planner, scheduledReview && requireReviewVisual)
 		}()
 		defer func() {
 			stop()

@@ -118,6 +118,30 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 		}
 		_, err = s.inspections.Enqueue(r.Context(), actor.ID, workflow.Plan{
 			SiteID: site.ID, Workspace: config.Workspace, ConfigurationRevision: config.Revision, Steps: steps,
+			RequireReviewVisual: s.reviewVisualRequired && r.PostForm.Get("action") == "prepare-review",
+		})
+	case "queue-review-visual":
+		reviewRunID, parseErr := strconv.ParseInt(r.PostForm.Get("run"), 10, 64)
+		if parseErr != nil || reviewRunID <= 0 {
+			err = workflow.ErrTransition
+			break
+		}
+		if !s.visualChecks || s.broker == nil {
+			http.Error(w, "Configure Visual Regressor and the Git execution broker first", http.StatusServiceUnavailable)
+			return
+		}
+		config, lookupErr := s.inventory.Configuration(r.Context(), actor.ID, site.ID)
+		if lookupErr != nil {
+			err = lookupErr
+			break
+		}
+		if config.Revision == 0 {
+			err = workflow.ErrConfigurationChanged
+			break
+		}
+		_, err = s.inspections.Enqueue(r.Context(), actor.ID, workflow.Plan{
+			SiteID: site.ID, Workspace: config.Workspace, ConfigurationRevision: config.Revision,
+			ReviewVisualSource: reviewRunID, Steps: []workflow.Step{{Name: workflow.VerifyUpdates}},
 		})
 	case "approve-review":
 		runID, parseErr := strconv.ParseInt(r.PostForm.Get("run"), 10, 64)

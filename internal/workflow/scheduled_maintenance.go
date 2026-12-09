@@ -20,11 +20,11 @@ var ErrScheduleChanged = errors.New("scheduled occurrence changed before booking
 type ScheduledPlanner func(context.Context, schedule.Candidate) ([]Step, error)
 
 // RunScheduledMaintenance evaluates saved schedules at startup and once per minute.
-func (q *Queue) RunScheduledMaintenance(ctx context.Context, calendars *schedule.Service, planner ScheduledPlanner) {
+func (q *Queue) RunScheduledMaintenance(ctx context.Context, calendars *schedule.Service, planner ScheduledPlanner, requireReviewVisual bool) {
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
 	for {
-		if err := q.BookScheduledMaintenance(ctx, calendars, time.Now(), planner); err != nil && ctx.Err() == nil {
+		if err := q.BookScheduledMaintenance(ctx, calendars, time.Now(), planner, requireReviewVisual); err != nil && ctx.Err() == nil {
 			log.Printf("book scheduled maintenance: %v", err)
 		}
 		select {
@@ -36,7 +36,7 @@ func (q *Queue) RunScheduledMaintenance(ctx context.Context, calendars *schedule
 }
 
 // BookScheduledMaintenance queues at most the latest due occurrence for each idle site.
-func (q *Queue) BookScheduledMaintenance(ctx context.Context, calendars *schedule.Service, now time.Time, planner ScheduledPlanner) error {
+func (q *Queue) BookScheduledMaintenance(ctx context.Context, calendars *schedule.Service, now time.Time, planner ScheduledPlanner, requireReviewVisual bool) error {
 	var cursor int64
 	for {
 		candidates, next, err := calendars.Due(ctx, now, cursor)
@@ -61,7 +61,7 @@ func (q *Queue) BookScheduledMaintenance(ctx context.Context, calendars *schedul
 			_, err := q.Enqueue(ctx, 0, Plan{
 				SiteID: candidate.SiteID, Workspace: candidate.Workspace,
 				ConfigurationRevision: candidate.Revision, ScheduledDate: candidate.Date, NotBefore: candidate.Due,
-				Priority: -1, Steps: steps,
+				Priority: -1, Steps: steps, RequireReviewVisual: requireReviewVisual,
 			})
 			if ctx.Err() != nil {
 				return ctx.Err()

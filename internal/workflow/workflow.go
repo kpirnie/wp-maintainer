@@ -54,6 +54,8 @@ type Plan struct {
 	Priority              int
 	Exclusive             bool
 	ConfigurationRevision int64
+	ReviewVisualSource    int64
+	RequireReviewVisual   bool
 	Steps                 []Step
 }
 
@@ -207,16 +209,21 @@ func (q *Queue) Enqueue(ctx context.Context, actorID int64, plan Plan) (int64, e
 	var id int64
 	err = tx.QueryRowContext(ctx, `
 		INSERT INTO runs (site_id, workspace, scheduled_date, not_before, priority, exclusive,
-			configuration_revision, status, created_at, updated_at)
-		VALUES (?, ?, NULLIF(?, ''), ?, ?, ?, ?, 'queued', ?, ?) RETURNING id`,
+			configuration_revision, review_visual_required, status, created_at, updated_at)
+		VALUES (?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, 'queued', ?, ?) RETURNING id`,
 		plan.SiteID, workspace, plan.ScheduledDate, due, plan.Priority, plan.Exclusive,
-		plan.ConfigurationRevision, now, now).Scan(&id)
+		plan.ConfigurationRevision, plan.RequireReviewVisual, now, now).Scan(&id)
 	if err != nil {
 		return 0, err
 	}
 	for position, step := range plan.Steps {
 		if _, err := tx.ExecContext(ctx, "INSERT INTO run_steps VALUES (?, ?, ?, ?)",
 			id, position, step.Name, step.ApprovalRequired); err != nil {
+			return 0, err
+		}
+	}
+	if plan.ReviewVisualSource != 0 {
+		if err := bindReviewVisualCheck(ctx, tx, id, plan.ReviewVisualSource); err != nil {
 			return 0, err
 		}
 	}
@@ -231,6 +238,10 @@ func validatePlan(plan Plan) error {
 		plan.Workspace == "/" || strings.ContainsRune(plan.Workspace, '\x00') || plan.ConfigurationRevision <= 0 {
 		return fmt.Errorf("invalid run workspace, site, or configuration revision")
 	}
+	if plan.ReviewVisualSource < 0 || (plan.ReviewVisualSource > 0 &&
+		(len(plan.Steps) != 1 || plan.Steps[0].Name != VerifyUpdates)) {
+		return ErrTransition
+	}
 	if plan.ScheduledDate != "" {
 		_, err := time.Parse(time.DateOnly, plan.ScheduledDate)
 		if err != nil {
@@ -239,7 +250,7 @@ func validatePlan(plan Plan) error {
 	}
 	if len(plan.Steps) == 1 && (plan.Steps[0].Name == StagingInspection || plan.Steps[0].Name == VerifyUpdates || plan.Steps[0].Name == MalwareInspection || plan.Steps[0].Name == StagingHealth ||
 		plan.Steps[0].Name == PublicStagingHealth || plan.Steps[0].Name == ProductionHealth) &&
-		!plan.Steps[0].ApprovalRequired && plan.ScheduledDate == "" {
+		!plan.Steps[0].ApprovalRequired && plan.ScheduledDate == "" && !plan.RequireReviewVisual {
 		return nil
 	}
 	if len(plan.Steps) == 0 || plan.Steps[0].Name != MaintenancePreflight || plan.Steps[0].ApprovalRequired {
@@ -247,6 +258,7 @@ func validatePlan(plan Plan) error {
 	}
 	cursor := 0
 	baselineScan := false
+	reviewPublication := false
 	for position, step := range plan.Steps {
 		if step.Name == PreUpdateScan {
 			baselineScan = true
@@ -255,6 +267,9 @@ func validatePlan(plan Plan) error {
 			!plan.Steps[position-1].ApprovalRequired || plan.Steps[position-2].Name != PostUpdateScan) {
 			return fmt.Errorf("review publication requires pre-update and post-update scans and approved assembly")
 		}
+		if step.Name == PublishReview {
+			reviewPublication = true
+		}
 		for cursor < len(stageOrder) && stageOrder[cursor] != step.Name {
 			cursor++
 		}
@@ -262,6 +277,9 @@ func validatePlan(plan Plan) error {
 			return fmt.Errorf("unknown, duplicate, or out-of-order stage %q", step.Name)
 		}
 		cursor++
+	}
+	if plan.RequireReviewVisual && !reviewPublication {
+		return ErrTransition
 	}
 	return nil
 }

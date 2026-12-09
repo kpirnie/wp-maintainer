@@ -10,18 +10,19 @@ import (
 	"log"
 	"time"
 
+	"github.com/kpirnie/wp-maintainer/internal/broker"
 	"github.com/kpirnie/wp-maintainer/internal/resources"
 	"github.com/kpirnie/wp-maintainer/internal/workflow"
 )
 
 // Executor books and verifies a Visual Regressor run using durable request state.
-func (c *Client) Executor(queue *workflow.Queue) workflow.StageExecutor {
+func (c *Client) Executor(queue *workflow.Queue, execution *broker.Client) workflow.StageExecutor {
 	return workflow.StageExecutor{
 		Demand: resources.Demand{MemoryMiB: 128},
 		Execute: func(ctx context.Context, attempt workflow.Attempt) workflow.Outcome {
 			ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 			defer cancel()
-			outcome, err := c.execute(ctx, queue, attempt.ID)
+			outcome, err := c.execute(ctx, queue, execution, attempt)
 			if err != nil {
 				log.Printf("Visual Regressor stage for site %d: %v", attempt.SiteID, err)
 			}
@@ -30,13 +31,20 @@ func (c *Client) Executor(queue *workflow.Queue) workflow.StageExecutor {
 	}
 }
 
-func (c *Client) execute(ctx context.Context, queue *workflow.Queue, attemptID int64) (workflow.Outcome, error) {
+func (c *Client) execute(ctx context.Context, queue *workflow.Queue, execution *broker.Client, attempt workflow.Attempt) (workflow.Outcome, error) {
+	attemptID := attempt.ID
 	check, err := queue.PrepareVisualCheck(ctx, attemptID, c.base)
 	if err != nil {
 		return workflow.Unknown, err
 	}
 	if check.Outcome != "" {
 		return check.Outcome, nil
+	}
+	if !reviewRevisionMatches(ctx, execution, attempt, check) {
+		if ctx.Err() != nil {
+			return workflow.Unknown, ctx.Err()
+		}
+		return saveOutcome(ctx, queue, attemptID, workflow.Failed, workflow.VisualSummary{Reason: "staging_revision"})
 	}
 	if check.ProjectID == 0 {
 		project, err := c.ProjectForSite(ctx, check.LiveURL, check.StagingURL)
@@ -89,6 +97,13 @@ func (c *Client) execute(ctx context.Context, queue *workflow.Queue, attemptID i
 				summary.SpiderIncomplete = result.SpiderIncomplete
 				summary.CaptureErrors = result.CaptureErrors
 				if result.Passed() {
+					if !reviewRevisionMatches(ctx, execution, attempt, check) {
+						if ctx.Err() != nil {
+							return workflow.Unknown, ctx.Err()
+						}
+						summary.Reason = "staging_revision"
+						return saveOutcome(ctx, queue, attemptID, workflow.Failed, summary)
+					}
 					return saveOutcome(ctx, queue, attemptID, workflow.Succeeded, summary)
 				}
 				return saveOutcome(ctx, queue, attemptID, workflow.Failed, summary)
@@ -102,6 +117,19 @@ func (c *Client) execute(ctx context.Context, queue *workflow.Queue, attemptID i
 		case <-ticker.C:
 		}
 	}
+}
+
+func reviewRevisionMatches(ctx context.Context, execution *broker.Client, attempt workflow.Attempt, check workflow.VisualCheck) bool {
+	if check.ExpectedRevision == "" {
+		return true
+	}
+	if execution == nil {
+		return false
+	}
+	probe, cancel := context.WithTimeout(ctx, 12*time.Second)
+	defer cancel()
+	result, err := execution.CheckHealth(probe, attempt.SiteID, attempt.Workspace, "public", check.StagingURL)
+	return err == nil && result.Healthy && result.Revision == check.ExpectedRevision
 }
 
 func summarize(reason string, progress Progress) workflow.VisualSummary {

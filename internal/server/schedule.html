@@ -184,7 +184,10 @@
 {{if and .ProductionTarget .ProductionVerifiedAt.IsZero}}
 <button class="secondary" name="action" value="verify-production-release" type="submit">{{template "icon" "check"}}Verify production release</button>
 {{end}}
-{{if and .StagingApprovedAt.IsZero (eq .StagingCheckedHead .PublishedCommit) (eq .DeploymentRevision .PublishedCommit)}}
+{{if and $.VisualEnabled .StagingMatchesReview (not .ReviewVisualPassed)}}
+<button name="action" value="queue-review-visual" type="submit">{{template "icon" "check"}}Run review visual check</button>
+{{end}}
+{{if .CanApproveStaging}}
 <button name="action" value="approve-staging" type="submit">{{template "icon" "check"}}Approve public staging</button>
 {{end}}
 </form>
@@ -201,7 +204,7 @@
 {{with .InspectionHistory}}
 <h3>Previous inspections</h3>
 {{range .}}
-<details><summary>{{.QueuedAt.Format "Jan 2, 2006 15:04:05 MST"}} · {{if .HealthEnvironment}}{{.HealthEnvironment}} HTTP availability{{else if .Malware}}Filesystem malware scan{{else if .Visual}}Visual check{{else if .SyncPreparation}}Production sync preparation{{else if .Preflight}}Maintenance preflight{{else}}Inspection{{end}} · {{.State}}</summary>
+<details><summary>{{.QueuedAt.Format "Jan 2, 2006 15:04:05 MST"}} · {{if .HealthEnvironment}}{{.HealthEnvironment}} HTTP availability{{else if .Malware}}Filesystem malware scan{{else if .ReviewVisualSource}}Review visual check{{else if .Visual}}Visual check{{else if .SyncPreparation}}Production sync preparation{{else if .Preflight}}Maintenance preflight{{else}}Inspection{{end}} · {{.State}}</summary>
 {{template "inspection-result" .}}
 {{if .CanGenerateAudit}}
 <form method="post" action="/sites/{{$.SiteInfo.ID}}/inspection">
@@ -229,7 +232,10 @@
 {{if and .ProductionTarget .ProductionVerifiedAt.IsZero}}
 <button class="secondary" name="action" value="verify-production-release" type="submit">{{template "icon" "check"}}Verify production release</button>
 {{end}}
-{{if and .StagingApprovedAt.IsZero (eq .StagingCheckedHead .PublishedCommit) (eq .DeploymentRevision .PublishedCommit)}}
+{{if and $.VisualEnabled .StagingMatchesReview (not .ReviewVisualPassed)}}
+<button name="action" value="queue-review-visual" type="submit">{{template "icon" "check"}}Run review visual check</button>
+{{end}}
+{{if .CanApproveStaging}}
 <button name="action" value="approve-staging" type="submit">{{template "icon" "check"}}Approve public staging</button>
 {{end}}
 </form>
@@ -313,7 +319,7 @@
 {{end}}
 
 {{define "inspection-result"}}
-<dl class="profile"><dt>Check</dt><dd>{{if .HealthEnvironment}}{{.HealthEnvironment}} HTTP availability{{else if .Malware}}Filesystem malware scan{{else if .Visual}}Visual check{{else if .SyncPreparation}}Production sync preparation{{else if .Preflight}}Maintenance preflight{{else}}Inspection{{end}}</dd><dt>Status</dt><dd><span class="badge">{{.State}}</span>{{if .Blackout}} · Held by a blackout{{end}}</dd>
+<dl class="profile"><dt>Check</dt><dd>{{if .HealthEnvironment}}{{.HealthEnvironment}} HTTP availability{{else if .Malware}}Filesystem malware scan{{else if .ReviewVisualSource}}Review visual check{{else if .Visual}}Visual check{{else if .SyncPreparation}}Production sync preparation{{else if .Preflight}}Maintenance preflight{{else}}Inspection{{end}}</dd><dt>Status</dt><dd><span class="badge">{{.State}}</span>{{if .Blackout}} · Held by a blackout{{end}}</dd>
 <dt>Queued</dt><dd><time datetime="{{.QueuedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{.QueuedAt.Format "Jan 2, 2006 15:04:05 MST"}}</time></dd>
 {{if .ScheduledDate}}<dt>Scheduled date</dt><dd>{{.ScheduledDate}}</dd>{{end}}
 {{if .SyncPreparation}}
@@ -339,6 +345,8 @@
 {{with .PluginsChanged}}<dt>Plugin update bundle</dt><dd>Changed paths · {{.}}</dd>{{end}}
 {{if .PublishedBranch}}<dt>Published review branch</dt><dd><code>{{.PublishedBranch}}</code></dd>{{end}}
 {{if .PublishedCommit}}<dt>Published review commit</dt><dd><code>{{.PublishedCommit}}</code></dd>{{end}}
+{{if .ReviewVisualRun}}<dt>Review visual check</dt><dd>{{.ReviewVisualState}}{{if .ReviewVisualPassed}} · Passed{{end}}</dd>
+{{else if .ReviewVisualRequired}}<dt>Review visual check</dt><dd>Required before staging approval</dd>{{end}}
 {{if not .StagingApprovedAt.IsZero}}<dt>Public staging approval</dt><dd>{{.StagingApprovedAt.Format "Jan 2, 2006 15:04:05 MST"}}</dd>{{end}}
 {{if .ProductionTarget}}
 <dt>Production pull request</dt><dd>Open a pull request from <code>{{.PublishedBranch}}</code> into <code>{{.ProductionTarget}}</code>. The target was at <code>{{.ProductionTargetHead}}</code> when checked.</dd>
@@ -389,6 +397,7 @@
 {{with .VisualSummary}}
 <dt>Visual result</dt><dd>
 {{if eq .Reason "project_association"}}No unique project matched the saved site URLs.
+{{else if eq .Reason "staging_revision"}}Public staging did not report the expected review commit.
 {{else if .Verdict}}<span class="badge">{{.Verdict}}</span>
 {{.Done}} of {{.Total}} compared · {{.Passed}} passed · {{.Warned}} warned · {{.Failed}} failed · {{.Errored}} errored
 {{if .CaptureErrors}} · {{.CaptureErrors}} capture errors{{end}}

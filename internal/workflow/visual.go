@@ -17,6 +17,7 @@ import (
 // VisualCheck is the durable booking state for a run's Visual Regressor stage.
 type VisualCheck struct {
 	Key, LiveURL, StagingURL string
+	ExpectedRevision         string
 	ProjectID, RemoteRunID   uint64
 	Outcome                  Outcome
 }
@@ -44,13 +45,15 @@ func (q *Queue) PrepareVisualCheck(ctx context.Context, attemptID int64, endpoin
 	var check VisualCheck
 	var savedEndpoint, project, remote string
 	err = tx.QueryRowContext(ctx, `
-		SELECT v.endpoint, v.request_key, v.project_id, v.remote_run_id, v.outcome, c.live_url, c.public_staging_url
+		SELECT v.endpoint, v.request_key, v.project_id, v.remote_run_id, v.outcome, c.live_url, c.public_staging_url,
+			COALESCE(review.reviewed_commit, '')
 		FROM run_attempts a JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
 		JOIN runs r ON r.id = a.run_id
 		JOIN site_configurations c ON c.site_id = r.site_id AND c.revision = r.configuration_revision
 		JOIN visual_checks v ON v.run_id = r.id
+		LEFT JOIN review_visual_checks review ON review.check_run_id = r.id
 		WHERE a.id = ? AND a.status = 'running' AND s.name = ?`, attemptID, VerifyUpdates).
-		Scan(&savedEndpoint, &check.Key, &project, &remote, &check.Outcome, &check.LiveURL, &check.StagingURL)
+		Scan(&savedEndpoint, &check.Key, &project, &remote, &check.Outcome, &check.LiveURL, &check.StagingURL, &check.ExpectedRevision)
 	if err != nil {
 		return VisualCheck{}, err
 	}
@@ -71,6 +74,19 @@ func (q *Queue) PrepareVisualCheck(ctx context.Context, attemptID int64, endpoin
 		}
 	}
 	return check, tx.Commit()
+}
+
+func bindReviewVisualCheck(ctx context.Context, tx *sql.Tx, checkRunID, reviewRunID int64) error {
+	return requireAttemptUpdate(tx.ExecContext(ctx, `
+		INSERT INTO review_visual_checks (check_run_id, review_run_id, reviewed_commit)
+		SELECT check_run.id, review.id, published.commit_hash
+		FROM runs check_run JOIN runs review ON review.site_id = check_run.site_id
+			AND review.configuration_revision = check_run.configuration_revision AND review.workspace = check_run.workspace
+		JOIN review_publications published ON published.run_id = review.id
+		LEFT JOIN review_staging_approvals approved ON approved.run_id = review.id
+		WHERE check_run.id = ? AND review.id = ? AND review.status = 'completed'
+			AND approved.run_id IS NULL AND published.staging_checked_head = published.commit_hash
+			AND published.deployment_revision = published.commit_hash`, checkRunID, reviewRunID))
 }
 
 // PinVisualProject records the associated project before sending an external request.

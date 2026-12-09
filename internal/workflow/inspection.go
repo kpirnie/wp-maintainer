@@ -143,6 +143,11 @@ type InspectionRun struct {
 	StagingCheckedHead            string
 	DeploymentCheckedAt           time.Time
 	StagingApprovedAt             time.Time
+	ReviewVisualRequired          bool
+	ReviewVisualRun               int64
+	ReviewVisualState             string
+	ReviewVisualPassed            bool
+	ReviewVisualSource            int64
 	DeploymentHTTPStatus          int
 	DeploymentRevision            string
 	AssembledPaths                *int
@@ -185,6 +190,17 @@ func (r InspectionRun) HasAssembledBundle() bool {
 // CanGenerateAudit reports whether an inventory observation is available for an audit report.
 func (r InspectionRun) CanGenerateAudit() bool {
 	return (r.State == "completed" || r.State == "failed") && r.Result != nil && r.Result.CoreVersion != ""
+}
+
+// StagingMatchesReview reports whether both saved public staging observations match the review.
+func (r InspectionRun) StagingMatchesReview() bool {
+	return r.PublishedCommit != "" && r.StagingApprovedAt.IsZero() &&
+		r.StagingCheckedHead == r.PublishedCommit && r.DeploymentRevision == r.PublishedCommit
+}
+
+// CanApproveStaging reports whether staging has satisfied its configured visual gate.
+func (r InspectionRun) CanApproveStaging() bool {
+	return r.StagingMatchesReview() && (r.ReviewVisualPassed || (!r.ReviewVisualRequired && r.ReviewVisualRun == 0))
 }
 
 // SaveInspection records the observations produced by a running staging inspection.
@@ -258,6 +274,9 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 			COALESCE(publication.commit_hash, ''), publication.staging_checked_at, COALESCE(publication.staging_checked_head, ''),
 			publication.deployment_checked_at, COALESCE(publication.deployment_http_status, 0), COALESCE(publication.deployment_revision, ''),
 			staging_approval.approved_at,
+			r.review_visual_required, COALESCE(review_visual.check_run_id, 0), COALESCE(review_check.status, ''),
+			COALESCE(review_check.status = 'completed' AND review_result.outcome = 'succeeded', 0),
+			COALESCE(visual_source.review_run_id, 0),
 			COALESCE(handoff.target_branch, ''), COALESCE(handoff.target_head, ''),
 			COALESCE(released.production_commit, ''), released.verified_at,
 			COALESCE((SELECT m.summary FROM malware_checks m JOIN run_attempts ma ON ma.id = m.attempt_id
@@ -284,6 +303,12 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 		LEFT JOIN run_steps current ON current.run_id = r.id AND current.position = r.current_step
 		LEFT JOIN run_steps review ON review.run_id = r.id AND review.position = r.current_step + 1 AND review.name = 'publish_review'
 		LEFT JOIN review_publications publication ON publication.run_id = r.id
+		LEFT JOIN review_visual_checks review_visual ON review_visual.check_run_id = (
+			SELECT max(linked.check_run_id) FROM review_visual_checks linked
+			WHERE linked.review_run_id = r.id AND linked.reviewed_commit = publication.commit_hash)
+		LEFT JOIN runs review_check ON review_check.id = review_visual.check_run_id
+		LEFT JOIN visual_checks review_result ON review_result.run_id = review_check.id
+		LEFT JOIN review_visual_checks visual_source ON visual_source.check_run_id = r.id
 		LEFT JOIN review_staging_approvals staging_approval ON staging_approval.run_id = publication.run_id
 			AND staging_approval.commit_hash = publication.commit_hash
 		LEFT JOIN review_production_handoffs handoff ON handoff.run_id = staging_approval.run_id
@@ -309,7 +334,7 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 		var created int64
 		var summary, malware, preUpdateMalware, postUpdateMalware, firstStage string
 		var syncChanged, stagingChanged, coreChanged, stagingCheckedAt, deploymentCheckedAt, stagingApprovedAt, productionVerifiedAt sql.NullInt64
-		if err := rows.Scan(&run.ID, &run.State, &run.Blackout, &created, &run.Preflight, &run.Visual, &run.Malware, &summary, &run.SyncPreparation, &syncChanged, &run.StagingConflict, &stagingChanged, &run.CoreVersion, &coreChanged, &run.ThemesChanged, &run.PluginsChanged, &run.AssembledPaths, &run.ReviewApproval, &run.ReviewReconciliation, &run.PublishedBranch, &run.PublishedCommit, &stagingCheckedAt, &run.StagingCheckedHead, &deploymentCheckedAt, &run.DeploymentHTTPStatus, &run.DeploymentRevision, &stagingApprovedAt, &run.ProductionTarget, &run.ProductionTargetHead, &run.ProductionReleasedCommit, &productionVerifiedAt, &malware, &preUpdateMalware, &postUpdateMalware, &firstStage, &run.ScheduledDate, &run.HealthResult.State, &run.HealthResult.HTTPStatus, &attempt); err != nil {
+		if err := rows.Scan(&run.ID, &run.State, &run.Blackout, &created, &run.Preflight, &run.Visual, &run.Malware, &summary, &run.SyncPreparation, &syncChanged, &run.StagingConflict, &stagingChanged, &run.CoreVersion, &coreChanged, &run.ThemesChanged, &run.PluginsChanged, &run.AssembledPaths, &run.ReviewApproval, &run.ReviewReconciliation, &run.PublishedBranch, &run.PublishedCommit, &stagingCheckedAt, &run.StagingCheckedHead, &deploymentCheckedAt, &run.DeploymentHTTPStatus, &run.DeploymentRevision, &stagingApprovedAt, &run.ReviewVisualRequired, &run.ReviewVisualRun, &run.ReviewVisualState, &run.ReviewVisualPassed, &run.ReviewVisualSource, &run.ProductionTarget, &run.ProductionTargetHead, &run.ProductionReleasedCommit, &productionVerifiedAt, &malware, &preUpdateMalware, &postUpdateMalware, &firstStage, &run.ScheduledDate, &run.HealthResult.State, &run.HealthResult.HTTPStatus, &attempt); err != nil {
 			return nil, err
 		}
 		if stagingCheckedAt.Valid {
