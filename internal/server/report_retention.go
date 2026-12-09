@@ -29,6 +29,7 @@ type reportRetentionPage struct {
 	Before   string
 	CSRF     string
 	Preview  workflow.ReportRetentionPreview
+	Policy   workflow.ReportRetentionPolicy
 }
 
 func (s *server) reportRetention(w http.ResponseWriter, r *http.Request) {
@@ -42,15 +43,12 @@ func (s *server) reportRetention(w http.ResponseWriter, r *http.Request) {
 	}
 
 	values := r.URL.Query()
-	if values.Get("before") == "" {
-		values.Set("before", time.Now().UTC().AddDate(0, 0, -90).Format(time.DateOnly))
-	}
-	clientID, before, err := reportRetentionFilter(values)
+	clientID, err := reportRetentionClient(values)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	page := reportRetentionPage{ClientID: clientID, Before: before.Format(time.DateOnly), CSRF: s.csrfToken(w, r)}
+	page := reportRetentionPage{ClientID: clientID, CSRF: s.csrfToken(w, r)}
 	if page.ClientID != 0 {
 		_, err := s.inventory.ClientDetails(r.Context(), actor.ID, page.ClientID)
 		if errors.Is(err, inventory.ErrForbidden) {
@@ -67,6 +65,24 @@ func (s *server) reportRetention(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
+	page.Policy, err = s.inspections.ReportRetentionPolicy(r.Context(), actor.ID, clientID)
+	if errors.Is(err, workflow.ErrForbidden) {
+		http.Error(w, "Access denied", http.StatusForbidden)
+		return
+	}
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
+	if values.Get("before") == "" {
+		values.Set("before", time.Now().UTC().AddDate(0, 0, -page.Policy.Days()).Format(time.DateOnly))
+	}
+	before, err := reportRetentionDate(values)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	page.Before = before.Format(time.DateOnly)
 	page.Preview, err = s.inspections.PreviewReportRetention(r.Context(), actor.ID, page.ClientID, before)
 	if errors.Is(err, workflow.ErrForbidden) {
 		http.Error(w, "Access denied", http.StatusForbidden)
@@ -87,19 +103,24 @@ func (s *server) reportRetention(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func reportRetentionFilter(values url.Values) (int64, time.Time, error) {
+func reportRetentionDate(values url.Values) (time.Time, error) {
 	before, err := time.Parse(time.DateOnly, values.Get("before"))
 	if err != nil || before.After(time.Now().UTC()) {
-		return 0, time.Time{}, errors.New("Choose a valid UTC cutoff date no later than today")
+		return time.Time{}, errors.New("Choose a valid UTC cutoff date no later than today")
 	}
+	return before, nil
+}
+
+func reportRetentionClient(values url.Values) (int64, error) {
 	var clientID int64
 	if raw := values.Get("client"); raw != "" {
+		var err error
 		clientID, err = strconv.ParseInt(raw, 10, 64)
 		if err != nil || clientID < 0 {
-			return 0, time.Time{}, errors.New("Invalid client")
+			return 0, errors.New("Invalid client")
 		}
 	}
-	return clientID, before, nil
+	return clientID, nil
 }
 
 func (s *server) purgeReports(w http.ResponseWriter, r *http.Request) {
@@ -111,7 +132,12 @@ func (s *server) purgeReports(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	clientID, before, err := reportRetentionFilter(r.PostForm)
+	clientID, err := reportRetentionClient(r.PostForm)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	before, err := reportRetentionDate(r.PostForm)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
@@ -141,6 +167,41 @@ func (s *server) purgeReports(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "The report selection changed. Preview the counts again before purging.", http.StatusConflict)
 	case errors.Is(err, workflow.ErrForbidden):
 		http.Error(w, "Access denied", http.StatusForbidden)
+	default:
+		s.internalError(w, err)
+	}
+}
+
+func (s *server) saveReportRetentionPolicy(w http.ResponseWriter, r *http.Request) {
+	actor, ok := s.requireAdmin(w, r)
+	if !ok {
+		return
+	}
+	if s.inspections == nil {
+		http.NotFound(w, r)
+		return
+	}
+	clientID, err := reportRetentionClient(r.PostForm)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	var days int
+	if raw := r.PostForm.Get("days"); raw != "" {
+		days, err = strconv.Atoi(raw)
+	}
+	if err != nil || days < 0 || days > 3650 || (clientID == 0 && days == 0) {
+		http.Error(w, "Enter a retention period from 1 to 3650 days", http.StatusBadRequest)
+		return
+	}
+	err = s.inspections.SaveReportRetentionPolicy(r.Context(), actor.ID, clientID, days)
+	switch {
+	case err == nil:
+		http.Redirect(w, r, "/reports/retention?client="+strconv.FormatInt(clientID, 10), http.StatusSeeOther)
+	case errors.Is(err, workflow.ErrForbidden):
+		http.Error(w, "Access denied", http.StatusForbidden)
+	case errors.Is(err, workflow.ErrTransition):
+		http.NotFound(w, r)
 	default:
 		s.internalError(w, err)
 	}

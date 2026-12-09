@@ -184,6 +184,7 @@ Use **Open updates audit** on a finished inspection with saved WordPress invento
 New reports include the filesystem malware scan outcome when a saved scan passed and identifies the exact approved revision. Coverage limits are noted. Previously generated reports retain their saved content.
 Administrators and managers assigned to the client can open **Maintenance reports** from the client page. Select the inclusive UTC date range to view or download a summary of saved completion reports and audits. Site-only assignments continue to allow access to each assigned site’s report collection.
 Administrators can open **Report retention** from Accounts to preview the number of saved reports dated before a UTC cutoff, across all clients or one client. After previewing the selection, confirm the purge with an administrator password and a fresh authenticator code. The purge records an audit event and leaves run history intact.
+The initial report-retention default is 90 days. Set a different default or a client override to change the suggested preview cutoff. Saving a policy does not purge reports.
 
 ## Enable the Visual Regressor worker
 

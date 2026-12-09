@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"time"
 )
@@ -44,14 +45,8 @@ func (q *Queue) PreviewReportRetention(ctx context.Context, actorID, clientID in
 }
 
 func readRetentionSelection(ctx context.Context, tx *sql.Tx, actorID, clientID int64, before time.Time) (ReportRetentionPreview, error) {
-	var allowed bool
-	if err := tx.QueryRowContext(ctx, `
-		SELECT EXISTS (SELECT 1 FROM accounts WHERE id = ? AND role = 'admin' AND disabled_at IS NULL)`,
-		actorID).Scan(&allowed); err != nil {
+	if err := requireReportAdmin(ctx, tx, actorID); err != nil {
 		return ReportRetentionPreview{}, err
-	}
-	if !allowed {
-		return ReportRetentionPreview{}, ErrForbidden
 	}
 	rows, err := tx.QueryContext(ctx, retentionSelection, before.Unix(), clientID)
 	if err != nil {
@@ -105,4 +100,91 @@ func PurgeReports(ctx context.Context, tx *sql.Tx, actorID, clientID int64, befo
 		INSERT INTO audit_events (actor_id, action, subject, occurred_at) VALUES (?, 'reports.purge', ?, ?)`,
 		actorID, subject, time.Now().Unix())
 	return err
+}
+
+// ReportRetentionPolicy is the global default and the optional client-specific age limit.
+type ReportRetentionPolicy struct {
+	DefaultDays int
+	ClientDays  int
+}
+
+// Days returns the applicable report retention period.
+func (p ReportRetentionPolicy) Days() int {
+	if p.ClientDays != 0 {
+		return p.ClientDays
+	}
+	return p.DefaultDays
+}
+
+// ReportRetentionPolicy returns the saved policy for an administrator.
+func (q *Queue) ReportRetentionPolicy(ctx context.Context, actorID, clientID int64) (ReportRetentionPolicy, error) {
+	var policy ReportRetentionPolicy
+	err := q.db.QueryRowContext(ctx, `
+		SELECT defaults.days, COALESCE(client.days, 0)
+		FROM report_retention_default defaults
+		JOIN accounts actor ON actor.id = ? AND actor.role = 'admin' AND actor.disabled_at IS NULL
+		LEFT JOIN client_report_retention client ON client.client_id = ?
+		WHERE defaults.singleton = 1`, actorID, clientID).Scan(&policy.DefaultDays, &policy.ClientDays)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ReportRetentionPolicy{}, ErrForbidden
+	}
+	return policy, err
+}
+
+// SaveReportRetentionPolicy sets the default or a client override without deleting reports.
+func (q *Queue) SaveReportRetentionPolicy(ctx context.Context, actorID, clientID int64, days int) error {
+	if clientID < 0 || days < 0 || days > 3650 || (clientID == 0 && days == 0) {
+		return ErrTransition
+	}
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := requireReportAdmin(ctx, tx, actorID); err != nil {
+		return err
+	}
+	if clientID != 0 {
+		var exists bool
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM clients WHERE id = ?)", clientID).Scan(&exists); err != nil {
+			return err
+		}
+		if !exists {
+			return ErrTransition
+		}
+	}
+	switch {
+	case clientID == 0:
+		_, err = tx.ExecContext(ctx, "UPDATE report_retention_default SET days = ? WHERE singleton = 1", days)
+	case days == 0:
+		_, err = tx.ExecContext(ctx, "DELETE FROM client_report_retention WHERE client_id = ?", clientID)
+	default:
+		_, err = tx.ExecContext(ctx, `
+			INSERT INTO client_report_retention (client_id, days) VALUES (?, ?)
+			ON CONFLICT(client_id) DO UPDATE SET days = excluded.days`, clientID, days)
+	}
+	if err != nil {
+		return err
+	}
+	subject := fmt.Sprintf("client=%d days=%d", clientID, days)
+	_, err = tx.ExecContext(ctx, `
+		INSERT INTO audit_events (actor_id, action, subject, occurred_at)
+		VALUES (?, 'reports.retention_policy', ?, ?)`, actorID, subject, time.Now().Unix())
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func requireReportAdmin(ctx context.Context, tx *sql.Tx, actorID int64) error {
+	var allowed bool
+	if err := tx.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1 FROM accounts WHERE id = ? AND role = 'admin' AND disabled_at IS NULL)`,
+		actorID).Scan(&allowed); err != nil {
+		return err
+	}
+	if !allowed {
+		return ErrForbidden
+	}
+	return nil
 }

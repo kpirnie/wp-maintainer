@@ -19,6 +19,7 @@
 <label>Reports dated before (UTC)<input type="date" name="before" value="{{.Before}}" required></label>
 <button type="submit">Preview report counts</button>
 </form>
+<p>Policy cutoff: {{.Policy.Days}} days. <a href="/reports/retention?client={{.ClientID}}">Use the policy cutoff</a></p>
 <dl class="profile">
 <dt>Completion reports</dt><dd>{{.Preview.Completed}}</dd>
 <dt>Audit reports</dt><dd>{{.Preview.Audits}}</dd>
@@ -35,6 +36,20 @@
 <button type="submit">Purge previewed reports</button>
 </form>
 {{end}}
+</section>
+<section class="panel">
+<h2>{{if .ClientID}}Client retention override{{else}}Default report retention{{end}}</h2>
+<form method="post" action="/reports/retention/policy">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="client" value="{{.ClientID}}">
+<label>Retention period (days)
+{{if .ClientID}}
+<input type="number" name="days" min="1" max="3650" value="{{if .Policy.ClientDays}}{{.Policy.ClientDays}}{{end}}" placeholder="{{.Policy.DefaultDays}}">
+<span class="muted">Leave blank to inherit the default.</span>
+{{else}}<input type="number" name="days" min="1" max="3650" value="{{.Policy.DefaultDays}}" required>{{end}}
+</label>
+<button type="submit">Save retention policy</button>
+</form>
 </section>
 </main>
 </body>
