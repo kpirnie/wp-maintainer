@@ -12,7 +12,7 @@
 {{if not .Download}}
 <nav class="actions" aria-label="Report navigation">
 {{if .ClientID}}<a class="button secondary" href="/clients/{{.ClientID}}">Back to client</a>
-{{if and .Reports (not .Message)}}<a class="button secondary" href="?from={{.From}}&amp;through={{.Through}}&amp;download=1">Download HTML</a>{{end}}
+{{if and (or .Reports .Audits) (not .Message)}}<a class="button secondary" href="?from={{.From}}&amp;through={{.Through}}&amp;download=1">Download HTML</a>{{end}}
 {{else if or .Report .Audit}}<a class="button secondary" href="/sites/{{.SiteID}}/reports">All maintenance reports</a>
 <a class="button secondary" href="?download=1">Download HTML</a>
 {{else}}<a class="button secondary" href="/sites/{{.SiteID}}">Back to site</a>{{end}}
@@ -21,22 +21,7 @@
 {{if .Audit}}
 <h1>Updates audit</h1>
 <p>{{.Audit.SiteName}} · {{.Audit.ClientName}}</p>
-<p>Inventory observed on <time datetime="{{.Audit.InspectedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{.Audit.InspectedAt.Format "Jan 2, 2006 15:04 MST"}}</time>.</p>
-<h2>Staging inventory</h2>
-<dl class="profile">
-<dt>WordPress</dt><dd>{{.Audit.CoreVersion}}</dd>
-<dt>Installed plugins</dt><dd>{{.Audit.Plugins}}</dd>
-<dt>Installed themes</dt><dd>{{.Audit.Themes}}</dd>
-</dl>
-{{if .Audit.HasComparison}}
-<h2>Managed files compared with the production snapshot</h2>
-<dl class="profile">
-<dt>Added in production</dt><dd>{{.Audit.FilesAdded}}</dd>
-<dt>Modified in production</dt><dd>{{.Audit.FilesModified}}</dd>
-<dt>Removed in production</dt><dd>{{.Audit.FilesRemoved}}</dd>
-<dt>Replaced in production</dt><dd>{{.Audit.FilesReplaced}}</dd>
-</dl>
-{{end}}
+{{template "audit-observation" .Audit}}
 {{else if .Report}}
 <h1>Updates completed</h1>
 <p>{{.Report.SiteName}} · {{.Report.ClientName}}</p>
@@ -52,13 +37,24 @@
 </form>
 {{end}}
 {{if .Message}}<p>{{.Message}}</p>
-{{else if .Reports}}
+{{else if or .Reports .Audits}}
+{{if .Reports}}
+<h2>Updates completed</h2>
 {{range .Reports}}
-<article><h2>{{.SiteName}}</h2>
+<article><h3>{{.SiteName}}</h3>
 {{template "completed-release" .}}
 </article>
 {{end}}
-{{else}}<p>No saved completion reports fall within these dates.</p>{{end}}
+{{end}}
+{{if .Audits}}
+<h2>Updates audits</h2>
+{{range .Audits}}
+<article><h3>{{.SiteName}}</h3>
+{{template "audit-observation" .}}
+</article>
+{{end}}
+{{end}}
+{{else}}<p>No saved reports fall within these dates.</p>{{end}}
 {{else}}
 <h1>Maintenance reports</h1>
 <p>{{.Name}}</p>
@@ -85,5 +81,24 @@
 {{if .CoreVersion}}<p>WordPress {{.CoreVersion}}</p>{{end}}
 {{with .Themes}}<h4>Themes</h4><ul>{{range .}}<li>{{.Slug}} {{.Version}}</li>{{end}}</ul>{{end}}
 {{with .Plugins}}<h4>Plugins</h4><ul>{{range .}}<li>{{.Slug}} {{.Version}}</li>{{end}}</ul>{{end}}
+{{end}}
+{{end}}
+
+{{define "audit-observation"}}
+<p>Inventory observed on <time datetime="{{.InspectedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{.InspectedAt.Format "Jan 2, 2006 15:04 MST"}}</time>.</p>
+<p><strong>Staging inventory</strong></p>
+<dl class="profile">
+<dt>WordPress</dt><dd>{{.CoreVersion}}</dd>
+<dt>Installed plugins</dt><dd>{{.Plugins}}</dd>
+<dt>Installed themes</dt><dd>{{.Themes}}</dd>
+</dl>
+{{if .HasComparison}}
+<p><strong>Managed files compared with the production snapshot</strong></p>
+<dl class="profile">
+<dt>Added in production</dt><dd>{{.FilesAdded}}</dd>
+<dt>Modified in production</dt><dd>{{.FilesModified}}</dd>
+<dt>Removed in production</dt><dd>{{.FilesRemoved}}</dd>
+<dt>Replaced in production</dt><dd>{{.FilesReplaced}}</dd>
+</dl>
 {{end}}
 {{end}}

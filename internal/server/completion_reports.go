@@ -26,6 +26,7 @@ type completionReportPage struct {
 	Name          string
 	Report        *workflow.CompletionReport
 	Audit         *workflow.AuditReport
+	Audits        []workflow.AuditReport
 	Entries       []workflow.SiteReportEntry
 	Reports       []workflow.CompletionReport
 	Before        int64
@@ -119,7 +120,8 @@ func (s *server) clientCompletionReports(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	page := completionReportPage{ClientID: clientID, From: from, Through: through}
-	page.Name, page.Reports, err = s.inspections.ClientCompletionReports(r.Context(), actor.ID, clientID, start, end.AddDate(0, 0, 1))
+	summary, err := s.inspections.ClientReports(r.Context(), actor.ID, clientID, start, end.AddDate(0, 0, 1))
+	page.Name, page.Reports, page.Audits = summary.Name, summary.Completed, summary.Audits
 	if errors.Is(err, workflow.ErrCompletionReportLimit) {
 		page.Message = err.Error()
 	} else if !s.completionReportAccess(w, r, err) {

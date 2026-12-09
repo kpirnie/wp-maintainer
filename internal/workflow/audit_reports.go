@@ -76,17 +76,24 @@ func (q *Queue) AuditReport(ctx context.Context, actorID, siteID, runID int64) (
 	if err := inventory.RequireSiteAccess(ctx, tx, actorID, siteID); err != nil {
 		return AuditReport{}, err
 	}
-	var report AuditReport
-	var inspected int64
-	err = tx.QueryRowContext(ctx, `
+	report, err := readAuditReport(tx.QueryRowContext(ctx, `
 		SELECT run_id, site_name, client_name, inspected_at, core_version, plugin_count, theme_count,
 			comparison_recorded, files_added, files_modified, files_removed, files_replaced
-		FROM audit_reports WHERE run_id = ? AND site_id = ?`, runID, siteID).
-		Scan(&report.RunID, &report.SiteName, &report.ClientName, &inspected, &report.CoreVersion,
-			&report.Plugins, &report.Themes, &report.HasComparison, &report.FilesAdded, &report.FilesModified, &report.FilesRemoved, &report.FilesReplaced)
+		FROM audit_reports WHERE run_id = ? AND site_id = ?`, runID, siteID))
+	if err != nil {
+		return AuditReport{}, err
+	}
+	return report, tx.Commit()
+}
+
+func readAuditReport(row interface{ Scan(...any) error }) (AuditReport, error) {
+	var report AuditReport
+	var inspected int64
+	err := row.Scan(&report.RunID, &report.SiteName, &report.ClientName, &inspected, &report.CoreVersion,
+		&report.Plugins, &report.Themes, &report.HasComparison, &report.FilesAdded, &report.FilesModified, &report.FilesRemoved, &report.FilesReplaced)
 	if err != nil {
 		return AuditReport{}, err
 	}
 	report.InspectedAt = time.Unix(inspected, 0).UTC()
-	return report, tx.Commit()
+	return report, nil
 }

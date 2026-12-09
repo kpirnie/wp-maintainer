@@ -178,43 +178,76 @@ func (q *Queue) SiteReports(ctx context.Context, actorID, siteID, before int64) 
 	return reports, tx.Commit()
 }
 
-// ClientCompletionReports reads saved reports in a date range for an actor with client-level access.
-func (q *Queue) ClientCompletionReports(ctx context.Context, actorID, clientID int64, from, until time.Time) (string, []CompletionReport, error) {
+// ClientReportSummary groups saved reports within the selected client and date range.
+type ClientReportSummary struct {
+	Name      string
+	Completed []CompletionReport
+	Audits    []AuditReport
+}
+
+// ClientReports reads saved reports in a date range for an actor with client-level access.
+func (q *Queue) ClientReports(ctx context.Context, actorID, clientID int64, from, until time.Time) (ClientReportSummary, error) {
 	tx, err := q.db.BeginTx(ctx, nil)
 	if err != nil {
-		return "", nil, err
+		return ClientReportSummary{}, err
 	}
 	defer tx.Rollback()
 	client, err := inventory.ReadClient(ctx, tx, actorID, clientID)
 	if err != nil {
-		return "", nil, err
+		return ClientReportSummary{}, err
 	}
 	const limit = 200
+	summary := ClientReportSummary{Name: client.Name}
 	rows, err := tx.QueryContext(ctx, `
 		SELECT r.run_id, r.site_name, r.client_name, r.verified_at, r.core_version, r.themes, r.plugins, r.filesystem_security
 		FROM completion_reports r JOIN sites s ON s.id = r.site_id
 		WHERE s.client_id = ? AND r.verified_at >= ? AND r.verified_at < ?
 		ORDER BY r.verified_at DESC, r.run_id DESC LIMIT ?`, clientID, from.Unix(), until.Unix(), limit+1)
 	if err != nil {
-		return "", nil, err
+		return ClientReportSummary{}, err
 	}
 	defer rows.Close()
-	var reports []CompletionReport
 	for rows.Next() {
-		if len(reports) == limit {
-			return client.Name, nil, ErrCompletionReportLimit
+		if len(summary.Completed) == limit {
+			return ClientReportSummary{Name: client.Name}, ErrCompletionReportLimit
 		}
 		report, err := readCompletionReport(rows)
 		if err != nil {
-			return "", nil, err
+			return ClientReportSummary{}, err
 		}
-		reports = append(reports, report)
+		summary.Completed = append(summary.Completed, report)
 	}
 	if err := rows.Err(); err != nil {
-		return "", nil, err
+		return ClientReportSummary{}, err
 	}
 	if err := rows.Close(); err != nil {
-		return "", nil, err
+		return ClientReportSummary{}, err
 	}
-	return client.Name, reports, tx.Commit()
+	audits, err := tx.QueryContext(ctx, `
+		SELECT r.run_id, r.site_name, r.client_name, r.inspected_at, r.core_version, r.plugin_count, r.theme_count,
+			r.comparison_recorded, r.files_added, r.files_modified, r.files_removed, r.files_replaced
+		FROM audit_reports r JOIN sites s ON s.id = r.site_id
+		WHERE s.client_id = ? AND r.inspected_at >= ? AND r.inspected_at < ?
+		ORDER BY r.inspected_at DESC, r.run_id DESC LIMIT ?`, clientID, from.Unix(), until.Unix(), limit-len(summary.Completed)+1)
+	if err != nil {
+		return ClientReportSummary{}, err
+	}
+	defer audits.Close()
+	for audits.Next() {
+		if len(summary.Completed)+len(summary.Audits) == limit {
+			return ClientReportSummary{Name: client.Name}, ErrCompletionReportLimit
+		}
+		report, err := readAuditReport(audits)
+		if err != nil {
+			return ClientReportSummary{}, err
+		}
+		summary.Audits = append(summary.Audits, report)
+	}
+	if err := audits.Err(); err != nil {
+		return ClientReportSummary{}, err
+	}
+	if err := audits.Close(); err != nil {
+		return ClientReportSummary{}, err
+	}
+	return summary, tx.Commit()
 }
