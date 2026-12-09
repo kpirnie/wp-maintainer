@@ -101,7 +101,10 @@ var assembledUpdatesSchema string
 //go:embed migrations/030_review_publications.sql
 var reviewPublicationsSchema string
 
-var migrations = [...]string{accountsSchema, secretsSchema, authSchema, inventorySchema, workflowSchema, configurationSchema, schedulesSchema, lifecycleSchema, clientDetailsSchema, accountProfilesSchema, blackoutsSchema, resourceLimitsSchema, stagingInspectionsSchema, remoteGitInspectionSchema, stagingGitRelationSchema, updatesBranchInspectionSchema, maintenancePreflightSchema, productionComparisonSchema, productionComparisonPathsSchema, productionComparisonReportSchema, comparedCoreVersionsSchema, visualChecksSchema, visualCheckSummarySchema, malwareChecksSchema, syncPreparationsSchema, stagingPreparationSchema, corePreparationsSchema, componentPreparationSchema, assembledUpdatesSchema, reviewPublicationsSchema}
+//go:embed migrations/031_health_checks.sql
+var healthChecksSchema string
+
+var migrations = [...]string{accountsSchema, secretsSchema, authSchema, inventorySchema, workflowSchema, configurationSchema, schedulesSchema, lifecycleSchema, clientDetailsSchema, accountProfilesSchema, blackoutsSchema, resourceLimitsSchema, stagingInspectionsSchema, remoteGitInspectionSchema, stagingGitRelationSchema, updatesBranchInspectionSchema, maintenancePreflightSchema, productionComparisonSchema, productionComparisonPathsSchema, productionComparisonReportSchema, comparedCoreVersionsSchema, visualChecksSchema, visualCheckSummarySchema, malwareChecksSchema, syncPreparationsSchema, stagingPreparationSchema, corePreparationsSchema, componentPreparationSchema, assembledUpdatesSchema, reviewPublicationsSchema, healthChecksSchema}
 
 func migrate(ctx context.Context, db *sql.DB) error {
 	// An immediate transaction serializes version discovery and schema changes.

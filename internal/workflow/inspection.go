@@ -147,6 +147,8 @@ type InspectionRun struct {
 	SyncPrepared                  bool
 	Malware                       bool
 	MalwareSummary                *malwarescanner.Result
+	HealthEnvironment             string
+	HealthResult                  HealthCheck
 	Visual                        bool
 	VisualSummary                 *VisualSummary
 	Preflight                     bool
@@ -232,10 +234,13 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 		SELECT r.id, r.status, r.blackout_held_at IS NOT NULL, r.created_at, s.name = ?, s.name = ?, s.name = ?, COALESCE(v.summary, ''), next.run_id IS NOT NULL, p.changed_paths, COALESCE(st.conflict, 0), st.changed_paths, COALESCE(cp.package_version, ''), cp.changed_paths, th.changed_paths, pl.changed_paths, assembled.changed_paths, COALESCE(r.status = 'paused' AND r.pause_reason = 'approval' AND current.name = 'assemble_updates' AND review.name IS NOT NULL, 0), COALESCE(r.status = 'paused' AND r.pause_reason = 'reconciliation' AND current.name = 'publish_review', 0), COALESCE(publication.branch, ''),
 			COALESCE((SELECT m.summary FROM malware_checks m JOIN run_attempts ma ON ma.id = m.attempt_id
 				WHERE ma.run_id = r.id ORDER BY ma.id DESC LIMIT 1), ''),
+			s.name, COALESCE(h.state, ''), COALESCE(h.http_status, 0),
 			(SELECT max(a.id) FROM run_attempts a
 			 JOIN staging_inspections i ON i.attempt_id = a.id WHERE a.run_id = r.id)
 		FROM runs r JOIN run_steps s ON s.run_id = r.id AND s.position = 0
 		LEFT JOIN visual_checks v ON v.run_id = r.id
+		LEFT JOIN health_checks h ON h.attempt_id = (SELECT max(ha.id) FROM run_attempts ha
+			WHERE ha.run_id = r.id AND ha.step = s.position)
 		LEFT JOIN sync_preparations p ON p.run_id = r.id
 		LEFT JOIN staging_preparations st ON st.run_id = r.id
 		LEFT JOIN core_preparations cp ON cp.run_id = r.id
@@ -246,13 +251,13 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 		LEFT JOIN run_steps review ON review.run_id = r.id AND review.position = r.current_step + 1 AND review.name = 'publish_review'
 		LEFT JOIN review_publications publication ON publication.run_id = r.id
 		LEFT JOIN run_steps next ON next.run_id = r.id AND next.position = 1 AND next.name = 'prepare_production_sync'
-		WHERE r.site_id = ? AND s.name IN (?, ?, ?, ?) AND r.scheduled_date IS NULL
+		WHERE r.site_id = ? AND s.name IN (?, ?, ?, ?, ?, ?, ?) AND r.scheduled_date IS NULL
 		AND (? = 0 OR r.id < ?)
 		AND NOT EXISTS (SELECT 1 FROM run_steps later WHERE later.run_id = r.id
 			AND later.position > 0 AND NOT ((later.position = 1 AND later.name = 'prepare_production_sync')
 			OR (later.position = 2 AND later.name = 'prepare_staging_sync')
 			OR (later.position >= 3 AND later.name IN ('pre_update_scan', 'update_core', 'update_themes', 'update_plugins', 'post_update_scan', 'assemble_updates', 'publish_review'))))
-		ORDER BY r.id DESC LIMIT ?`, MaintenancePreflight, VerifyUpdates, MalwareInspection, siteID, StagingInspection, MaintenancePreflight, VerifyUpdates, MalwareInspection, before, before, limit)
+		ORDER BY r.id DESC LIMIT ?`, MaintenancePreflight, VerifyUpdates, MalwareInspection, siteID, StagingInspection, MaintenancePreflight, VerifyUpdates, MalwareInspection, StagingHealth, PublicStagingHealth, ProductionHealth, before, before, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -263,12 +268,20 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 		var run InspectionRun
 		var attempt sql.NullInt64
 		var created int64
-		var summary, malware string
+		var summary, malware, firstStage string
 		var syncChanged, stagingChanged, coreChanged sql.NullInt64
-		if err := rows.Scan(&run.ID, &run.State, &run.Blackout, &created, &run.Preflight, &run.Visual, &run.Malware, &summary, &run.SyncPreparation, &syncChanged, &run.StagingConflict, &stagingChanged, &run.CoreVersion, &coreChanged, &run.ThemesChanged, &run.PluginsChanged, &run.AssembledPaths, &run.ReviewApproval, &run.ReviewReconciliation, &run.PublishedBranch, &malware, &attempt); err != nil {
+		if err := rows.Scan(&run.ID, &run.State, &run.Blackout, &created, &run.Preflight, &run.Visual, &run.Malware, &summary, &run.SyncPreparation, &syncChanged, &run.StagingConflict, &stagingChanged, &run.CoreVersion, &coreChanged, &run.ThemesChanged, &run.PluginsChanged, &run.AssembledPaths, &run.ReviewApproval, &run.ReviewReconciliation, &run.PublishedBranch, &malware, &firstStage, &run.HealthResult.State, &run.HealthResult.HTTPStatus, &attempt); err != nil {
 			return nil, err
 		}
 		run.QueuedAt = time.Unix(created, 0).UTC()
+		switch firstStage {
+		case StagingHealth:
+			run.HealthEnvironment = "Local staging"
+		case PublicStagingHealth:
+			run.HealthEnvironment = "Public staging"
+		case ProductionHealth:
+			run.HealthEnvironment = "Production"
+		}
 		run.SyncPrepared, run.SyncChanged = syncChanged.Valid, int(syncChanged.Int64)
 		run.StagingPrepared, run.StagingChanged = stagingChanged.Valid, int(stagingChanged.Int64)
 		run.CorePrepared, run.CoreChanged = coreChanged.Valid, int(coreChanged.Int64)

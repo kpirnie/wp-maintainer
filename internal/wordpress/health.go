@@ -27,15 +27,26 @@ func HealthExecutor(queue *workflow.Queue, execution *broker.Client, scope strin
 			if ctx.Err() != nil {
 				return workflow.Unknown
 			}
-			if err != nil {
+			var check workflow.HealthCheck
+			switch {
+			case err != nil:
 				log.Printf("HTTP health check for site %d (%s): %v", attempt.SiteID, scope, err)
-				return workflow.Failed
+				check.State = "broker_error"
+			case !result.Configured:
+				check.State = "unconfigured"
+			case result.Status == 0:
+				check.State = "no_response"
+			default:
+				check = workflow.HealthCheck{State: "response", HTTPStatus: result.Status}
 			}
-			if !result.Healthy {
-				log.Printf("HTTP health check for site %d (%s) failed (configured=%t, HTTP status=%d)", attempt.SiteID, scope, result.Configured, result.Status)
-				return workflow.Failed
+			if err := queue.SaveHealthCheck(ctx, attempt.ID, check); err != nil {
+				log.Printf("save HTTP health check for site %d (%s): %v", attempt.SiteID, scope, err)
+				return workflow.Unknown
 			}
-			return workflow.Succeeded
+			if check.Passed() {
+				return workflow.Succeeded
+			}
+			return workflow.Failed
 		},
 	}
 }

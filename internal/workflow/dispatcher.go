@@ -87,6 +87,11 @@ func (d *Dispatcher) Run(ctx context.Context, stateDir string) error {
 			return fmt.Errorf("recover Visual Regressor checks: %w", err)
 		}
 	}
+	if _, ok := d.stages[StagingHealth]; ok {
+		if err := d.queue.recoverHealthChecks(ctx); err != nil {
+			return fmt.Errorf("recover HTTP health checks: %w", err)
+		}
+	}
 	if _, ok := d.stages[MalwareInspection]; ok {
 		if err := d.queue.recoverMalwareChecks(ctx); err != nil {
 			return fmt.Errorf("recover malware checks: %w", err)
