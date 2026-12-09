@@ -51,6 +51,15 @@
 {{end}}
 
 {{if .Site}}
+{{with .RunStatus}}
+<section class="panel" id="run-status">
+<header class="panel-heading"><h2>Maintenance status</h2><a class="button secondary" href="/sites/{{$.SiteInfo.ID}}#run-status">Refresh status</a></header>
+<dl class="profile">
+<dt>Status</dt><dd><span class="badge">{{.State}}</span></dd>
+{{if .Stage}}<dt>Current stage</dt><dd>{{.Stage}}</dd>{{end}}
+</dl>
+</section>
+{{end}}
 {{if .CanEdit}}
 {{template "staging-inspection" .}}
 <section class="panel">

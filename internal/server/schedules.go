@@ -30,6 +30,7 @@ type schedulePage struct {
 	InspectionEnabled bool
 	InspectionBroker  bool
 	ReportsEnabled    bool
+	RunStatus         *workflow.SiteRunSummary
 	Title             string
 	Path              string
 	CSRF              string
@@ -84,6 +85,9 @@ func (s *server) calendar(w http.ResponseWriter, r *http.Request) {
 			page.Archived = site.Status == inventory.Archived || site.ClientStatus == inventory.Archived
 			page.CanEdit = site.CanManage
 			page.ReportsEnabled = s.inspections != nil
+			if !site.CanManage && s.inspections != nil && r.Method == http.MethodGet {
+				page.RunStatus, err = s.inspections.SiteRunStatus(r.Context(), actor.ID, id)
+			}
 			if site.CanManage {
 				var effective schedule.Effective
 				effective, err = s.schedules.ForSite(r.Context(), actor.ID, id)

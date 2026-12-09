@@ -101,6 +101,7 @@ Set a client schedule from the sites page. A site can inherit that rule, use its
 For a repeated local time, choose the earlier instant. For a missing local time, use the next valid minute that day. Skip a civil date that was removed entirely. After downtime, select only the latest due local date after the site's latest booked schedule date. An active job keeps its existing reservation. The form previews recurrence. With an execution broker configured, set `WPM_SCHEDULED_PREFLIGHT=1` on the primary application to book read-only maintenance preflight checks from saved schedules. They appear in site history with the scheduled date and use the existing blackout and worker admission rules. They do not prepare packages or publish Git branches.
 Set `WPM_SCHEDULED_REVIEW=1` to use the review preparation plan for scheduled occurrences. This mode takes precedence over scheduled preflight when both settings are enabled. Sites need a registered snapshot, review prefix, artifact storage, and at least one registered update package. The scheduler leaves unconfigured occurrences unbooked. Changed bundles still require a manager’s explicit approval before branch publication.
 Use **Pause run** to stop at the next safe stage boundary. **Resume run** releases an operator pause. Review approvals and uncertain external operations still use their dedicated controls.
+Assigned read-only users can view maintenance status and the current stage from the site page.
 
 ## Check Git through the execution broker
 
