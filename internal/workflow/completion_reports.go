@@ -25,6 +25,7 @@ type CompletionReport struct {
 	SiteName, ClientName string
 	VerifiedAt           time.Time
 	CoreVersion          string
+	FilesystemSecurity   string
 	Themes, Plugins      []ReportVersion
 }
 
@@ -42,19 +43,28 @@ func (q *Queue) GenerateCompletionReport(ctx context.Context, actorID, siteID, r
 		return err
 	}
 	result, err := tx.ExecContext(ctx, `
-		INSERT INTO completion_reports (run_id, site_id, site_name, client_name, verified_at, core_version, themes, plugins)
+		INSERT INTO completion_reports (run_id, site_id, site_name, client_name, verified_at, core_version, themes, plugins, filesystem_security)
 		SELECT v.run_id, site.id, site.name, client.name, v.verified_at, COALESCE(core.package_version, ''),
 			COALESCE((SELECT json_group_array(json_object('slug', json_extract(value, '$.slug'), 'version', json_extract(value, '$.version')))
 				FROM json_each(theme.releases)), '[]'),
 			COALESCE((SELECT json_group_array(json_object('slug', json_extract(value, '$.slug'), 'version', json_extract(value, '$.version')))
-				FROM json_each(plugin.releases)), '[]')
+				FROM json_each(plugin.releases)), '[]'),
+			COALESCE((SELECT CASE json_extract(m.summary, '$.Execution')
+				WHEN 'complete' THEN 'clean' WHEN 'limited' THEN 'limited' ELSE '' END
+				FROM run_steps scan JOIN run_attempts a ON a.run_id = scan.run_id AND a.step = scan.position
+				JOIN malware_checks m ON m.attempt_id = a.id AND m.passed = 1
+				WHERE scan.run_id = r.id AND scan.name = ? AND a.status = 'succeeded'
+					AND json_extract(m.summary, '$.PreparedUpdates') = 1
+					AND json_extract(m.summary, '$.PreparedCommit') = approval.commit_hash
+				ORDER BY a.id DESC LIMIT 1), '')
 		FROM review_production_verifications v JOIN runs r ON r.id = v.run_id
+		JOIN review_staging_approvals approval ON approval.run_id = r.id
 		JOIN sites site ON site.id = r.site_id JOIN clients client ON client.id = site.client_id
 		LEFT JOIN core_preparations core ON core.run_id = r.id AND core.changed_paths IS NOT NULL
 		LEFT JOIN component_preparations theme ON theme.run_id = r.id AND theme.kind = 'theme' AND theme.changed_paths IS NOT NULL
 		LEFT JOIN component_preparations plugin ON plugin.run_id = r.id AND plugin.kind = 'plugin' AND plugin.changed_paths IS NOT NULL
 		WHERE r.id = ? AND r.site_id = ? AND r.status = 'completed'
-		ON CONFLICT(run_id) DO NOTHING`, runID, siteID)
+		ON CONFLICT(run_id) DO NOTHING`, PostUpdateScan, runID, siteID)
 	if err != nil {
 		return err
 	}
@@ -89,7 +99,7 @@ func (q *Queue) CompletionReport(ctx context.Context, actorID, siteID, runID int
 		return CompletionReport{}, err
 	}
 	report, err := readCompletionReport(tx.QueryRowContext(ctx, `
-		SELECT run_id, site_name, client_name, verified_at, core_version, themes, plugins
+		SELECT run_id, site_name, client_name, verified_at, core_version, themes, plugins, filesystem_security
 		FROM completion_reports WHERE run_id = ? AND site_id = ?`, runID, siteID))
 	if err != nil {
 		return CompletionReport{}, err
@@ -101,7 +111,7 @@ func readCompletionReport(row interface{ Scan(...any) error }) (CompletionReport
 	var report CompletionReport
 	var verified int64
 	var themes, plugins string
-	err := row.Scan(&report.RunID, &report.SiteName, &report.ClientName, &verified, &report.CoreVersion, &themes, &plugins)
+	err := row.Scan(&report.RunID, &report.SiteName, &report.ClientName, &verified, &report.CoreVersion, &themes, &plugins, &report.FilesystemSecurity)
 	if err != nil {
 		return CompletionReport{}, err
 	}
@@ -164,7 +174,7 @@ func (q *Queue) ClientCompletionReports(ctx context.Context, actorID, clientID i
 	}
 	const limit = 200
 	rows, err := tx.QueryContext(ctx, `
-		SELECT r.run_id, r.site_name, r.client_name, r.verified_at, r.core_version, r.themes, r.plugins
+		SELECT r.run_id, r.site_name, r.client_name, r.verified_at, r.core_version, r.themes, r.plugins, r.filesystem_security
 		FROM completion_reports r JOIN sites s ON s.id = r.site_id
 		WHERE s.client_id = ? AND r.verified_at >= ? AND r.verified_at < ?
 		ORDER BY r.verified_at DESC, r.run_id DESC LIMIT ?`, clientID, from.Unix(), until.Unix(), limit+1)
