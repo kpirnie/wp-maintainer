@@ -53,15 +53,20 @@ func (q *Queue) finish(ctx context.Context, attemptID int64, outcome Outcome, re
 
 	var runID int64
 	var step int
-	var approval bool
+	var approval, emptyReview bool
 	var attemptStatus, runStatus, reason, interrupted string
 	err = tx.QueryRowContext(ctx, `
 		SELECT a.run_id, a.step, a.status, r.status, COALESCE(r.pause_reason, ''),
-			COALESCE(r.interrupted_status, ''), p.approval_required
+			COALESCE(r.interrupted_status, ''), p.approval_required,
+			p.name = ? AND EXISTS (
+				SELECT 1 FROM assembled_updates b
+				JOIN run_steps next ON next.run_id = b.run_id AND next.position = a.step + 1 AND next.name = ?
+				WHERE b.run_id = r.id AND b.changed_paths = 0)
 		FROM run_attempts a
 		JOIN runs r ON r.id = a.run_id AND r.current_step = a.step
 		JOIN run_steps p ON p.run_id = a.run_id AND p.position = a.step
-		WHERE a.id = ?`, attemptID).Scan(&runID, &step, &attemptStatus, &runStatus, &reason, &interrupted, &approval)
+		WHERE a.id = ?`, AssembleUpdates, PublishReview, attemptID).
+		Scan(&runID, &step, &attemptStatus, &runStatus, &reason, &interrupted, &approval, &emptyReview)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrTransition
 	}
@@ -87,6 +92,14 @@ func (q *Queue) finish(ctx context.Context, attemptID int64, outcome Outcome, re
 			return err
 		}
 	} else {
+		if outcome == Succeeded && emptyReview && runStatus != "cancelling" {
+			// With no net changes, there is no review branch to approve or publish.
+			step++
+			approval = false
+			if err := event(ctx, tx, runID, 0, attemptID, "review.no_changes", now); err != nil {
+				return err
+			}
+		}
 		if err := finishKnown(ctx, tx, runID, step, approval, runStatus, outcome, now); err != nil {
 			return err
 		}
