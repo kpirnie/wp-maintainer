@@ -526,7 +526,9 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 			http.Error(w, "Review branch verification failed", http.StatusBadGateway)
 			return
 		}
-		writeBrokerJSON(w, reviewStatus{Confirmed: refs.updatesHead == input.Commit})
+		writeBrokerJSON(w, ReviewBranchStatus{
+			Confirmed: refs.updatesHead == input.Commit, StagingHead: refs.Staging, ProductionHead: refs.Production,
+		})
 	})
 	handle(healthRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
 		var input healthRequest

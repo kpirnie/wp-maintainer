@@ -151,6 +151,7 @@ Review publishing is opt-in through the broker remote’s review_prefix and publ
 After a manual promotion, select **Check public staging Git branch** on the completed review run. The broker reads the remote branch and site history records the observed head and time. An exact match confirms the Git ref. Merge or squash commits have different IDs, and this check does not verify the running deployment.
 To check the running public staging deployment, enable `report_revision` in its registered HTTPS health endpoint. Configure the deployment to send one `X-WP-Maintainer-Revision` header containing the full Git object ID of the code actually served on a successful response. Serve the header from the deployed release and disable intermediary caching for the endpoint. **Check public staging deployment** records the HTTP result and reported revision separately from the Git observation.
 Once both observations match the published commit, an assigned manager or administrator can select **Approve public staging** after reviewing the site. Approval rechecks the Git ref and deployed revision, then saves the operator, commit, and time. It does not trigger production deployment.
+After staging approval, **Confirm production pull request refs** checks that the review and public staging branches still point to the approved commit and the production branch still points to its saved preflight base. Site history records the verified source and target for a manual pull request. This check creates no pull request and changes no Git refs.
 
 ## Prepare a WordPress core update
 

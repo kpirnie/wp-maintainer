@@ -163,6 +163,9 @@
 <input type="hidden" name="run" value="{{.ID}}">
 <button class="secondary" name="action" value="verify-staging-ref" type="submit">{{template "icon" "check"}}Check public staging Git branch</button>
 <button class="secondary" name="action" value="verify-staging-deployment" type="submit">{{template "icon" "check"}}Check public staging deployment</button>
+{{if and (not .StagingApprovedAt.IsZero) (not .ProductionTarget)}}
+<button class="secondary" name="action" value="confirm-production-handoff" type="submit">{{template "icon" "check"}}Confirm production pull request refs</button>
+{{end}}
 {{if and .StagingApprovedAt.IsZero (eq .StagingCheckedHead .PublishedCommit) (eq .DeploymentRevision .PublishedCommit)}}
 <button name="action" value="approve-staging" type="submit">{{template "icon" "check"}}Approve public staging</button>
 {{end}}
@@ -188,6 +191,9 @@
 <input type="hidden" name="run" value="{{.ID}}">
 <button class="secondary" name="action" value="verify-staging-ref" type="submit">{{template "icon" "check"}}Check public staging Git branch</button>
 <button class="secondary" name="action" value="verify-staging-deployment" type="submit">{{template "icon" "check"}}Check public staging deployment</button>
+{{if and (not .StagingApprovedAt.IsZero) (not .ProductionTarget)}}
+<button class="secondary" name="action" value="confirm-production-handoff" type="submit">{{template "icon" "check"}}Confirm production pull request refs</button>
+{{end}}
 {{if and .StagingApprovedAt.IsZero (eq .StagingCheckedHead .PublishedCommit) (eq .DeploymentRevision .PublishedCommit)}}
 <button name="action" value="approve-staging" type="submit">{{template "icon" "check"}}Approve public staging</button>
 {{end}}
@@ -298,6 +304,9 @@
 {{if .PublishedBranch}}<dt>Published review branch</dt><dd><code>{{.PublishedBranch}}</code></dd>{{end}}
 {{if .PublishedCommit}}<dt>Published review commit</dt><dd><code>{{.PublishedCommit}}</code></dd>{{end}}
 {{if not .StagingApprovedAt.IsZero}}<dt>Public staging approval</dt><dd>{{.StagingApprovedAt.Format "Jan 2, 2006 15:04:05 MST"}}</dd>{{end}}
+{{if .ProductionTarget}}
+<dt>Production pull request</dt><dd>Open a pull request from <code>{{.PublishedBranch}}</code> into <code>{{.ProductionTarget}}</code>. The target was at <code>{{.ProductionTargetHead}}</code> when checked.</dd>
+{{end}}
 {{if not .StagingCheckedAt.IsZero}}
 <dt>Public staging Git observation</dt><dd>
 {{if eq .StagingCheckedHead .PublishedCommit}}Matched the published review commit

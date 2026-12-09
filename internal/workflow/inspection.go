@@ -135,6 +135,8 @@ type InspectionRun struct {
 	ReviewReconciliation          bool
 	PublishedBranch               string
 	PublishedCommit               string
+	ProductionTarget              string
+	ProductionTargetHead          string
 	StagingCheckedAt              time.Time
 	StagingCheckedHead            string
 	DeploymentCheckedAt           time.Time
@@ -248,6 +250,7 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 			COALESCE(publication.commit_hash, ''), publication.staging_checked_at, COALESCE(publication.staging_checked_head, ''),
 			publication.deployment_checked_at, COALESCE(publication.deployment_http_status, 0), COALESCE(publication.deployment_revision, ''),
 			staging_approval.approved_at,
+			COALESCE(handoff.target_branch, ''), COALESCE(handoff.target_head, ''),
 			COALESCE((SELECT m.summary FROM malware_checks m JOIN run_attempts ma ON ma.id = m.attempt_id
 				WHERE ma.run_id = r.id AND ma.step = 0 AND s.name = ? ORDER BY ma.id DESC LIMIT 1), ''),
 			COALESCE((SELECT m.summary FROM malware_checks m JOIN run_attempts ma ON ma.id = m.attempt_id
@@ -274,6 +277,7 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 		LEFT JOIN review_publications publication ON publication.run_id = r.id
 		LEFT JOIN review_staging_approvals staging_approval ON staging_approval.run_id = publication.run_id
 			AND staging_approval.commit_hash = publication.commit_hash
+		LEFT JOIN review_production_handoffs handoff ON handoff.run_id = staging_approval.run_id
 		LEFT JOIN run_steps next ON next.run_id = r.id AND next.position = 1 AND next.name = 'prepare_production_sync'
 		WHERE r.site_id = ? AND s.name IN (?, ?, ?, ?, ?, ?, ?) AND r.scheduled_date IS NULL
 		AND (? = 0 OR r.id < ?)
@@ -295,7 +299,7 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 		var created int64
 		var summary, malware, preUpdateMalware, postUpdateMalware, firstStage string
 		var syncChanged, stagingChanged, coreChanged, stagingCheckedAt, deploymentCheckedAt, stagingApprovedAt sql.NullInt64
-		if err := rows.Scan(&run.ID, &run.State, &run.Blackout, &created, &run.Preflight, &run.Visual, &run.Malware, &summary, &run.SyncPreparation, &syncChanged, &run.StagingConflict, &stagingChanged, &run.CoreVersion, &coreChanged, &run.ThemesChanged, &run.PluginsChanged, &run.AssembledPaths, &run.ReviewApproval, &run.ReviewReconciliation, &run.PublishedBranch, &run.PublishedCommit, &stagingCheckedAt, &run.StagingCheckedHead, &deploymentCheckedAt, &run.DeploymentHTTPStatus, &run.DeploymentRevision, &stagingApprovedAt, &malware, &preUpdateMalware, &postUpdateMalware, &firstStage, &run.HealthResult.State, &run.HealthResult.HTTPStatus, &attempt); err != nil {
+		if err := rows.Scan(&run.ID, &run.State, &run.Blackout, &created, &run.Preflight, &run.Visual, &run.Malware, &summary, &run.SyncPreparation, &syncChanged, &run.StagingConflict, &stagingChanged, &run.CoreVersion, &coreChanged, &run.ThemesChanged, &run.PluginsChanged, &run.AssembledPaths, &run.ReviewApproval, &run.ReviewReconciliation, &run.PublishedBranch, &run.PublishedCommit, &stagingCheckedAt, &run.StagingCheckedHead, &deploymentCheckedAt, &run.DeploymentHTTPStatus, &run.DeploymentRevision, &stagingApprovedAt, &run.ProductionTarget, &run.ProductionTargetHead, &malware, &preUpdateMalware, &postUpdateMalware, &firstStage, &run.HealthResult.State, &run.HealthResult.HTTPStatus, &attempt); err != nil {
 			return nil, err
 		}
 		if stagingCheckedAt.Valid {

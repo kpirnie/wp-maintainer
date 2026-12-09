@@ -200,7 +200,7 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		err = s.inspections.RecordReconciledReview(r.Context(), actor.ID, site.ID, attemptID, input.Branch, input.Commit)
-	case "verify-staging-ref", "verify-staging-deployment", "approve-staging":
+	case "verify-staging-ref", "verify-staging-deployment", "approve-staging", "confirm-production-handoff":
 		runID, parseErr := strconv.ParseInt(r.PostForm.Get("run"), 10, 64)
 		if s.broker == nil || parseErr != nil || runID <= 0 {
 			err = workflow.ErrTransition
@@ -228,6 +228,24 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 		}
 		probe, cancel := context.WithTimeout(r.Context(), 25*time.Second)
 		defer cancel()
+		if r.PostForm.Get("action") == "confirm-production-handoff" {
+			if !input.StagingApproved {
+				err = workflow.ErrTransition
+				break
+			}
+			refs, probeErr := s.broker.ReadReviewBranchStatus(probe, site.ID, input.Workspace, input.Commit,
+				input.Branch, input.Production, input.Staging, input.Remote)
+			if probeErr != nil {
+				http.Error(w, "The review, staging, and production branches could not be checked", http.StatusBadGateway)
+				return
+			}
+			if !refs.Confirmed || refs.StagingHead != input.Commit || refs.ProductionHead == "" || refs.ProductionHead != input.ProductionBase {
+				http.Error(w, "The review or public staging branch has moved, or the production branch differs from preflight", http.StatusConflict)
+				return
+			}
+			err = s.inspections.RecordProductionHandoff(r.Context(), actor.ID, site.ID, runID, input.Commit, input.Production, refs.ProductionHead)
+			break
+		}
 		refs, verifyErr := s.broker.RemoteRefs(probe, site.ID, input.Workspace, input.Remote, input.Production, input.Staging, "", "")
 		if verifyErr != nil || !refs.Configured || refs.Failed {
 			http.Error(w, "The remote public staging branch could not be checked", http.StatusBadGateway)

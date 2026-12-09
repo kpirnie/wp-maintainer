@@ -17,6 +17,8 @@ type ReviewInput struct {
 	StagingBundle
 	Branch, Production, Staging, Remote string
 	PublicStagingURL                    string
+	ProductionBase                      string
+	StagingApproved                     bool
 	Changed                             int
 	Published                           bool
 }
@@ -200,13 +202,14 @@ func (q *Queue) PublishedReviewInput(ctx context.Context, actorID, siteID, runID
 	}
 	var input ReviewInput
 	err = tx.QueryRowContext(ctx, `
-		SELECT r.workspace, p.commit_hash, i.production_ref, i.staging_ref, c.git_remote, c.public_staging_url
+		SELECT r.workspace, p.commit_hash, p.branch, i.production_ref, i.staging_ref, c.git_remote, c.public_staging_url, i.production_head,
+			EXISTS (SELECT 1 FROM review_staging_approvals approved WHERE approved.run_id = r.id AND approved.commit_hash = p.commit_hash)
 		FROM runs r JOIN review_publications p ON p.run_id = r.id
 		JOIN site_configurations c ON c.site_id = r.site_id AND c.revision = r.configuration_revision
 		JOIN run_attempts pre ON pre.run_id = r.id AND pre.step = 0 AND pre.status = 'succeeded'
 		JOIN staging_inspections i ON i.attempt_id = pre.id
 		WHERE r.id = ? AND r.site_id = ? AND r.status = 'completed'`, runID, siteID).
-		Scan(&input.Workspace, &input.Commit, &input.Production, &input.Staging, &input.Remote, &input.PublicStagingURL)
+		Scan(&input.Workspace, &input.Commit, &input.Branch, &input.Production, &input.Staging, &input.Remote, &input.PublicStagingURL, &input.ProductionBase, &input.StagingApproved)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ReviewInput{}, ErrTransition
 	}
@@ -287,6 +290,35 @@ func (q *Queue) ApproveReviewStaging(ctx context.Context, actorID, siteID, runID
 		return err
 	}
 	if err := event(ctx, tx, runID, actorID, 0, "review.staging_approved", now); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// RecordProductionHandoff saves the observed production target of an approved review commit.
+func (q *Queue) RecordProductionHandoff(ctx context.Context, actorID, siteID, runID int64, commit, target, targetHead string) error {
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := authorize(ctx, tx, actorID, siteID); err != nil {
+		return err
+	}
+	now := time.Now().Unix()
+	if err := requireAttemptUpdate(tx.ExecContext(ctx, `
+		INSERT INTO review_production_handoffs (run_id, target_branch, target_head, actor_id, confirmed_at)
+		SELECT p.run_id, i.production_ref, i.production_head, ?, ?
+		FROM review_publications p JOIN runs r ON r.id = p.run_id
+		JOIN review_staging_approvals approved ON approved.run_id = r.id AND approved.commit_hash = p.commit_hash
+		JOIN run_attempts pre ON pre.run_id = r.id AND pre.step = 0 AND pre.status = 'succeeded'
+		JOIN staging_inspections i ON i.attempt_id = pre.id
+		WHERE p.run_id = ? AND r.site_id = ? AND r.status = 'completed' AND p.commit_hash = ?
+			AND i.production_ref = ? AND i.production_head = ? AND i.production_head <> ''
+		ON CONFLICT(run_id) DO NOTHING`, actorID, now, runID, siteID, commit, target, targetHead)); err != nil {
+		return err
+	}
+	if err := event(ctx, tx, runID, actorID, 0, "review.production_handoff", now); err != nil {
 		return err
 	}
 	return tx.Commit()

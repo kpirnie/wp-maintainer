@@ -113,7 +113,10 @@ var reviewDeploymentObservationsSchema string
 //go:embed migrations/034_review_staging_approvals.sql
 var reviewStagingApprovalsSchema string
 
-var migrations = [...]string{accountsSchema, secretsSchema, authSchema, inventorySchema, workflowSchema, configurationSchema, schedulesSchema, lifecycleSchema, clientDetailsSchema, accountProfilesSchema, blackoutsSchema, resourceLimitsSchema, stagingInspectionsSchema, remoteGitInspectionSchema, stagingGitRelationSchema, updatesBranchInspectionSchema, maintenancePreflightSchema, productionComparisonSchema, productionComparisonPathsSchema, productionComparisonReportSchema, comparedCoreVersionsSchema, visualChecksSchema, visualCheckSummarySchema, malwareChecksSchema, syncPreparationsSchema, stagingPreparationSchema, corePreparationsSchema, componentPreparationSchema, assembledUpdatesSchema, reviewPublicationsSchema, healthChecksSchema, reviewStagingObservationsSchema, reviewDeploymentObservationsSchema, reviewStagingApprovalsSchema}
+//go:embed migrations/035_review_production_handoffs.sql
+var reviewProductionHandoffsSchema string
+
+var migrations = [...]string{accountsSchema, secretsSchema, authSchema, inventorySchema, workflowSchema, configurationSchema, schedulesSchema, lifecycleSchema, clientDetailsSchema, accountProfilesSchema, blackoutsSchema, resourceLimitsSchema, stagingInspectionsSchema, remoteGitInspectionSchema, stagingGitRelationSchema, updatesBranchInspectionSchema, maintenancePreflightSchema, productionComparisonSchema, productionComparisonPathsSchema, productionComparisonReportSchema, comparedCoreVersionsSchema, visualChecksSchema, visualCheckSummarySchema, malwareChecksSchema, syncPreparationsSchema, stagingPreparationSchema, corePreparationsSchema, componentPreparationSchema, assembledUpdatesSchema, reviewPublicationsSchema, healthChecksSchema, reviewStagingObservationsSchema, reviewDeploymentObservationsSchema, reviewStagingApprovalsSchema, reviewProductionHandoffsSchema}
 
 func migrate(ctx context.Context, db *sql.DB) error {
 	// An immediate transaction serializes version discovery and schema changes.

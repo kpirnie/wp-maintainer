@@ -184,16 +184,25 @@ func (c *Client) VerifyReviewArtifact(ctx context.Context, siteID int64, path, b
 	}, &result)
 }
 
-type reviewStatus struct {
-	Confirmed bool `json:"confirmed"`
+// ReviewBranchStatus reports the review, staging, and production refs observed together.
+type ReviewBranchStatus struct {
+	Confirmed      bool   `json:"confirmed"`
+	StagingHead    string `json:"staging_head,omitempty"`
+	ProductionHead string `json:"production_head,omitempty"`
 }
 
 // ConfirmReviewBranch checks the approved commit against a fresh read-only Git advertisement.
 func (c *Client) ConfirmReviewBranch(ctx context.Context, siteID int64, path, commit, branch, production, staging, remote string) (bool, error) {
-	var result reviewStatus
+	result, err := c.ReadReviewBranchStatus(ctx, siteID, path, commit, branch, production, staging, remote)
+	return result.Confirmed, err
+}
+
+// ReadReviewBranchStatus checks the approved review ref and reads both target heads.
+func (c *Client) ReadReviewBranchStatus(ctx context.Context, siteID int64, path, commit, branch, production, staging, remote string) (ReviewBranchStatus, error) {
+	var result ReviewBranchStatus
 	err := c.call(ctx, reviewStatusRoute, reviewRequest{
 		stagingBundleRequest: stagingBundleRequest{request: request{SiteID: siteID, Path: path}, Commit: commit},
 		Branch:               branch, Production: production, Staging: staging, Remote: remote,
 	}, &result)
-	return result.Confirmed, err
+	return result, err
 }
