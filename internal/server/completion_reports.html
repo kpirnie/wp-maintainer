@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{if .Report}}Updates completed{{else}}Maintenance reports{{end}} · {{.Name}}</title>
+{{if not .Download}}{{template "styles"}}{{end}}
+</head>
+<body>
+<main class="stack">
+<section class="panel">
+{{if not .Download}}
+<nav class="actions" aria-label="Report navigation">
+{{if .Report}}<a class="button secondary" href="/sites/{{.SiteID}}/reports">All maintenance reports</a>
+<a class="button secondary" href="?download=1">Download HTML</a>
+{{else}}<a class="button secondary" href="/sites/{{.SiteID}}">Back to site</a>{{end}}
+</nav>
+{{end}}
+{{with .Report}}
+<h1>Updates completed</h1>
+<p>{{.SiteName}} · {{.ClientName}}</p>
+<p>The production release was verified on <time datetime="{{.VerifiedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{.VerifiedAt.Format "Jan 2, 2006 15:04 MST"}}</time>.</p>
+{{if or .CoreVersion .Themes .Plugins}}
+<h2>Versions in the verified release</h2>
+{{if .CoreVersion}}<p>WordPress {{.CoreVersion}}</p>{{end}}
+{{with .Themes}}<h3>Themes</h3><ul>{{range .}}<li>{{.Slug}} {{.Version}}</li>{{end}}</ul>{{end}}
+{{with .Plugins}}<h3>Plugins</h3><ul>{{range .}}<li>{{.Slug}} {{.Version}}</li>{{end}}</ul>{{end}}
+{{end}}
+{{else}}
+<h1>Maintenance reports</h1>
+<p>{{.Name}}</p>
+{{with .Reports}}
+<ul>
+{{range .}}<li><a href="/sites/{{$.SiteID}}/reports/{{.RunID}}">Updates completed · <time datetime="{{.VerifiedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{.VerifiedAt.Format "Jan 2, 2006 15:04 MST"}}</time></a></li>{{end}}
+</ul>
+{{else}}<p>No reports are available.</p>{{end}}
+{{if .Before}}<a class="button secondary" href="?before={{.Before}}">Older reports</a>{{end}}
+{{end}}
+</section>
+</main>
+</body>
+</html>

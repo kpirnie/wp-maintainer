@@ -102,6 +102,9 @@ func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Se
 	if err == nil {
 		_, err = view.New("resources").Parse(resourcesHTML)
 	}
+	if err == nil {
+		_, err = view.New("completion-reports").Parse(completionReportsHTML)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -126,6 +129,8 @@ func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Se
 	mux.HandleFunc("POST /assignments", s.assign)
 	mux.HandleFunc("GET /sites/{id}/configuration", s.siteConfiguration)
 	mux.HandleFunc("GET /sites/{id}/installation", s.installation)
+	mux.HandleFunc("GET /sites/{id}/reports", s.completionReports)
+	mux.HandleFunc("GET /sites/{id}/reports/{run}", s.completionReports)
 	mux.HandleFunc("POST /sites/{id}/git-preflight", s.gitPreflight)
 	mux.HandleFunc("GET /sites/{id}/inspection/{run}/updates-bundle", s.updatesBundleDownload)
 	mux.HandleFunc("GET /sites/{id}/inspection/{run}/bundle", s.stagingBundleDownload)

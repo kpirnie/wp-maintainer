@@ -29,6 +29,7 @@ type schedulePage struct {
 	BrowsingHistory   bool
 	InspectionEnabled bool
 	InspectionBroker  bool
+	ReportsEnabled    bool
 	Title             string
 	Path              string
 	CSRF              string
@@ -82,6 +83,7 @@ func (s *server) calendar(w http.ResponseWriter, r *http.Request) {
 			maintenanceEnabled = site.Status == inventory.Active && site.ClientStatus == inventory.Active
 			page.Archived = site.Status == inventory.Archived || site.ClientStatus == inventory.Archived
 			page.CanEdit = site.CanManage
+			page.ReportsEnabled = s.inspections != nil
 			if site.CanManage {
 				var effective schedule.Effective
 				effective, err = s.schedules.ForSite(r.Context(), actor.ID, id)

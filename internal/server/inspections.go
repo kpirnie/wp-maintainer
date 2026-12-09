@@ -282,6 +282,17 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		err = s.inspections.RecordReviewStagingHead(r.Context(), actor.ID, site.ID, runID, input.Commit, refs.Staging)
+	case "generate-completion-report":
+		runID, parseErr := strconv.ParseInt(r.PostForm.Get("run"), 10, 64)
+		if parseErr != nil || runID <= 0 {
+			err = workflow.ErrTransition
+			break
+		}
+		err = s.inspections.GenerateCompletionReport(r.Context(), actor.ID, site.ID, runID)
+		if err == nil {
+			http.Redirect(w, r, detailPath("sites", site.ID)+"/reports/"+strconv.FormatInt(runID, 10), http.StatusSeeOther)
+			return
+		}
 	case "cancel":
 		var run *workflow.InspectionRun
 		run, err = s.inspections.LatestInspection(r.Context(), actor.ID, site.ID)

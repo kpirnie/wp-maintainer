@@ -177,6 +177,10 @@ The broker mounts the registered checkout read-only and runs with networking, AI
 In the broker registry, add a `health_endpoints.local` entry to the site with `url` matching its saved local staging URL and `address` set to the IP the broker should connect to. For HTTPS with a private CA, set `ca_file` to the absolute path of its certificate bundle. For public staging, use `health_endpoints.public` with the saved public staging URL and its pinned IP. For production, use `health_endpoints.production` with the saved production URL and its pinned IP. Site managers can queue these checks from **Run site checks**. All checks require a 2xx response and do not follow redirects.
 For HTTPS endpoints protected by HTTP Basic Auth, set `username` and `password_file` in the endpoint registration. Give the broker an absolute path to a private regular file owned by root or the broker user. The file accepts a single printable ASCII password up to 4096 bytes, including spaces, with an optional trailing newline.
 
+## Share a completion report
+
+After verifying a production release, select **Open completion report** on the review run. The first request saves a snapshot of the site, client, verification time, and available package versions. Users with access to the site can open existing reports through **Maintenance reports** and download a standalone HTML copy.
+
 ## Enable the Visual Regressor worker
 
 Set WPM_VISUAL_REGRESSOR_ORIGIN to the trusted HTTPS origin and WPM_VISUAL_REGRESSOR_TOKEN_FILE to the absolute path of a private token file. The worker uses the run’s saved production and public staging URLs to select a uniquely matching project. Site managers can use Run checks to queue a standalone visual check and review its verdict and coverage in the site history. A saved remote receipt lets a restarted worker resume polling. A booking interrupted before its receipt was saved remains paused for reconciliation.

@@ -138,6 +138,12 @@ type siteQuerier interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 
+// RequireSiteAccess verifies current read access within a caller's transaction.
+func RequireSiteAccess(ctx context.Context, q siteQuerier, actorID, siteID int64) error {
+	_, err := scopedSite(ctx, q, actorID, siteID)
+	return err
+}
+
 // RequireSiteManager verifies current management scope within a caller's transaction.
 func RequireSiteManager(ctx context.Context, q siteQuerier, actorID, siteID int64) error {
 	var allowed bool
