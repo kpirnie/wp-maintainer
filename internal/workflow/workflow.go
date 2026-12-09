@@ -77,6 +77,9 @@ const VerifyUpdates = "verify_updates"
 // MalwareInspection is a standalone, read-only staging filesystem scan.
 const MalwareInspection = "inspect_malware"
 
+// StagingHealth checks HTTP availability at the saved local staging URL.
+const StagingHealth = "staging_health"
+
 // PreUpdateScan and PostUpdateScan gate the update and promotion phases.
 const (
 	PreUpdateScan  = "pre_update_scan"
@@ -105,7 +108,7 @@ const AssembleUpdates = "assemble_updates"
 const PublishReview = "publish_review"
 
 var stageOrder = [...]string{
-	MaintenancePreflight, PrepareProductionSync, "production_sync", PrepareStagingSync, "stage_files", "refresh_database", "staging_health",
+	MaintenancePreflight, PrepareProductionSync, "production_sync", PrepareStagingSync, "stage_files", "refresh_database", StagingHealth,
 	PreUpdateScan, UpdateCore, UpdateThemes, UpdatePlugins, "migrate_database",
 	"flush_caches", PostUpdateScan, AssembleUpdates, PublishReview, VerifyUpdates, "promote_staging", "public_staging_health",
 	"production_pr", "production_deploy", "production_health", "report",
@@ -217,7 +220,7 @@ func validatePlan(plan Plan) error {
 			return fmt.Errorf("invalid scheduled date: %w", err)
 		}
 	}
-	if len(plan.Steps) == 1 && (plan.Steps[0].Name == StagingInspection || plan.Steps[0].Name == VerifyUpdates || plan.Steps[0].Name == MalwareInspection) &&
+	if len(plan.Steps) == 1 && (plan.Steps[0].Name == StagingInspection || plan.Steps[0].Name == VerifyUpdates || plan.Steps[0].Name == MalwareInspection || plan.Steps[0].Name == StagingHealth) &&
 		!plan.Steps[0].ApprovalRequired && plan.ScheduledDate == "" {
 		return nil
 	}

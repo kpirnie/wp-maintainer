@@ -167,6 +167,10 @@ podman pull ghcr.io/kpirnie/wp-malware-scanner@sha256:47ccea989d133b7a3296838f3f
 
 The broker mounts the registered checkout read-only and runs with networking, AI, and ClamAV disabled. It validates one fresh JSON report from a per-invocation scratch directory and returns coverage and finding totals. Site managers can queue a standalone filesystem scan from Run checks. The same executor handles the pre-update and post-update scan stages. The worker saves the validated totals and coverage. Scans with missing required coverage remain incomplete, including cases where a required reputation or vulnerability check cannot run offline.
 
+## Check local staging availability
+
+In the broker registry, add a `health_endpoints.local` entry to the site with `url` matching its saved local staging URL and `address` set to the IP the broker should connect to. For HTTPS with a private CA, set `ca_file` to the absolute path of its certificate bundle. Site managers can queue the check from **Run staging checks**. It succeeds on a 2xx response and does not follow redirects.
+
 ## Enable the Visual Regressor worker
 
 Set WPM_VISUAL_REGRESSOR_ORIGIN to the trusted HTTPS origin and WPM_VISUAL_REGRESSOR_TOKEN_FILE to the absolute path of a private token file. The worker uses the run’s saved production and public staging URLs to select a uniquely matching project. Site managers can use Run checks to queue a standalone visual check and review its verdict and coverage in the site history. A saved remote receipt lets a restarted worker resume polling. A booking interrupted before its receipt was saved remains paused for reconciliation.
