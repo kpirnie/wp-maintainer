@@ -30,13 +30,14 @@ const gitRoute = "/v1/git/preflight"
 
 // Site binds an application site and path to a dedicated host checkout.
 type Site struct {
-	Components  []ComponentArchive `json:"component_packages,omitempty"`
-	Core        *CorePackage       `json:"core_package,omitempty"`
-	ID          int64              `json:"id"`
-	Application string             `json:"application_path"`
-	Host        string             `json:"host_path"`
-	Source      string             `json:"source_path,omitempty"`
-	Remote      *Remote            `json:"remote,omitempty"`
+	Health      map[string]HealthEndpoint `json:"health_endpoints,omitempty"`
+	Components  []ComponentArchive        `json:"component_packages,omitempty"`
+	Core        *CorePackage              `json:"core_package,omitempty"`
+	ID          int64                     `json:"id"`
+	Application string                    `json:"application_path"`
+	Host        string                    `json:"host_path"`
+	Source      string                    `json:"source_path,omitempty"`
+	Remote      *Remote                   `json:"remote,omitempty"`
 }
 
 type request struct {
@@ -82,6 +83,7 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 	}
 	registered := make(map[int64]Site, len(sites))
 	probes := make(map[int64]*remoteProbe)
+	health := make(map[int64]map[string]*healthProbe)
 	for _, site := range sites {
 		if err := validateComponentArchives(site); err != nil {
 			return nil, fmt.Errorf("validate component packages for site %d: %w", site.ID, err)
@@ -126,6 +128,16 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 				return nil, fmt.Errorf("validate Git endpoint for site %d: %w", site.ID, err)
 			}
 			probes[site.ID] = probe
+		}
+		if len(site.Health) > 0 {
+			health[site.ID] = make(map[string]*healthProbe, len(site.Health))
+			for scope, endpoint := range site.Health {
+				probe, err := newHealthProbe(scope, endpoint)
+				if err != nil {
+					return nil, fmt.Errorf("validate health endpoint for site %d: %w", site.ID, err)
+				}
+				health[site.ID][scope] = probe
+			}
 		}
 		registered[site.ID] = site
 	}
@@ -515,6 +527,28 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 			return
 		}
 		writeBrokerJSON(w, reviewStatus{Confirmed: refs.updatesHead == input.Commit})
+	})
+	handle(healthRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
+		var input healthRequest
+		if err := decode(bytes.NewReader(data), &input); err != nil || !validHealthScope(input.Scope) {
+			http.Error(w, "Invalid health check request", http.StatusBadRequest)
+			return
+		}
+		site, ok := siteFor(w, input.request)
+		if !ok {
+			return
+		}
+		probe := health[site.ID][input.Scope]
+		if probe == nil {
+			writeBrokerJSON(w, HealthResult{})
+			return
+		}
+		result, err := probe.check(r.Context(), input.URL)
+		if err != nil {
+			http.Error(w, "Health check did not match the registered endpoint", http.StatusConflict)
+			return
+		}
+		writeBrokerJSON(w, result)
 	})
 	return mux, nil
 }
