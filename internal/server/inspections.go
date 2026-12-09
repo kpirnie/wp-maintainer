@@ -200,7 +200,7 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		err = s.inspections.RecordReconciledReview(r.Context(), actor.ID, site.ID, attemptID, input.Branch, input.Commit)
-	case "verify-staging-ref", "verify-staging-deployment", "approve-staging", "confirm-production-handoff":
+	case "verify-staging-ref", "verify-staging-deployment", "approve-staging", "confirm-production-handoff", "verify-production-release":
 		runID, parseErr := strconv.ParseInt(r.PostForm.Get("run"), 10, 64)
 		if s.broker == nil || parseErr != nil || runID <= 0 {
 			err = workflow.ErrTransition
@@ -244,6 +244,19 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			err = s.inspections.RecordProductionHandoff(r.Context(), actor.ID, site.ID, runID, input.Commit, input.Production, refs.ProductionHead)
+			break
+		}
+		if r.PostForm.Get("action") == "verify-production-release" {
+			if !input.ProductionHandoff {
+				err = workflow.ErrTransition
+				break
+			}
+			var responseStatus int
+			responseStatus, err = s.verifyProductionRelease(probe, actor.ID, site.ID, runID, input)
+			if responseStatus != 0 {
+				http.Error(w, err.Error(), responseStatus)
+				return
+			}
 			break
 		}
 		refs, verifyErr := s.broker.RemoteRefs(probe, site.ID, input.Workspace, input.Remote, input.Production, input.Staging, "", "")
@@ -294,4 +307,33 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 	default:
 		s.internalError(w, err)
 	}
+}
+
+func (s *server) verifyProductionRelease(ctx context.Context, actorID, siteID, runID int64, input workflow.ReviewInput) (int, error) {
+	refs, err := s.broker.CheckReviewProduction(ctx, siteID, input.Workspace, input.ProductionBase, input.Commit,
+		input.Branch, input.Production, input.Staging, input.Remote)
+	if err != nil {
+		return http.StatusBadGateway, errors.New("The production Git branch could not be checked")
+	}
+	if !refs.ProductionVerified || refs.ProductionHead == "" {
+		message := "The production commit could not be verified"
+		switch refs.ProductionIssue {
+		case "production_not_promoted":
+			message = "The production branch has not moved from the confirmed pull request target"
+		case "ancestry_unverified":
+			message = "Could not prove that production contains the previous production commit and the approved review commit. Check that the broker checkout has both histories."
+		case "managed_files_differ":
+			message = "The production commit changes managed WordPress files relative to the reviewed commit"
+		}
+		return http.StatusConflict, errors.New(message)
+	}
+	result, err := s.broker.CheckHealth(ctx, siteID, input.Workspace, "production", input.ProductionURL)
+	if err != nil {
+		return http.StatusBadGateway, errors.New("The production HTTPS deployment could not be checked")
+	}
+	if !result.Healthy || result.Revision != refs.ProductionHead {
+		return http.StatusConflict, errors.New("Production must return a successful response reporting the verified production branch commit")
+	}
+	return 0, s.inspections.RecordProductionVerification(ctx, actorID, siteID, runID, input.Commit, input.ProductionBase,
+		refs.ProductionHead, result.Revision, result.Status)
 }

@@ -166,6 +166,9 @@
 {{if and (not .StagingApprovedAt.IsZero) (not .ProductionTarget)}}
 <button class="secondary" name="action" value="confirm-production-handoff" type="submit">{{template "icon" "check"}}Confirm production pull request refs</button>
 {{end}}
+{{if and .ProductionTarget .ProductionVerifiedAt.IsZero}}
+<button class="secondary" name="action" value="verify-production-release" type="submit">{{template "icon" "check"}}Verify production release</button>
+{{end}}
 {{if and .StagingApprovedAt.IsZero (eq .StagingCheckedHead .PublishedCommit) (eq .DeploymentRevision .PublishedCommit)}}
 <button name="action" value="approve-staging" type="submit">{{template "icon" "check"}}Approve public staging</button>
 {{end}}
@@ -193,6 +196,9 @@
 <button class="secondary" name="action" value="verify-staging-deployment" type="submit">{{template "icon" "check"}}Check public staging deployment</button>
 {{if and (not .StagingApprovedAt.IsZero) (not .ProductionTarget)}}
 <button class="secondary" name="action" value="confirm-production-handoff" type="submit">{{template "icon" "check"}}Confirm production pull request refs</button>
+{{end}}
+{{if and .ProductionTarget .ProductionVerifiedAt.IsZero}}
+<button class="secondary" name="action" value="verify-production-release" type="submit">{{template "icon" "check"}}Verify production release</button>
 {{end}}
 {{if and .StagingApprovedAt.IsZero (eq .StagingCheckedHead .PublishedCommit) (eq .DeploymentRevision .PublishedCommit)}}
 <button name="action" value="approve-staging" type="submit">{{template "icon" "check"}}Approve public staging</button>
@@ -307,6 +313,7 @@
 {{if .ProductionTarget}}
 <dt>Production pull request</dt><dd>Open a pull request from <code>{{.PublishedBranch}}</code> into <code>{{.ProductionTarget}}</code>. The target was at <code>{{.ProductionTargetHead}}</code> when checked.</dd>
 {{end}}
+{{if .ProductionReleasedCommit}}<dt>Verified production release</dt><dd><code>{{.ProductionReleasedCommit}}</code> · {{.ProductionVerifiedAt.Format "Jan 2, 2006 15:04:05 MST"}}</dd>{{end}}
 {{if not .StagingCheckedAt.IsZero}}
 <dt>Public staging Git observation</dt><dd>
 {{if eq .StagingCheckedHead .PublishedCommit}}Matched the published review commit

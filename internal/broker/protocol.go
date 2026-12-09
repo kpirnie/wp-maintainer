@@ -503,6 +503,7 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 	handle(reviewStatusRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
 		var input reviewRequest
 		if err := decode(bytes.NewReader(data), &input); err != nil || !validObjectID(input.Commit) ||
+			(input.Base != "" && (!validObjectID(input.Base) || len(input.Base) != len(input.Commit))) ||
 			input.Branch == "" || !validUpdatesBranch(input.Branch) ||
 			!validBranches(input.Production, input.Staging) || !gitRemoteName.MatchString(input.Remote) {
 			http.Error(w, "Invalid review status request", http.StatusBadRequest)
@@ -526,9 +527,15 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 			http.Error(w, "Review branch verification failed", http.StatusBadGateway)
 			return
 		}
-		writeBrokerJSON(w, ReviewBranchStatus{
+		result := ReviewBranchStatus{
 			Confirmed: refs.updatesHead == input.Commit, StagingHead: refs.Staging, ProductionHead: refs.Production,
-		})
+		}
+		if input.Base != "" {
+			git := func(args ...string) ([]byte, error) { return engine.runGit(r.Context(), site.Host, args...) }
+			result.ProductionIssue = verifyReviewProduction(git, input.Base, input.Commit, refs.Production)
+			result.ProductionVerified = result.ProductionIssue == ""
+		}
+		writeBrokerJSON(w, result)
 	})
 	handle(healthRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
 		var input healthRequest

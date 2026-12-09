@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/kpirnie/wp-maintainer/internal/managedfiles"
 )
 
 const publishReviewRoute = "/v1/files/publish-review"
@@ -186,9 +188,11 @@ func (c *Client) VerifyReviewArtifact(ctx context.Context, siteID int64, path, b
 
 // ReviewBranchStatus reports the review, staging, and production refs observed together.
 type ReviewBranchStatus struct {
-	Confirmed      bool   `json:"confirmed"`
-	StagingHead    string `json:"staging_head,omitempty"`
-	ProductionHead string `json:"production_head,omitempty"`
+	Confirmed          bool   `json:"confirmed"`
+	StagingHead        string `json:"staging_head,omitempty"`
+	ProductionHead     string `json:"production_head,omitempty"`
+	ProductionVerified bool   `json:"production_verified,omitempty"`
+	ProductionIssue    string `json:"production_issue,omitempty"`
 }
 
 // ConfirmReviewBranch checks the approved commit against a fresh read-only Git advertisement.
@@ -199,10 +203,41 @@ func (c *Client) ConfirmReviewBranch(ctx context.Context, siteID int64, path, co
 
 // ReadReviewBranchStatus checks the approved review ref and reads both target heads.
 func (c *Client) ReadReviewBranchStatus(ctx context.Context, siteID int64, path, commit, branch, production, staging, remote string) (ReviewBranchStatus, error) {
+	return c.readReviewStatus(ctx, siteID, path, "", commit, branch, production, staging, remote)
+}
+
+// CheckReviewProduction verifies ancestry and managed files for the observed production ref.
+func (c *Client) CheckReviewProduction(ctx context.Context, siteID int64, path, productionBase, commit, branch, production, staging, remote string) (ReviewBranchStatus, error) {
+	return c.readReviewStatus(ctx, siteID, path, productionBase, commit, branch, production, staging, remote)
+}
+
+func (c *Client) readReviewStatus(ctx context.Context, siteID int64, path, productionBase, commit, branch, production, staging, remote string) (ReviewBranchStatus, error) {
 	var result ReviewBranchStatus
 	err := c.call(ctx, reviewStatusRoute, reviewRequest{
-		stagingBundleRequest: stagingBundleRequest{request: request{SiteID: siteID, Path: path}, Commit: commit},
+		stagingBundleRequest: stagingBundleRequest{request: request{SiteID: siteID, Path: path}, Base: productionBase, Commit: commit},
 		Branch:               branch, Production: production, Staging: staging, Remote: remote,
 	}, &result)
 	return result, err
+}
+
+func verifyReviewProduction(git func(...string) ([]byte, error), base, approved, production string) string {
+	if production == "" || production == base {
+		return "production_not_promoted"
+	}
+	if _, err := git("merge-base", "--is-ancestor", base, production); err != nil {
+		return "ancestry_unverified"
+	}
+	if _, err := git("merge-base", "--is-ancestor", approved, production); err != nil {
+		return "ancestry_unverified"
+	}
+	paths, err := git("diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--ignore-submodules=none", "--name-only", "-z", approved, production, "--")
+	if err != nil {
+		return "tree_unverified"
+	}
+	for name := range strings.SplitSeq(string(paths), "\x00") {
+		if managedfiles.Managed(name) {
+			return "managed_files_differ"
+		}
+	}
+	return ""
 }

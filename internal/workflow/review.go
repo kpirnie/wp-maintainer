@@ -16,9 +16,10 @@ import (
 type ReviewInput struct {
 	StagingBundle
 	Branch, Production, Staging, Remote string
-	PublicStagingURL                    string
+	PublicStagingURL, ProductionURL     string
 	ProductionBase                      string
 	StagingApproved                     bool
+	ProductionHandoff                   bool
 	Changed                             int
 	Published                           bool
 }
@@ -202,14 +203,15 @@ func (q *Queue) PublishedReviewInput(ctx context.Context, actorID, siteID, runID
 	}
 	var input ReviewInput
 	err = tx.QueryRowContext(ctx, `
-		SELECT r.workspace, p.commit_hash, p.branch, i.production_ref, i.staging_ref, c.git_remote, c.public_staging_url, i.production_head,
-			EXISTS (SELECT 1 FROM review_staging_approvals approved WHERE approved.run_id = r.id AND approved.commit_hash = p.commit_hash)
+		SELECT r.workspace, p.commit_hash, p.branch, i.production_ref, i.staging_ref, c.git_remote, c.public_staging_url, c.live_url, i.production_head,
+			EXISTS (SELECT 1 FROM review_staging_approvals approved WHERE approved.run_id = r.id AND approved.commit_hash = p.commit_hash),
+			EXISTS (SELECT 1 FROM review_production_handoffs handoff WHERE handoff.run_id = r.id AND handoff.target_head = i.production_head AND handoff.target_branch = i.production_ref)
 		FROM runs r JOIN review_publications p ON p.run_id = r.id
 		JOIN site_configurations c ON c.site_id = r.site_id AND c.revision = r.configuration_revision
 		JOIN run_attempts pre ON pre.run_id = r.id AND pre.step = 0 AND pre.status = 'succeeded'
 		JOIN staging_inspections i ON i.attempt_id = pre.id
 		WHERE r.id = ? AND r.site_id = ? AND r.status = 'completed'`, runID, siteID).
-		Scan(&input.Workspace, &input.Commit, &input.Branch, &input.Production, &input.Staging, &input.Remote, &input.PublicStagingURL, &input.ProductionBase, &input.StagingApproved)
+		Scan(&input.Workspace, &input.Commit, &input.Branch, &input.Production, &input.Staging, &input.Remote, &input.PublicStagingURL, &input.ProductionURL, &input.ProductionBase, &input.StagingApproved, &input.ProductionHandoff)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ReviewInput{}, ErrTransition
 	}
@@ -319,6 +321,37 @@ func (q *Queue) RecordProductionHandoff(ctx context.Context, actorID, siteID, ru
 		return err
 	}
 	if err := event(ctx, tx, runID, actorID, 0, "review.production_handoff", now); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// RecordProductionVerification records the deployed production commit observed after the handoff.
+func (q *Queue) RecordProductionVerification(ctx context.Context, actorID, siteID, runID int64, approvedCommit, targetBase, productionHead, deployedRevision string, status int) error {
+	if productionHead == "" || productionHead == targetBase || deployedRevision != productionHead ||
+		status < http.StatusOK || status >= http.StatusMultipleChoices {
+		return ErrTransition
+	}
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := authorize(ctx, tx, actorID, siteID); err != nil {
+		return err
+	}
+	now := time.Now().Unix()
+	if err := requireAttemptUpdate(tx.ExecContext(ctx, `
+		INSERT INTO review_production_verifications (run_id, production_commit, actor_id, verified_at)
+		SELECT h.run_id, ?, ?, ?
+		FROM review_production_handoffs h JOIN review_staging_approvals a ON a.run_id = h.run_id
+		JOIN runs r ON r.id = h.run_id
+		WHERE h.run_id = ? AND h.target_head = ? AND a.commit_hash = ?
+			AND r.site_id = ? AND r.status = 'completed'
+		ON CONFLICT(run_id) DO NOTHING`, productionHead, actorID, now, runID, targetBase, approvedCommit, siteID)); err != nil {
+		return err
+	}
+	if err := event(ctx, tx, runID, actorID, 0, "review.production_verified", now); err != nil {
 		return err
 	}
 	return tx.Commit()
