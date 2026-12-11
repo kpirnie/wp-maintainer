@@ -26,6 +26,7 @@ type schedulePage struct {
 	Inspection        *workflow.InspectionRun
 	InspectionHistory []workflow.InspectionRun
 	EarlierChecks     int64
+	SelectedCheck     int64
 	BrowsingHistory   bool
 	InspectionEnabled bool
 	InspectionBroker  bool
@@ -114,6 +115,7 @@ func (s *server) calendar(w http.ResponseWriter, r *http.Request) {
 								return
 							}
 							page.BrowsingHistory = true
+							page.SelectedCheck = before - 1
 							page.InspectionHistory, err = s.inspections.EarlierInspections(r.Context(), actor.ID, id, before)
 							if len(page.InspectionHistory) != 0 && page.Inspection != nil && page.InspectionHistory[0].ID == page.Inspection.ID {
 								page.InspectionHistory = page.InspectionHistory[1:]
