@@ -114,6 +114,9 @@ func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Se
 	if err == nil {
 		_, err = view.New("run-events").Parse(runEventsHTML)
 	}
+	if err == nil {
+		_, err = view.New("audit-history").Parse(auditHistoryHTML)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -131,6 +134,7 @@ func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Se
 	mux.HandleFunc("POST /clients", s.createClient)
 	mux.HandleFunc("POST /sites", s.createSite)
 	mux.HandleFunc("GET /accounts", s.accounts)
+	mux.HandleFunc("GET /accounts/audit", s.auditHistory)
 	mux.HandleFunc("GET /reports/retention", s.reportRetention)
 	mux.HandleFunc("POST /reports/retention", s.purgeReports)
 	mux.HandleFunc("POST /reports/retention/policy", s.saveReportRetentionPolicy)

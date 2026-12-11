@@ -104,6 +104,7 @@ Use **Pause run** to stop at the next safe stage boundary. **Resume run** releas
 Assigned read-only users can view maintenance status and the current stage from the site page.
 The Sites dashboard lists pending approvals, reconciliations, release handoffs, and completion reports within the signed-in manager’s assignments.
 Open **Run event history** on a site run to see its stage transitions and operator actions. Site managers and administrators can view events within their site scope and download the current page as JSON.
+Administrators can open **Audit history** from Accounts to see account, configuration, and retention actions recorded in the administrator audit trail.
 
 ## Check Git through the execution broker
 

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Administrator audit history · WP Maintainer</title>
+{{template "styles"}}
+</head>
+<body>
+{{template "masthead" "accounts"}}
+<main class="stack">
+<section class="panel">
+<header class="panel-heading">
+<h1>Administrator audit history</h1>
+<a class="button secondary" href="/accounts">Back to accounts</a>
+</header>
+{{if .Records}}
+<table>
+<thead><tr><th scope="col">Time (UTC)</th><th scope="col">Action</th><th scope="col">Subject</th><th scope="col">Operator</th></tr></thead>
+<tbody>
+{{range .Records}}<tr>
+<td><time datetime="{{.At.Format "2006-01-02T15:04:05Z07:00"}}">{{.At.Format "Jan 2, 2006 15:04:05"}}</time></td>
+<td>{{.Action}}</td><td>{{.Subject}}</td><td>{{if .Actor}}{{.Actor}}{{else}}—{{end}}</td>
+</tr>{{end}}
+</tbody>
+</table>
+{{else}}<p>No audit events on this page.</p>{{end}}
+<nav class="actions" aria-label="Audit event pages">
+<a href="/accounts/audit">Latest events</a>
+{{if .Before}}<a href="?before={{.Before}}">Older events</a>{{end}}
+</nav>
+</section>
+</main>
+</body>
+</html>
