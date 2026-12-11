@@ -27,7 +27,7 @@ const retentionSelection = `
 	UNION ALL
 	SELECT 'audit', report.run_id FROM audit_reports report
 		JOIN runs r ON r.id = report.run_id JOIN sites site ON site.id = report.site_id
-		WHERE r.status IN ('failed', 'completed') AND report.inspected_at < ?1 AND (?2 = 0 OR site.client_id = ?2)
+		WHERE r.status IN ('cancelled', 'failed', 'completed') AND report.inspected_at < ?1 AND (?2 = 0 OR site.client_id = ?2)
 	ORDER BY kind, run_id`
 
 // PreviewReportRetention counts reports without modifying any saved data.

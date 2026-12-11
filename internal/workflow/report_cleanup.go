@@ -63,7 +63,7 @@ func (q *Queue) ExpireReports(ctx context.Context, now time.Time) error {
 			JOIN runs r ON r.id = saved.run_id JOIN sites site ON site.id = saved.site_id
 			LEFT JOIN client_report_retention client ON client.client_id = site.client_id
 			JOIN report_retention_default defaults ON defaults.singleton = 1
-			WHERE r.status IN ('failed', 'completed') AND saved.`+report.observedAt+`
+			WHERE r.status IN ('cancelled', 'failed', 'completed') AND saved.`+report.observedAt+`
 				< unixepoch(date(?, printf('-%d days', COALESCE(client.days, defaults.days)))))`, today)
 		if err != nil {
 			return err
