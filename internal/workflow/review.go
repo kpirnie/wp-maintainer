@@ -394,13 +394,13 @@ func (q *Queue) RecordProductionVerification(ctx context.Context, actorID, siteI
 	}
 	now := time.Now().Unix()
 	if err := requireAttemptUpdate(tx.ExecContext(ctx, `
-		INSERT INTO review_production_verifications (run_id, production_commit, actor_id, verified_at, report_pending)
-		SELECT h.run_id, ?, ?, ?, ?
+		INSERT INTO review_production_verifications (run_id, production_commit, actor_id, verified_at, report_pending, production_http_status)
+		SELECT h.run_id, ?, ?, ?, ?, ?
 		FROM review_production_handoffs h JOIN review_staging_approvals a ON a.run_id = h.run_id
 		JOIN runs r ON r.id = h.run_id
 		WHERE h.run_id = ? AND h.target_head = ? AND a.commit_hash = ?
 			AND r.site_id = ? AND r.status = 'completed'
-		ON CONFLICT(run_id) DO NOTHING`, productionHead, actorID, now, autoReport, runID, targetBase, approvedCommit, siteID)); err != nil {
+		ON CONFLICT(run_id) DO NOTHING`, productionHead, actorID, now, autoReport, status, runID, targetBase, approvedCommit, siteID)); err != nil {
 		return err
 	}
 	if err := event(ctx, tx, runID, actorID, 0, "review.production_verified", now); err != nil {

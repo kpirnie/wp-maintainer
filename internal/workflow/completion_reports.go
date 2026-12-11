@@ -25,6 +25,7 @@ type CompletionReport struct {
 	RunID                int64
 	SiteName, ClientName string
 	VerifiedAt           time.Time
+	ProductionHTTPStatus int
 	CoreVersion          string
 	FilesystemSecurity   string
 	VisualComparisons    int
@@ -63,7 +64,7 @@ func (q *Queue) generateCompletionReport(ctx context.Context, actorID, siteID, r
 		}
 	}
 	result, err := tx.ExecContext(ctx, `
-		INSERT INTO completion_reports (run_id, site_id, site_name, client_name, verified_at, core_version, themes, plugins, filesystem_security, visual_comparisons)
+		INSERT INTO completion_reports (run_id, site_id, site_name, client_name, verified_at, core_version, themes, plugins, filesystem_security, visual_comparisons, production_http_status)
 		SELECT v.run_id, site.id, site.name, client.name, v.verified_at, COALESCE(core.package_version, ''),
 			COALESCE((SELECT json_group_array(json_object('slug', json_extract(value, '$.slug'), 'version', json_extract(value, '$.version')))
 				FROM json_each(theme.releases)), '[]'),
@@ -83,7 +84,7 @@ func (q *Queue) generateCompletionReport(ctx context.Context, actorID, siteID, r
 				FROM review_visual_checks link JOIN runs checked ON checked.id = link.check_run_id
 				LEFT JOIN visual_checks result ON result.run_id = checked.id
 				WHERE link.review_run_id = r.id AND link.reviewed_commit = approval.commit_hash
-				ORDER BY link.check_run_id DESC LIMIT 1), 0)
+				ORDER BY link.check_run_id DESC LIMIT 1), 0), v.production_http_status
 		FROM review_production_verifications v JOIN runs r ON r.id = v.run_id
 		JOIN review_staging_approvals approval ON approval.run_id = r.id
 		JOIN sites site ON site.id = r.site_id JOIN clients client ON client.id = site.client_id
@@ -133,7 +134,7 @@ func (q *Queue) CompletionReport(ctx context.Context, actorID, siteID, runID int
 		return CompletionReport{}, err
 	}
 	report, err := readCompletionReport(tx.QueryRowContext(ctx, `
-		SELECT run_id, site_name, client_name, verified_at, core_version, themes, plugins, filesystem_security, visual_comparisons
+		SELECT run_id, site_name, client_name, verified_at, core_version, themes, plugins, filesystem_security, visual_comparisons, COALESCE(production_http_status, 0)
 		FROM completion_reports WHERE run_id = ? AND site_id = ?`, runID, siteID))
 	if err != nil {
 		return CompletionReport{}, err
@@ -145,7 +146,7 @@ func readCompletionReport(row interface{ Scan(...any) error }) (CompletionReport
 	var report CompletionReport
 	var verified int64
 	var themes, plugins string
-	err := row.Scan(&report.RunID, &report.SiteName, &report.ClientName, &verified, &report.CoreVersion, &themes, &plugins, &report.FilesystemSecurity, &report.VisualComparisons)
+	err := row.Scan(&report.RunID, &report.SiteName, &report.ClientName, &verified, &report.CoreVersion, &themes, &plugins, &report.FilesystemSecurity, &report.VisualComparisons, &report.ProductionHTTPStatus)
 	if err != nil {
 		return CompletionReport{}, err
 	}
@@ -232,7 +233,7 @@ func (q *Queue) ClientReports(ctx context.Context, actorID, clientID int64, from
 	const limit = 200
 	summary := ClientReportSummary{Name: client.Name}
 	rows, err := tx.QueryContext(ctx, `
-		SELECT r.run_id, r.site_name, r.client_name, r.verified_at, r.core_version, r.themes, r.plugins, r.filesystem_security, r.visual_comparisons
+		SELECT r.run_id, r.site_name, r.client_name, r.verified_at, r.core_version, r.themes, r.plugins, r.filesystem_security, r.visual_comparisons, COALESCE(r.production_http_status, 0)
 		FROM completion_reports r JOIN sites s ON s.id = r.site_id
 		WHERE s.client_id = ? AND r.verified_at >= ? AND r.verified_at < ?
 		ORDER BY r.verified_at DESC, r.run_id DESC LIMIT ?`, clientID, from.Unix(), until.Unix(), limit+1)
