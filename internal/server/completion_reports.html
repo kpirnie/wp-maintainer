@@ -96,6 +96,7 @@
 </dl>
 {{if .HasComparison}}
 <p><strong>Managed files compared with the production snapshot</strong></p>
+{{with .ProductionCoreVersion}}<p>WordPress version in the production snapshot: {{.}}</p>{{end}}
 <dl class="profile">
 <dt>Added in production</dt><dd>{{.FilesAdded}}</dd>
 <dt>Modified in production</dt><dd>{{.FilesModified}}</dd>
