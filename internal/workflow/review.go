@@ -304,7 +304,10 @@ func (q *Queue) ApproveReviewStaging(ctx context.Context, actorID, siteID, runID
 }
 
 // RecordProductionHandoff saves the observed production target of an approved review commit.
-func (q *Queue) RecordProductionHandoff(ctx context.Context, actorID, siteID, runID int64, commit, target, targetHead string) error {
+func (q *Queue) RecordProductionHandoff(ctx context.Context, actorID, siteID, runID int64, commit, target, targetHead, stagingRevision string, status int) error {
+	if commit == "" || stagingRevision != commit || status < http.StatusOK || status >= http.StatusMultipleChoices {
+		return ErrTransition
+	}
 	tx, err := q.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -324,6 +327,12 @@ func (q *Queue) RecordProductionHandoff(ctx context.Context, actorID, siteID, ru
 		WHERE p.run_id = ? AND r.site_id = ? AND r.status = 'completed' AND p.commit_hash = ?
 			AND i.production_ref = ? AND i.production_head = ? AND i.production_head <> ''
 		ON CONFLICT(run_id) DO NOTHING`, actorID, now, runID, siteID, commit, target, targetHead)); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE review_publications SET staging_checked_at = ?, staging_checked_head = ?,
+			deployment_checked_at = ?, deployment_http_status = ?, deployment_revision = ?
+		WHERE run_id = ?`, now, commit, now, status, stagingRevision, runID); err != nil {
 		return err
 	}
 	if err := event(ctx, tx, runID, actorID, 0, "review.production_handoff", now); err != nil {
