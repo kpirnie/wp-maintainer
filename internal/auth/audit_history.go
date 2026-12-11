@@ -17,7 +17,7 @@ type AuditEvent struct {
 }
 
 // AuditHistory returns the newest records before a cursor for an active administrator.
-func (s *Service) AuditHistory(ctx context.Context, actorID, before int64, limit int) ([]AuditEvent, error) {
+func (s *Service) AuditHistory(ctx context.Context, actorID, before int64, action string, limit int) ([]AuditEvent, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -26,10 +26,16 @@ func (s *Service) AuditHistory(ctx context.Context, actorID, before int64, limit
 	if err := requireAdmin(ctx, tx, actorID); err != nil {
 		return nil, err
 	}
-	rows, err := tx.QueryContext(ctx, `
+	query := `
 		SELECT e.id, e.action, e.subject, COALESCE(operator.username, ''), e.occurred_at
 		FROM audit_events e LEFT JOIN accounts operator ON operator.id = e.actor_id
-		WHERE (? = 0 OR e.id < ?) ORDER BY e.id DESC LIMIT ?`, before, before, limit)
+		WHERE (? = 0 OR e.id < ?)`
+	args := []any{before, before}
+	if action != "" {
+		query += " AND e.action = ?"
+		args = append(args, action)
+	}
+	rows, err := tx.QueryContext(ctx, query+" ORDER BY e.id DESC LIMIT ?", append(args, limit)...)
 	if err != nil {
 		return nil, err
 	}
