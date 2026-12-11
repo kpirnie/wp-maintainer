@@ -390,7 +390,7 @@
 {{else if .ReviewVisualRequired}}<dt>Review visual check</dt><dd>Required before staging approval</dd>{{end}}
 {{if not .StagingApprovedAt.IsZero}}<dt>Public staging approval</dt><dd>{{.StagingApprovedAt.Format "Jan 2, 2006 15:04:05 MST"}}</dd>{{end}}
 {{if .ProductionTarget}}
-<dt>Production pull request</dt><dd>Open a pull request from <code>{{.PublishedBranch}}</code> into <code>{{.ProductionTarget}}</code>. The target was at <code>{{.ProductionTargetHead}}</code> when checked.{{if $.ProductionVerifiedAt.IsZero}}{{with $.ProductionPullRequestURL}} <a href="{{.}}" rel="noreferrer">Review changes on GitHub</a>{{end}}{{end}}</dd>
+<dt>Production pull request</dt><dd>Open a pull request from <code>{{.PublishedBranch}}</code> into <code>{{.ProductionTarget}}</code>. The target was at <code>{{.ProductionTargetHead}}</code> when checked.{{if $.ProductionVerifiedAt.IsZero}}{{with $.ProductionPullRequestURL}} <a href="{{.}}" rel="noreferrer">Open request form on Git host</a>{{end}}{{end}}</dd>
 {{end}}
 {{if .ProductionReleasedCommit}}<dt>Verified production release</dt><dd><code>{{.ProductionReleasedCommit}}</code> · {{.ProductionVerifiedAt.Format "Jan 2, 2006 15:04:05 MST"}}</dd>{{end}}
 {{if not .StagingCheckedAt.IsZero}}

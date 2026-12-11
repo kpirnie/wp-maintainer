@@ -335,7 +335,7 @@ func (q *Queue) RecordProductionHandoff(ctx context.Context, actorID, siteID, ru
 	}
 	now := time.Now().Unix()
 	if err := requireAttemptUpdate(tx.ExecContext(ctx, `
-		INSERT INTO review_production_handoffs (run_id, target_branch, target_head, actor_id, confirmed_at, github_repository)
+		INSERT INTO review_production_handoffs (run_id, target_branch, target_head, actor_id, confirmed_at, request_repository)
 		SELECT p.run_id, i.production_ref, i.production_head, ?, ?, ?
 		FROM review_publications p JOIN runs r ON r.id = p.run_id
 		JOIN review_staging_approvals approved ON approved.run_id = r.id AND approved.commit_hash = p.commit_hash
@@ -343,7 +343,7 @@ func (q *Queue) RecordProductionHandoff(ctx context.Context, actorID, siteID, ru
 		JOIN staging_inspections i ON i.attempt_id = pre.id
 		WHERE p.run_id = ? AND r.site_id = ? AND r.status = 'completed' AND p.commit_hash = ?
 			AND i.production_ref = ? AND i.production_head = ? AND i.production_head <> ''
-		ON CONFLICT(run_id) DO NOTHING`, actorID, now, githubRepositoryPath(repository), runID, siteID, commit, target, targetHead)); err != nil {
+		ON CONFLICT(run_id) DO NOTHING`, actorID, now, reviewRequestRepository(repository), runID, siteID, commit, target, targetHead)); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `
@@ -359,18 +359,23 @@ func (q *Queue) RecordProductionHandoff(ctx context.Context, actorID, siteID, ru
 }
 
 var githubRepositoryPattern = regexp.MustCompile(`^/[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$`)
+var gitlabRepositoryPattern = regexp.MustCompile(`^(/[A-Za-z0-9_][A-Za-z0-9_.-]*){2,}$`)
 
-func githubRepositoryPath(repository string) string {
+func reviewRequestRepository(repository string) string {
 	u, err := url.Parse(repository)
-	if err != nil || u.Scheme != "https" || u.Host != "github.com" || u.User != nil ||
+	if err != nil || u.Scheme != "https" || u.User != nil ||
 		u.RawPath != "" || u.RawQuery != "" || u.Fragment != "" {
 		return ""
 	}
-	path := strings.TrimSuffix(u.Path, ".git")
-	if !githubRepositoryPattern.MatchString(path) {
+	project := strings.TrimSuffix(u.Path, ".git")
+	if strings.HasSuffix(project, "/.") || strings.HasSuffix(project, "/..") {
 		return ""
 	}
-	return path
+	if (u.Host == "github.com" && githubRepositoryPattern.MatchString(project)) ||
+		(u.Host == "gitlab.com" && gitlabRepositoryPattern.MatchString(project)) {
+		return "https://" + u.Host + project
+	}
+	return ""
 }
 
 // RecordProductionVerification records the deployed production commit observed after the handoff.
