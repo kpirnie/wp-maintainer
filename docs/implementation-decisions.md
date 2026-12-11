@@ -162,6 +162,16 @@ After staging approval, **Confirm production pull request refs** checks that the
 After opening the request, operators can save its number on the handoff. GitHub.com and GitLab.com handoffs link to the recorded number. The number is operator-supplied and does not affect release verification.
 After merging and deploying the pull request, use **Verify production release**. The broker reads the production ref and checks that it descends from both the previous production base and the approved review commit. Managed WordPress files must match the review commit. The registered Git checkout needs the relevant objects and enough history for these checks. Squash and rebase merges cannot preserve the approved commit as an ancestor. Enable `report_revision` on the production HTTPS health endpoint so its successful response can confirm the production ref is running. Verification rereads the production ref after the HTTPS check and records the release only if the ref still matches.
 
+## Recover a maintenance run
+
+Open the affected site and find the run in **Staging inspection** or its history. Use **Refresh status** while a run is pausing or cancelling. Check the recorded stage, pause reason, and run events before acting.
+
+- **Paused by an operator**. Use **Resume run** when the site is ready. A run held by a blackout waits for the blackout to end.
+- **Awaiting approval**. Review the saved update bundle before selecting **Approve review branch**. If verification rejects the bundle, review the saved results before starting fresh preparation.
+- **Awaiting reconciliation**. Use **Verify review branch** for an interrupted publication. If the ref fails verification, check the remote branch in the Git provider before taking further action. For a visual check with a saved receipt, use **Resume visual polling**. If the visual booking has no saved receipt and its identity cannot be confirmed, **Abandon visual check** ends the local run.
+- **Failed with a staging conflict**. Review the saved staging result and resolve the conflict in the site's normal Git workflow. Start a new preparation after the staging base is ready.
+- **Failed or cancelled**. Use the saved observations to see where the run ended. Before starting another run, check the current Git and deployment state if a previous step could have changed either. Cancelling a run stops local execution at a safe boundary. It does not roll back a published branch or deployment, and remote visual checks may still finish.
+
 ## Prepare a WordPress core update
 
 The managed-file updater can apply an operator-pinned WordPress ZIP to a disposable checkout. It verifies the archive SHA-256 and expected core version, checks required WordPress files, and bounds extraction. Core updates preserve plugins, themes, uploads, and site configuration. To enable broker preparation, register a core_package with path, sha256, and version for the site. The broker applies it to the saved staging commit in a disposable checkout and saves a separate incremental core bundle. Site managers can queue Prepare core update to run preflight and prepare the production, staging, and core bundles in order. The worker persists the selected version and SHA-256 before applying the package, and site history shows the saved core bundle result.
