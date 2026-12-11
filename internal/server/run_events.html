@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maintenance run history · {{.Site}}</title>
+{{template "styles"}}
+</head>
+<body>
+{{template "masthead" (printf "sites-%s" .Role)}}
+<main class="stack">
+<section class="panel">
+<header class="panel-heading">
+<div><h1>Maintenance run history</h1><p>{{.Site}}</p></div>
+<a class="button secondary" href="/sites/{{.SiteID}}#staging-inspection">Back to site</a>
+</header>
+{{if .Events}}
+<table>
+<thead><tr><th scope="col">Time (UTC)</th><th scope="col">Event</th><th scope="col">Stage</th><th scope="col">Operator</th></tr></thead>
+<tbody>
+{{range .Events}}<tr>
+<td><time datetime="{{.At.Format "2006-01-02T15:04:05Z07:00"}}">{{.At.Format "Jan 2, 2006 15:04:05"}}</time></td>
+<td>{{.Name}}</td><td>{{if .Stage}}{{.Stage}}{{else}}—{{end}}</td><td>{{if .Actor}}{{.Actor}}{{else}}—{{end}}</td>
+</tr>{{end}}
+</tbody>
+</table>
+{{else}}<p>No run events on this page.</p>{{end}}
+<nav class="actions" aria-label="Run event pages">
+<a href="/sites/{{.SiteID}}/inspection/{{.RunID}}/events">Latest events</a>
+{{if .Before}}<a href="?before={{.Before}}">Older events</a>{{end}}
+</nav>
+</section>
+</main>
+</body>
+</html>

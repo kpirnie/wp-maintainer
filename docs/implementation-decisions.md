@@ -103,6 +103,7 @@ Set `WPM_SCHEDULED_REVIEW=1` to use the review preparation plan for scheduled oc
 Use **Pause run** to stop at the next safe stage boundary. **Resume run** releases an operator pause. Review approvals and uncertain external operations still use their dedicated controls.
 Assigned read-only users can view maintenance status and the current stage from the site page.
 The Sites dashboard lists pending approvals, reconciliations, release handoffs, and completion reports within the signed-in manager’s assignments.
+Open **Run event history** on a site run to see its stage transitions and operator actions. Site managers and administrators can see events within their site scope.
 
 ## Check Git through the execution broker
 

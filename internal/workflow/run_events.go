@@ -1,0 +1,96 @@
+// WP Maintainer - WordPress maintenance orchestration.
+// Copyright (c) 2026 Kevin Pirnie <iam@kevinpirnie.com>
+// Licensed under the MIT License. See LICENSE for the full license text.
+
+package workflow
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"time"
+)
+
+// RunEvent is a recorded stage transition or operator action.
+type RunEvent struct {
+	ID                 int64
+	Name, Stage, Actor string
+	At                 time.Time
+}
+
+var runEventLabels = map[string]string{
+	"run.queued":                  "Run queued",
+	"run.pause":                   "Pause requested",
+	"run.resume":                  "Resume requested",
+	"run.cancel":                  "Cancellation requested",
+	"run.approve":                 "Review publication approved",
+	"run.blackout_override":       "Blackout overridden",
+	"attempt.started":             "Stage started",
+	"attempt.succeeded":           "Stage succeeded",
+	"attempt.failed":              "Stage failed",
+	"attempt.unknown":             "Stage needs reconciliation",
+	"attempt.interrupted":         "Stage interrupted",
+	"attempt.no_effect":           "Attempt reconciled without a result",
+	"review.no_changes":           "Review bundle had no changes",
+	"review.staging_approved":     "Public staging approved",
+	"review.production_handoff":   "Production pull request handoff confirmed",
+	"review.production_verified":  "Production release verified",
+	"report.audit_generated":      "Updates audit saved",
+	"report.completion_generated": "Completion report saved",
+	"visual.booking_abandoned":    "Unconfirmed visual booking abandoned",
+}
+
+// RunEvents returns a page of events for a run the actor can manage.
+func (q *Queue) RunEvents(ctx context.Context, actorID, siteID, runID, before int64, limit int) ([]RunEvent, error) {
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if err := authorize(ctx, tx, actorID, siteID); err != nil {
+		return nil, err
+	}
+	var id int64
+	err = tx.QueryRowContext(ctx, "SELECT id FROM runs WHERE id = ? AND site_id = ?", runID, siteID).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrForbidden
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	rows, err := tx.QueryContext(ctx, `
+		SELECT e.id, e.event, e.occurred_at, COALESCE(s.name, ''), COALESCE(a.username, '')
+		FROM run_events e LEFT JOIN accounts a ON a.id = e.actor_id
+		LEFT JOIN run_attempts attempt ON attempt.id = e.attempt_id AND attempt.run_id = e.run_id
+		LEFT JOIN run_steps s ON s.run_id = attempt.run_id AND s.position = attempt.step
+		WHERE e.run_id = ? AND (? = 0 OR e.id < ?) ORDER BY e.id DESC LIMIT ?`, id, before, before, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var events []RunEvent
+	for rows.Next() {
+		var item RunEvent
+		var name, stage string
+		var occurred int64
+		if err := rows.Scan(&item.ID, &name, &occurred, &stage, &item.Actor); err != nil {
+			return nil, err
+		}
+		item.Name = runEventLabels[name]
+		if item.Name == "" {
+			item.Name = "Maintenance event recorded"
+		}
+		item.Stage = inspectionStageLabels[stage]
+		item.At = time.Unix(occurred, 0).UTC()
+		events = append(events, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	return events, tx.Commit()
+}

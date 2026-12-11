@@ -111,6 +111,9 @@ func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Se
 	if err == nil {
 		_, err = view.New("report-retention").Parse(reportRetentionHTML)
 	}
+	if err == nil {
+		_, err = view.New("run-events").Parse(runEventsHTML)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -146,6 +149,7 @@ func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Se
 	mux.HandleFunc("GET /sites/{id}/inspection/{run}/updates-bundle", s.updatesBundleDownload)
 	mux.HandleFunc("GET /sites/{id}/inspection/{run}/bundle", s.stagingBundleDownload)
 	mux.HandleFunc("GET /sites/{id}/inspection/{run}/files", s.inspectionFileReport)
+	mux.HandleFunc("GET /sites/{id}/inspection/{run}/events", s.runEvents)
 	mux.HandleFunc("POST /sites/{id}/inspection", s.stagingInspection)
 	mux.HandleFunc("POST /sites/{id}/configuration", s.saveConfiguration)
 	mux.HandleFunc("GET /{scope}/{id}/schedule", s.calendar)
