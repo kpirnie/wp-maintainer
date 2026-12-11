@@ -409,7 +409,7 @@
 <dt>Production pull request</dt><dd>Open a pull request from <code>{{.PublishedBranch}}</code> into <code>{{.ProductionTarget}}</code>. The target was at <code>{{.ProductionTargetHead}}</code> when checked.{{if and $.ProductionVerifiedAt.IsZero (not $.ProductionRequestNumber)}}{{with $.ProductionPullRequestURL}} <a href="{{.}}" rel="noreferrer">Open request form on Git host</a>{{end}}{{end}}</dd>
 {{if .ProductionRequestNumber}}<dt>Recorded production request</dt><dd>{{if .ProductionPullRequestURL}}<a href="{{.ProductionPullRequestURL}}" rel="noreferrer">#{{.ProductionRequestNumber}}</a>{{else}}#{{.ProductionRequestNumber}}{{end}}</dd>{{end}}
 {{end}}
-{{if .ProductionReleasedCommit}}<dt>Verified production release</dt><dd><code>{{.ProductionReleasedCommit}}</code> · {{.ProductionVerifiedAt.Format "Jan 2, 2006 15:04:05 MST"}}</dd>{{end}}
+{{if .ProductionReleasedCommit}}<dt>Verified production release</dt><dd><code>{{.ProductionReleasedCommit}}</code> · {{.ProductionVerifiedAt.Format "Jan 2, 2006 15:04:05 MST"}}{{if .ProductionHTTPStatus}} · HTTP {{.ProductionHTTPStatus}}{{end}}</dd>{{end}}
 {{if .CompletionReportQueued}}<dt>Completion report</dt><dd>Queued for automatic generation</dd>{{end}}
 {{if not .StagingCheckedAt.IsZero}}
 <dt>Public staging Git observation</dt><dd>
