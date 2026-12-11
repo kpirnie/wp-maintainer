@@ -188,6 +188,7 @@ func (c *Client) VerifyReviewArtifact(ctx context.Context, siteID int64, path, b
 
 // ReviewBranchStatus reports the review, staging, and production refs observed together.
 type ReviewBranchStatus struct {
+	Repository         string `json:"repository,omitempty"`
 	Confirmed          bool   `json:"confirmed"`
 	StagingHead        string `json:"staging_head,omitempty"`
 	ProductionHead     string `json:"production_head,omitempty"`

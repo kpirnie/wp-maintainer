@@ -529,6 +529,7 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		}
 		result := ReviewBranchStatus{
 			Confirmed: refs.updatesHead == input.Commit, StagingHead: refs.Staging, ProductionHead: refs.Production,
+			Repository: probe.repo.String(),
 		}
 		if input.Base != "" {
 			git := func(args ...string) ([]byte, error) { return engine.runGit(r.Context(), site.Host, args...) }

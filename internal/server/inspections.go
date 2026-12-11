@@ -238,7 +238,7 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			err = s.inspections.RecordProductionHandoff(r.Context(), actor.ID, site.ID, runID, input.Commit, input.Production,
-				refs.ProductionHead, result.Revision, result.Status)
+				refs.ProductionHead, result.Revision, refs.Repository, result.Status)
 			break
 		}
 		if r.PostForm.Get("action") == "verify-production-release" {

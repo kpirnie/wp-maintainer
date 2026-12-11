@@ -9,6 +9,9 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
 	"time"
 )
 
@@ -318,7 +321,7 @@ func (q *Queue) ApproveReviewStaging(ctx context.Context, actorID, siteID, runID
 }
 
 // RecordProductionHandoff saves the observed production target of an approved review commit.
-func (q *Queue) RecordProductionHandoff(ctx context.Context, actorID, siteID, runID int64, commit, target, targetHead, stagingRevision string, status int) error {
+func (q *Queue) RecordProductionHandoff(ctx context.Context, actorID, siteID, runID int64, commit, target, targetHead, stagingRevision, repository string, status int) error {
 	if commit == "" || stagingRevision != commit || status < http.StatusOK || status >= http.StatusMultipleChoices {
 		return ErrTransition
 	}
@@ -332,15 +335,15 @@ func (q *Queue) RecordProductionHandoff(ctx context.Context, actorID, siteID, ru
 	}
 	now := time.Now().Unix()
 	if err := requireAttemptUpdate(tx.ExecContext(ctx, `
-		INSERT INTO review_production_handoffs (run_id, target_branch, target_head, actor_id, confirmed_at)
-		SELECT p.run_id, i.production_ref, i.production_head, ?, ?
+		INSERT INTO review_production_handoffs (run_id, target_branch, target_head, actor_id, confirmed_at, github_repository)
+		SELECT p.run_id, i.production_ref, i.production_head, ?, ?, ?
 		FROM review_publications p JOIN runs r ON r.id = p.run_id
 		JOIN review_staging_approvals approved ON approved.run_id = r.id AND approved.commit_hash = p.commit_hash
 		JOIN run_attempts pre ON pre.run_id = r.id AND pre.step = 0 AND pre.status = 'succeeded'
 		JOIN staging_inspections i ON i.attempt_id = pre.id
 		WHERE p.run_id = ? AND r.site_id = ? AND r.status = 'completed' AND p.commit_hash = ?
 			AND i.production_ref = ? AND i.production_head = ? AND i.production_head <> ''
-		ON CONFLICT(run_id) DO NOTHING`, actorID, now, runID, siteID, commit, target, targetHead)); err != nil {
+		ON CONFLICT(run_id) DO NOTHING`, actorID, now, githubRepositoryPath(repository), runID, siteID, commit, target, targetHead)); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `
@@ -353,6 +356,21 @@ func (q *Queue) RecordProductionHandoff(ctx context.Context, actorID, siteID, ru
 		return err
 	}
 	return tx.Commit()
+}
+
+var githubRepositoryPattern = regexp.MustCompile(`^/[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$`)
+
+func githubRepositoryPath(repository string) string {
+	u, err := url.Parse(repository)
+	if err != nil || u.Scheme != "https" || u.Host != "github.com" || u.User != nil ||
+		u.RawPath != "" || u.RawQuery != "" || u.Fragment != "" {
+		return ""
+	}
+	path := strings.TrimSuffix(u.Path, ".git")
+	if !githubRepositoryPattern.MatchString(path) {
+		return ""
+	}
+	return path
 }
 
 // RecordProductionVerification records the deployed production commit observed after the handoff.
