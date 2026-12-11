@@ -43,10 +43,10 @@ func (s *Service) MaintenanceAttention(ctx context.Context, actorID, afterRun in
 				AND (verified.run_id IS NULL OR NOT EXISTS (
 					SELECT 1 FROM run_events e WHERE e.run_id = r.id AND e.event = 'report.completion_generated'
 				))
-				AND NOT EXISTS (
+				AND (verified.run_id IS NOT NULL OR NOT EXISTS (
 					SELECT 1 FROM runs newer JOIN review_publications p ON p.run_id = newer.id
 					WHERE newer.site_id = r.site_id AND newer.id > r.id AND newer.status = 'completed'
-				))
+				)))
 		)
 			AND (`+siteAccess+`)
 		ORDER BY r.id LIMIT 11`, actorID, afterRun)
