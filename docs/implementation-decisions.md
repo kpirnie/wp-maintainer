@@ -195,6 +195,7 @@ Administrators and managers assigned to the client can open **Maintenance report
 Administrators can open **Report retention** from Accounts to preview the number of saved reports dated before a UTC cutoff, across all clients or one client. After previewing the selection, confirm the purge with an administrator password and a fresh authenticator code. The purge records an audit event and leaves run history intact.
 The initial report-retention default is 90 days. Set a different default or a client override to change the suggested preview cutoff. Saving a policy does not purge reports.
 Set `WPM_AUTOMATIC_REPORT_RETENTION=1` on the primary application to enable daily cleanup. The worker uses the UTC date and each client’s applicable policy. It removes only saved reports attached to terminal runs and records the purge totals. Run history remains available.
+Set `WPM_AUTOMATIC_AUDIT_RETENTION=1` to enable separate daily cleanup of administrator audit history, using 90 days unless `WPM_AUDIT_RETENTION_DAYS` is set. Cleanup preserves the account bootstrap marker used by enrollment and leaves per-run event history intact. Each purge with deletions records the cutoff and count.
 
 ## Enable the Visual Regressor worker
 

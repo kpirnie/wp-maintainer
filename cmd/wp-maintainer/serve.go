@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -115,10 +116,30 @@ func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot, broke
 		}
 	}
 	calendars := schedule.NewService(db)
+	accounts := auth.New(db, vault)
 	requireReviewVisual := os.Getenv("WPM_REQUIRE_REVIEW_VISUAL") == "1"
-	handler, err := server.New(auth.New(db, vault), inventory.New(db), calendars, execution, origin, sitesRoot, proxyIP, capacity, inspections, visual != nil, requireReviewVisual)
+	handler, err := server.New(accounts, inventory.New(db), calendars, execution, origin, sitesRoot, proxyIP, capacity, inspections, visual != nil, requireReviewVisual)
 	if err != nil {
 		return err
+	}
+
+	if os.Getenv("WPM_AUTOMATIC_AUDIT_RETENTION") == "1" {
+		days := 90
+		if raw := os.Getenv("WPM_AUDIT_RETENTION_DAYS"); raw != "" {
+			days, err = strconv.Atoi(raw)
+			if err != nil || days < 1 || days > 3650 {
+				return fmt.Errorf("WPM_AUDIT_RETENTION_DAYS must be between 1 and 3650")
+			}
+		}
+		auditRetentionStopped := make(chan struct{})
+		go func() {
+			defer close(auditRetentionStopped)
+			accounts.RunAuditRetention(ctx, days)
+		}()
+		defer func() {
+			stop()
+			<-auditRetentionStopped
+		}()
 	}
 
 	if os.Getenv("WPM_AUTOMATIC_REPORT_RETENTION") == "1" {
