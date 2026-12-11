@@ -361,6 +361,13 @@ func (s *server) verifyProductionRelease(ctx context.Context, actorID, siteID, r
 	if !result.Healthy || result.Revision != refs.ProductionHead {
 		return http.StatusConflict, errors.New("Production must return a successful response reporting the verified production branch commit")
 	}
+	current, err := s.broker.RemoteRefs(ctx, siteID, input.Workspace, input.Remote, input.Production, input.Staging, "", "")
+	if err != nil || !current.Configured || current.Failed {
+		return http.StatusBadGateway, errors.New("The production Git branch could not be rechecked after the HTTPS probe")
+	}
+	if current.Production != refs.ProductionHead {
+		return http.StatusConflict, errors.New("The production branch changed during verification. Check the release again.")
+	}
 	return 0, s.inspections.RecordProductionVerification(ctx, actorID, siteID, runID, input.Commit, input.ProductionBase,
 		refs.ProductionHead, result.Revision, result.Status)
 }
