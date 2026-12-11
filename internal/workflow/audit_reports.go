@@ -42,7 +42,7 @@ func (q *Queue) GenerateAuditReport(ctx context.Context, actorID, siteID, runID 
 		JOIN run_steps step ON step.run_id = r.id AND step.position = 0 AND step.name IN (?, ?)
 		JOIN run_attempts a ON a.run_id = r.id AND a.step = 0 AND a.status IN ('succeeded', 'failed')
 		JOIN staging_inspections i ON i.attempt_id = a.id AND i.core_version <> ''
-		WHERE r.id = ? AND r.site_id = ? AND r.status IN ('failed', 'completed')
+		WHERE r.id = ? AND r.site_id = ? AND r.status IN ('paused', 'failed', 'completed') AND a.ended_at IS NOT NULL
 		ORDER BY a.id DESC LIMIT 1
 		ON CONFLICT(run_id) DO NOTHING`, StagingInspection, MaintenancePreflight, runID, siteID)
 	if err != nil {
