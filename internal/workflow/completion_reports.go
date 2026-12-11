@@ -36,6 +36,10 @@ var ErrCompletionReportLimit = errors.New("The selected dates contain more than 
 
 // GenerateCompletionReport snapshots the public report facts for a verified release.
 func (q *Queue) GenerateCompletionReport(ctx context.Context, actorID, siteID, runID int64) error {
+	return q.generateCompletionReport(ctx, actorID, siteID, runID, false)
+}
+
+func (q *Queue) generateCompletionReport(ctx context.Context, actorID, siteID, runID int64, pendingOnly bool) error {
 	tx, err := q.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -43,6 +47,20 @@ func (q *Queue) GenerateCompletionReport(ctx context.Context, actorID, siteID, r
 	defer tx.Rollback()
 	if err := authorize(ctx, tx, actorID, siteID); err != nil {
 		return err
+	}
+	if pendingOnly {
+		var pending bool
+		if err := tx.QueryRowContext(ctx, `
+			SELECT EXISTS (SELECT 1 FROM review_production_verifications v JOIN runs r ON r.id = v.run_id
+                JOIN sites site ON site.id = r.site_id AND site.status = 'active'
+                JOIN clients client ON client.id = site.client_id AND client.status = 'active'
+				WHERE v.run_id = ? AND r.site_id = ? AND v.actor_id = ? AND v.report_pending = 1)`,
+			runID, siteID, actorID).Scan(&pending); err != nil {
+			return err
+		}
+		if !pending {
+			return nil
+		}
 	}
 	result, err := tx.ExecContext(ctx, `
 		INSERT INTO completion_reports (run_id, site_id, site_name, client_name, verified_at, core_version, themes, plugins, filesystem_security, visual_comparisons)
@@ -82,7 +100,11 @@ func (q *Queue) GenerateCompletionReport(ctx context.Context, actorID, siteID, r
 		return err
 	}
 	if count == 1 {
-		if err := event(ctx, tx, runID, actorID, 0, "report.completion_generated", time.Now().Unix()); err != nil {
+		operator := actorID
+		if pendingOnly {
+			operator = 0
+		}
+		if err := event(ctx, tx, runID, operator, 0, "report.completion_generated", time.Now().Unix()); err != nil {
 			return err
 		}
 	} else {
@@ -93,6 +115,9 @@ func (q *Queue) GenerateCompletionReport(ctx context.Context, actorID, siteID, r
 		if !exists {
 			return ErrTransition
 		}
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE review_production_verifications SET report_pending = 0 WHERE run_id = ? AND report_pending = 1", runID); err != nil {
+		return err
 	}
 	return tx.Commit()
 }

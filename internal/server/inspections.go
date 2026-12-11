@@ -378,5 +378,5 @@ func (s *server) verifyProductionRelease(ctx context.Context, actorID, siteID, r
 		return http.StatusConflict, errors.New("The production branch changed during verification. Check the release again.")
 	}
 	return 0, s.inspections.RecordProductionVerification(ctx, actorID, siteID, runID, input.Commit, input.ProductionBase,
-		refs.ProductionHead, result.Revision, result.Status)
+		refs.ProductionHead, result.Revision, result.Status, s.autoCompletionReports)
 }
