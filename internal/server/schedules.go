@@ -115,6 +115,9 @@ func (s *server) calendar(w http.ResponseWriter, r *http.Request) {
 							}
 							page.BrowsingHistory = true
 							page.InspectionHistory, err = s.inspections.EarlierInspections(r.Context(), actor.ID, id, before)
+							if len(page.InspectionHistory) != 0 && page.Inspection != nil && page.InspectionHistory[0].ID == page.Inspection.ID {
+								page.InspectionHistory = page.InspectionHistory[1:]
+							}
 						}
 						if len(page.InspectionHistory) > 9 {
 							page.InspectionHistory = page.InspectionHistory[:9]

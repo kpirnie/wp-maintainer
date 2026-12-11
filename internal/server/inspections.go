@@ -55,6 +55,7 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var err error
+	var reviewRun int64
 	switch r.PostForm.Get("action") {
 	case "start", "preflight", "visual", "malware", "staging-health", "public-staging-health", "production-health":
 		stage := workflow.StagingInspection
@@ -194,6 +195,7 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 			err = lookupErr
 			break
 		}
+		reviewRun = runID
 		if r.PostForm.Get("action") == "verify-staging-deployment" {
 			probe, cancel := context.WithTimeout(r.Context(), 12*time.Second)
 			result, probeErr := s.broker.CheckHealth(probe, site.ID, input.Workspace, "public", input.PublicStagingURL)
@@ -319,7 +321,12 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case err == nil:
-		http.Redirect(w, r, detailPath("sites", site.ID)+"#staging-inspection", http.StatusSeeOther)
+		path := detailPath("sites", site.ID) + "#staging-inspection"
+		if reviewRun != 0 {
+			path = detailPath("sites", site.ID) + "?before_check=" + strconv.FormatInt(reviewRun+1, 10) +
+				"#inspection-run-" + strconv.FormatInt(reviewRun, 10)
+		}
+		http.Redirect(w, r, path, http.StatusSeeOther)
 	case errors.Is(err, workflow.ErrBusy), errors.Is(err, workflow.ErrTransition), errors.Is(err, workflow.ErrSiteUnavailable), errors.Is(err, workflow.ErrConfigurationChanged):
 		http.Error(w, err.Error(), http.StatusConflict)
 	case errors.Is(err, inventory.ErrForbidden), errors.Is(err, workflow.ErrForbidden):
