@@ -26,6 +26,7 @@ func (q *Queue) HealthURL(ctx context.Context, attemptID int64, stage string) (s
 type HealthCheck struct {
 	State      string
 	HTTPStatus int
+	Revision   string
 }
 
 // Passed reports whether the registered endpoint returned HTTP 2xx.
@@ -36,11 +37,11 @@ func (c HealthCheck) Passed() bool {
 // SaveHealthCheck records the observation for a running health check attempt.
 func (q *Queue) SaveHealthCheck(ctx context.Context, attemptID int64, check HealthCheck) error {
 	return requireAttemptUpdate(q.db.ExecContext(ctx, `
-		INSERT INTO health_checks (attempt_id, state, http_status)
-		SELECT a.id, ?, ? FROM run_attempts a
+		INSERT INTO health_checks (attempt_id, state, http_status, deployment_revision)
+		SELECT a.id, ?, ?, ? FROM run_attempts a
 		JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
 		WHERE a.id = ? AND a.status = 'running' AND s.name IN (?, ?, ?)`,
-		check.State, check.HTTPStatus, attemptID, StagingHealth, PublicStagingHealth, ProductionHealth))
+		check.State, check.HTTPStatus, check.Revision, attemptID, StagingHealth, PublicStagingHealth, ProductionHealth))
 }
 
 func (q *Queue) recoverHealthChecks(ctx context.Context) error {

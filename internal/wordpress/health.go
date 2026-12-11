@@ -37,7 +37,7 @@ func HealthExecutor(queue *workflow.Queue, execution *broker.Client, scope strin
 			case result.Status == 0:
 				check.State = "no_response"
 			default:
-				check = workflow.HealthCheck{State: "response", HTTPStatus: result.Status}
+				check = workflow.HealthCheck{State: "response", HTTPStatus: result.Status, Revision: result.Revision}
 			}
 			if err := queue.SaveHealthCheck(ctx, attempt.ID, check); err != nil {
 				log.Printf("save HTTP health check for site %d (%s): %v", attempt.SiteID, scope, err)

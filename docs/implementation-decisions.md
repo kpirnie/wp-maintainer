@@ -181,6 +181,7 @@ The broker mounts the registered checkout read-only and runs with networking, AI
 
 In the broker registry, add a `health_endpoints.local` entry to the site with `url` matching its saved local staging URL and `address` set to the IP the broker should connect to. For HTTPS with a private CA, set `ca_file` to the absolute path of its certificate bundle. For public staging, use `health_endpoints.public` with the saved public staging URL and its pinned IP. For production, use `health_endpoints.production` with the saved production URL and its pinned IP. Site managers can queue these checks from **Run site checks**. All checks require a 2xx response and do not follow redirects.
 For HTTPS endpoints protected by HTTP Basic Auth, set `username` and `password_file` in the endpoint registration. Give the broker an absolute path to a private regular file owned by root or the broker user. The file accepts a single printable ASCII password up to 4096 bytes, including spaces, with an optional trailing newline.
+Standalone HTTP checks retain the full reported commit when revision reporting is enabled and a successful response provides a valid revision. Site history displays it beside the HTTP status.
 
 ## Share a completion report
 
