@@ -33,6 +33,7 @@ type completionReportPage struct {
 	Before        int64
 	Download      bool
 	PlainText     bool
+	EmailDraft    bool
 	From, Through string
 	Message       string
 }
@@ -73,6 +74,7 @@ func (s *server) completionReports(w http.ResponseWriter, r *http.Request) {
 		}
 		page.Download = r.URL.Query().Get("download") == "1"
 		page.PlainText = r.URL.Query().Get("download") == "text"
+		page.EmailDraft = r.URL.Query().Get("download") == "email"
 	} else {
 		var before int64
 		if raw := r.URL.Query().Get("before"); raw != "" {
@@ -132,20 +134,30 @@ func (s *server) clientCompletionReports(w http.ResponseWriter, r *http.Request)
 	}
 	page.Download = page.Message == "" && r.URL.Query().Get("download") == "1"
 	page.PlainText = page.Message == "" && r.URL.Query().Get("download") == "text"
+	page.EmailDraft = page.Message == "" && r.URL.Query().Get("download") == "email"
 	s.renderCompletionReports(w, page)
 }
 
 func (s *server) renderCompletionReports(w http.ResponseWriter, page completionReportPage) {
 	var body bytes.Buffer
 	contentType, extension := "text/html; charset=utf-8", ".html"
-	if page.PlainText {
+	switch {
+	case page.EmailDraft:
+		contentType, extension = "message/rfc822", ".eml"
+		if err := s.writeReportEmailDraft(&body, page); err != nil {
+			s.internalError(w, err)
+			return
+		}
+	case page.PlainText:
 		contentType, extension = "text/plain; charset=utf-8", ".txt"
 		writePlainReports(&body, page)
-	} else if err := s.view.ExecuteTemplate(&body, "completion-reports", page); err != nil {
-		s.internalError(w, err)
-		return
+	default:
+		if err := s.view.ExecuteTemplate(&body, "completion-reports", page); err != nil {
+			s.internalError(w, err)
+			return
+		}
 	}
-	if page.Download || page.PlainText {
+	if page.Download || page.PlainText || page.EmailDraft {
 		filename := "updates-completed"
 		if page.Audit != nil {
 			filename = "updates-audit"

@@ -13,10 +13,12 @@
 <nav class="actions" aria-label="Report navigation">
 {{if .ClientID}}<a class="button secondary" href="/clients/{{.ClientID}}">Back to client</a>
 {{if and (or .Reports .Audits) (not .Message)}}<a class="button secondary" href="?from={{.From}}&amp;through={{.Through}}&amp;download=text">Download text</a>{{end}}
+{{if and (or .Reports .Audits) (not .Message)}}<a class="button secondary" href="?from={{.From}}&amp;through={{.Through}}&amp;download=email">Download email draft</a>{{end}}
 {{if and (or .Reports .Audits) (not .Message)}}<a class="button secondary" href="?from={{.From}}&amp;through={{.Through}}&amp;download=1">Download HTML</a>{{end}}
 {{else if or .Report .Audit}}<a class="button secondary" href="/sites/{{.SiteID}}/reports">All maintenance reports</a>
 <a class="button secondary" href="?download=1">Download HTML</a>
 <a class="button secondary" href="?download=text">Download text</a>
+<a class="button secondary" href="?download=email">Download email draft</a>
 {{else}}<a class="button secondary" href="/sites/{{.SiteID}}">Back to site</a>{{end}}
 {{if or .Report .Audit .Reports .Audits}}<button class="secondary" type="button" data-print-report>Print report</button>{{end}}
 </nav>
