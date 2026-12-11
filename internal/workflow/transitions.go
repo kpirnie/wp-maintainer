@@ -199,7 +199,11 @@ func (q *Queue) Transition(ctx context.Context, actorID, runID int64, action Con
 	case action == Cancel && (status == "queued" || status == "paused" && reason != "reconciliation"):
 		err = move(ctx, tx, runID, "cancelled", "", step, now)
 	case action == Cancel && status == "paused" && reason == "reconciliation":
-		_, err = tx.ExecContext(ctx, "UPDATE runs SET interrupted_status = 'cancelling', updated_at = ? WHERE id = ?", now, runID)
+		var cancelled bool
+		cancelled, err = cancelVisualPolling(ctx, tx, runID, step, now)
+		if err == nil && !cancelled {
+			_, err = tx.ExecContext(ctx, "UPDATE runs SET interrupted_status = 'cancelling', updated_at = ? WHERE id = ?", now, runID)
+		}
 	default:
 		return ErrTransition
 	}

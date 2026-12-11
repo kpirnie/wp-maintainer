@@ -341,6 +341,7 @@
 <dialog id="cancel-inspection" aria-labelledby="cancel-inspection-title">
 <header class="panel-heading"><h2 id="cancel-inspection-title">Cancel staging check</h2>{{template "dialog-close"}}</header>
 <p>A running check stops at a safe boundary. Observations already collected are preserved.</p>
+{{if .Inspection.VisualPollingResumable}}<p>Cancelling paused visual polling ends this local run. The remote visual check may still finish.</p>{{end}}
 <form method="post" action="/sites/{{.SiteInfo.ID}}/inspection">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <input type="hidden" name="run" value="{{.Inspection.ID}}">
@@ -437,6 +438,7 @@
 {{if eq .Reason "project_association"}}No unique project matched the saved site URLs.
 {{else if eq .Reason "staging_revision"}}Public staging did not report the expected review commit.
 {{else if eq .Reason "booking_abandoned"}}An operator abandoned the check before its remote booking could be confirmed.
+{{else if eq .Reason "polling_cancelled"}}An operator stopped local polling before a visual result was confirmed.
 {{else if .Verdict}}<span class="badge">{{.Verdict}}</span>
 {{.Done}} of {{.Total}} compared · {{.Passed}} passed · {{.Warned}} warned · {{.Failed}} failed · {{.Errored}} errored
 {{if .CaptureErrors}} · {{.CaptureErrors}} capture errors{{end}}

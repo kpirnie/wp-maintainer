@@ -223,6 +223,33 @@ func resumeVisualPolling(ctx context.Context, tx *sql.Tx, runID int64, step int,
 	return event(ctx, tx, runID, 0, attemptID, "attempt.no_effect", now)
 }
 
+func cancelVisualPolling(ctx context.Context, tx *sql.Tx, runID int64, step int, now int64) (bool, error) {
+	var attemptID int64
+	err := tx.QueryRowContext(ctx, `
+		UPDATE run_attempts SET status = 'failed', ended_at = ?
+		WHERE run_id = ? AND step = ? AND status = 'unknown' AND EXISTS (
+			SELECT 1 FROM run_steps s JOIN visual_checks v ON v.run_id = s.run_id
+			WHERE s.run_id = run_attempts.run_id AND s.position = run_attempts.step AND s.name = ?
+				AND v.remote_run_id <> '' AND v.outcome = '')
+		RETURNING id`, now, runID, step, VerifyUpdates).Scan(&attemptID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	// Record the local decision without changing the saved receipt or claiming a remote cancellation.
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE visual_checks SET outcome = 'failed', summary = json_object('reason', 'polling_cancelled')
+		WHERE run_id = ?`, runID); err != nil {
+		return false, err
+	}
+	if err := move(ctx, tx, runID, "cancelled", "", step, now); err != nil {
+		return false, err
+	}
+	return true, event(ctx, tx, runID, 0, attemptID, "attempt.failed", now)
+}
+
 // AbandonVisualBooking records a failed local check when its remote booking cannot be identified.
 func (q *Queue) AbandonVisualBooking(ctx context.Context, actorID, siteID, runID int64) error {
 	summary, err := json.Marshal(VisualSummary{Reason: "booking_abandoned"})
