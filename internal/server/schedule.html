@@ -410,6 +410,7 @@
 {{if .ProductionRequestNumber}}<dt>Recorded production request</dt><dd>{{if .ProductionPullRequestURL}}<a href="{{.ProductionPullRequestURL}}" rel="noreferrer">#{{.ProductionRequestNumber}}</a>{{else}}#{{.ProductionRequestNumber}}{{end}}</dd>{{end}}
 {{end}}
 {{if .ProductionReleasedCommit}}<dt>Verified production release</dt><dd><code>{{.ProductionReleasedCommit}}</code> · {{.ProductionVerifiedAt.Format "Jan 2, 2006 15:04:05 MST"}}</dd>{{end}}
+{{if .CompletionReportQueued}}<dt>Completion report</dt><dd>Queued for automatic generation</dd>{{end}}
 {{if not .StagingCheckedAt.IsZero}}
 <dt>Public staging Git observation</dt><dd>
 {{if eq .StagingCheckedHead .PublishedCommit}}Matched the published review commit
