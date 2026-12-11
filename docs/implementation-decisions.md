@@ -102,7 +102,7 @@ For a repeated local time, choose the earlier instant. For a missing local time,
 Set `WPM_SCHEDULED_REVIEW=1` to use the review preparation plan for scheduled occurrences. This mode takes precedence over scheduled preflight when both settings are enabled. Sites need a registered snapshot, review prefix, artifact storage, and at least one registered update package. The scheduler leaves unconfigured occurrences unbooked. Changed bundles still require a manager’s explicit approval before branch publication.
 Use **Pause run** to stop at the next safe stage boundary. **Resume run** releases an operator pause. Review approvals and uncertain external operations still use their dedicated controls.
 Assigned read-only users can view maintenance status and the current stage from the site page.
-The Sites dashboard lists pending approval and reconciliation actions within the signed-in manager’s assignments.
+The Sites dashboard lists pending approvals, reconciliations, and release handoffs within the signed-in manager’s assignments.
 
 ## Check Git through the execution broker
 

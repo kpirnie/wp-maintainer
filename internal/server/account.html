@@ -51,7 +51,7 @@
 <section class="panel" id="maintenance-attention">
 <h2>Maintenance needs attention</h2>
 {{with .Attention}}
-<ul>{{range .}}<li><a href="/sites/{{.SiteID}}#staging-inspection">{{.Site}}</a> · {{.Client}} · {{.Reason}}</li>{{end}}</ul>
+<ul>{{range .}}<li><a href="/sites/{{.SiteID}}{{if .Published}}?before_check={{.HistoryBefore}}#inspection-run-{{.RunID}}{{else}}#staging-inspection{{end}}">{{.Site}}</a> · {{.Client}} · {{.Reason}}</li>{{end}}</ul>
 {{else}}<p>No pending decisions on this page.</p>{{end}}
 <nav class="page-links" aria-label="Maintenance decisions">
 {{if .AttentionAfter}}<a href="/?sites_after={{.SiteAfter}}#maintenance-attention">First page</a>{{end}}

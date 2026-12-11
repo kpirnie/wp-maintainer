@@ -11,16 +11,38 @@ type MaintenanceAttention struct {
 	RunID, SiteID int64
 	Site, Client  string
 	Reason        string
+	Published     bool
 }
 
-// MaintenanceAttention returns the oldest pending approvals and reconciliations the actor can handle.
+// HistoryBefore includes the published run at the top of its site's history page.
+func (a MaintenanceAttention) HistoryBefore() int64 { return a.RunID + 1 }
+
+// MaintenanceAttention returns the oldest pending decisions and release handoffs the actor can handle.
 func (s *Service) MaintenanceAttention(ctx context.Context, actorID, afterRun int64) ([]MaintenanceAttention, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT r.id, s.id, s.name, c.name,
-			CASE r.pause_reason WHEN 'approval' THEN 'Approval required' ELSE 'Reconciliation required' END
+			CASE
+				WHEN r.pause_reason = 'approval' THEN 'Approval required'
+				WHEN r.pause_reason = 'reconciliation' THEN 'Reconciliation required'
+				WHEN staged.run_id IS NULL THEN 'Public staging approval pending'
+				WHEN handoff.run_id IS NULL THEN 'Production pull request handoff pending'
+				ELSE 'Production release verification pending'
+			END, r.status = 'completed'
 		FROM runs r JOIN sites s ON s.id = r.site_id JOIN clients c ON c.id = s.client_id
 		JOIN accounts a ON a.id = ? AND a.disabled_at IS NULL AND a.role IN ('admin', 'manager')
-		WHERE r.id > ? AND r.status = 'paused' AND r.pause_reason IN ('approval', 'reconciliation')
+		LEFT JOIN review_publications published ON published.run_id = r.id
+		LEFT JOIN review_staging_approvals staged ON staged.run_id = published.run_id
+		LEFT JOIN review_production_handoffs handoff ON handoff.run_id = staged.run_id
+		LEFT JOIN review_production_verifications verified ON verified.run_id = handoff.run_id
+		WHERE r.id > ? AND (
+			(r.status = 'paused' AND r.pause_reason IN ('approval', 'reconciliation'))
+			OR (r.status = 'completed' AND published.run_id IS NOT NULL AND verified.run_id IS NULL
+				AND s.status = 'active' AND c.status = 'active'
+				AND NOT EXISTS (
+					SELECT 1 FROM runs newer JOIN review_publications p ON p.run_id = newer.id
+					WHERE newer.site_id = r.site_id AND newer.id > r.id AND newer.status = 'completed'
+				))
+		)
 			AND (`+siteAccess+`)
 		ORDER BY r.id LIMIT 11`, actorID, afterRun)
 	if err != nil {
@@ -30,7 +52,7 @@ func (s *Service) MaintenanceAttention(ctx context.Context, actorID, afterRun in
 	var pending []MaintenanceAttention
 	for rows.Next() {
 		var item MaintenanceAttention
-		if err := rows.Scan(&item.RunID, &item.SiteID, &item.Site, &item.Client, &item.Reason); err != nil {
+		if err := rows.Scan(&item.RunID, &item.SiteID, &item.Site, &item.Client, &item.Reason, &item.Published); err != nil {
 			return nil, err
 		}
 		pending = append(pending, item)
