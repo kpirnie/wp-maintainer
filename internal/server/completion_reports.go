@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	_ "embed"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"time"
@@ -31,6 +32,7 @@ type completionReportPage struct {
 	Reports       []workflow.CompletionReport
 	Before        int64
 	Download      bool
+	PlainText     bool
 	From, Through string
 	Message       string
 }
@@ -70,6 +72,7 @@ func (s *server) completionReports(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		page.Download = r.URL.Query().Get("download") == "1"
+		page.PlainText = r.URL.Query().Get("download") == "text"
 	} else {
 		var before int64
 		if raw := r.URL.Query().Get("before"); raw != "" {
@@ -128,27 +131,99 @@ func (s *server) clientCompletionReports(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	page.Download = page.Message == "" && r.URL.Query().Get("download") == "1"
+	page.PlainText = page.Message == "" && r.URL.Query().Get("download") == "text"
 	s.renderCompletionReports(w, page)
 }
 
 func (s *server) renderCompletionReports(w http.ResponseWriter, page completionReportPage) {
 	var body bytes.Buffer
-	if err := s.view.ExecuteTemplate(&body, "completion-reports", page); err != nil {
+	contentType, extension := "text/html; charset=utf-8", ".html"
+	if page.PlainText {
+		contentType, extension = "text/plain; charset=utf-8", ".txt"
+		writePlainReports(&body, page)
+	} else if err := s.view.ExecuteTemplate(&body, "completion-reports", page); err != nil {
 		s.internalError(w, err)
 		return
 	}
-	if page.Download {
-		filename := "updates-completed.html"
+	if page.Download || page.PlainText {
+		filename := "updates-completed"
 		if page.Audit != nil {
-			filename = "updates-audit.html"
+			filename = "updates-audit"
 		} else if page.ClientID != 0 {
-			filename = "client-maintenance-reports.html"
+			filename = "client-maintenance-reports"
 		}
-		w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
+		w.Header().Set("Content-Disposition", `attachment; filename="`+filename+extension+`"`)
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Type", contentType)
 	if _, err := body.WriteTo(w); err != nil {
 		return
+	}
+}
+
+func writePlainReports(body *bytes.Buffer, page completionReportPage) {
+	switch {
+	case page.Audit != nil:
+		fmt.Fprintf(body, "Updates audit\n%s · %s\n", page.Audit.SiteName, page.Audit.ClientName)
+		writePlainAudit(body, *page.Audit)
+	case page.Report != nil:
+		fmt.Fprintf(body, "Updates completed\n%s · %s\n", page.Report.SiteName, page.Report.ClientName)
+		writePlainCompletion(body, *page.Report)
+	default:
+		fmt.Fprintf(body, "Client maintenance summary\n%s · %s through %s (UTC)\n", page.Name, page.From, page.Through)
+		for _, report := range page.Reports {
+			fmt.Fprintf(body, "\nUpdates completed · %s\n", report.SiteName)
+			writePlainCompletion(body, report)
+		}
+		for _, audit := range page.Audits {
+			fmt.Fprintf(body, "\nUpdates audit · %s\n", audit.SiteName)
+			writePlainAudit(body, audit)
+		}
+		if len(page.Reports)+len(page.Audits) == 0 {
+			fmt.Fprintln(body, "No saved reports fall within these dates.")
+		}
+	}
+}
+
+func writePlainCompletion(body *bytes.Buffer, report workflow.CompletionReport) {
+	fmt.Fprintf(body, "Production release verified %s\n", report.VerifiedAt.Format("Jan 2, 2006 15:04 MST"))
+	if report.CoreVersion != "" {
+		fmt.Fprintf(body, "WordPress %s\n", report.CoreVersion)
+	}
+	for _, group := range []struct {
+		name     string
+		versions []workflow.ReportVersion
+	}{{"Themes", report.Themes}, {"Plugins", report.Plugins}} {
+		if len(group.versions) == 0 {
+			continue
+		}
+		fmt.Fprintln(body, group.name)
+		for _, item := range group.versions {
+			fmt.Fprintf(body, "- %s %s\n", item.Slug, item.Version)
+		}
+	}
+	if report.FilesystemSecurity != "" {
+		fmt.Fprintln(body, "The filesystem malware scan found no issues requiring review in the checks that ran.")
+		if report.FilesystemSecurity == "limited" {
+			fmt.Fprintln(body, "Scan coverage was limited.")
+		}
+	}
+	if report.VisualComparisons == 1 {
+		fmt.Fprintln(body, "1 visual comparison passed.")
+	} else if report.VisualComparisons > 1 {
+		fmt.Fprintf(body, "%d visual comparisons passed.\n", report.VisualComparisons)
+	}
+}
+
+func writePlainAudit(body *bytes.Buffer, audit workflow.AuditReport) {
+	fmt.Fprintf(body, "Staging inventory observed %s\nWordPress %s\nInstalled plugins: %d\nInstalled themes: %d\n",
+		audit.InspectedAt.Format("Jan 2, 2006 15:04 MST"), audit.CoreVersion, audit.Plugins, audit.Themes)
+	if audit.HasComparison {
+		fmt.Fprintln(body, "Managed files compared with the production snapshot")
+		if audit.ProductionCoreVersion != "" {
+			fmt.Fprintf(body, "WordPress version in the production snapshot: %s\n", audit.ProductionCoreVersion)
+		}
+		fmt.Fprintf(body, "Added in production: %d\nModified in production: %d\nRemoved in production: %d\nReplaced in production: %d\n",
+			audit.FilesAdded, audit.FilesModified, audit.FilesRemoved, audit.FilesReplaced)
 	}
 }
 
