@@ -26,6 +26,7 @@
 </table>
 {{else}}<p>No run events on this page.</p>{{end}}
 <nav class="actions" aria-label="Run event pages">
+{{if .Events}}<a href="?download=json{{if .Cursor}}&amp;before={{.Cursor}}{{end}}">Download this page (JSON)</a>{{end}}
 <a href="/sites/{{.SiteID}}/inspection/{{.RunID}}/events">Latest events</a>
 {{if .Before}}<a href="?before={{.Before}}">Older events</a>{{end}}
 </nav>

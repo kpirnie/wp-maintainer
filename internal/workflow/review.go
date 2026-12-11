@@ -185,6 +185,14 @@ func (q *Queue) RecordReconciledReview(ctx context.Context, actorID, siteID, att
 		branch, PublishReview, commit, attemptID, siteID)); err != nil {
 		return err
 	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO run_events (run_id, actor_id, event, attempt_id, occurred_at)
+		SELECT a.run_id, ?, 'review.publication_reconciled', a.id, ?
+		FROM run_attempts a WHERE a.id = ? AND NOT EXISTS (
+			SELECT 1 FROM run_events e WHERE e.run_id = a.run_id AND e.attempt_id = a.id
+				AND e.event = 'review.publication_reconciled')`, actorID, time.Now().Unix(), attemptID); err != nil {
+		return err
+	}
 	if err := tx.Commit(); err != nil {
 		return err
 	}

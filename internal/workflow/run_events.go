@@ -13,9 +13,11 @@ import (
 
 // RunEvent is a recorded stage transition or operator action.
 type RunEvent struct {
-	ID                 int64
-	Name, Stage, Actor string
-	At                 time.Time
+	ID    int64     `json:"id"`
+	Name  string    `json:"event"`
+	Stage string    `json:"stage,omitempty"`
+	Actor string    `json:"operator,omitempty"`
+	At    time.Time `json:"at"`
 }
 
 var runEventLabels = map[string]string{
@@ -32,6 +34,7 @@ var runEventLabels = map[string]string{
 	"attempt.interrupted":                "Stage interrupted",
 	"attempt.no_effect":                  "Attempt reconciled without a result",
 	"review.no_changes":                  "Review bundle had no changes",
+	"review.publication_reconciled":      "Review branch confirmed after reconciliation",
 	"review.staging_git_observed":        "Public staging Git branch checked",
 	"review.staging_deployment_observed": "Public staging deployment checked",
 	"review.staging_approved":            "Public staging approved",

@@ -7,6 +7,7 @@ package server
 import (
 	"bytes"
 	_ "embed"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -18,9 +19,9 @@ import (
 var runEventsHTML string
 
 type runEventsPage struct {
-	SiteID, RunID, Before int64
-	Site, Role            string
-	Events                []workflow.RunEvent
+	SiteID, RunID, Before, Cursor int64
+	Site, Role                    string
+	Events                        []workflow.RunEvent
 }
 
 func (s *server) runEvents(w http.ResponseWriter, r *http.Request) {
@@ -51,12 +52,27 @@ func (s *server) runEvents(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
-	page := runEventsPage{SiteID: site.ID, RunID: runID, Site: site.Name, Role: actor.Role, Events: events}
+	page := runEventsPage{SiteID: site.ID, RunID: runID, Site: site.Name, Role: actor.Role, Events: events, Cursor: before}
 	if len(events) > pageSize {
 		page.Events = events[:pageSize]
 		page.Before = page.Events[pageSize-1].ID
 	}
 	var body bytes.Buffer
+	if r.URL.Query().Get("download") == "json" {
+		payload := struct {
+			RunID  int64               `json:"run_id"`
+			Events []workflow.RunEvent `json:"events"`
+			Before int64               `json:"next_before,omitempty"`
+		}{RunID: runID, Events: page.Events, Before: page.Before}
+		if err := json.NewEncoder(&body).Encode(payload); err != nil {
+			s.internalError(w, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Disposition", `attachment; filename="maintenance-run-events.json"`)
+		_, _ = body.WriteTo(w)
+		return
+	}
 	if err := s.view.ExecuteTemplate(&body, "run-events", page); err != nil {
 		s.internalError(w, err)
 		return
