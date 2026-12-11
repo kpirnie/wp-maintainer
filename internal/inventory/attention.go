@@ -27,6 +27,7 @@ func (s *Service) MaintenanceAttention(ctx context.Context, actorID, afterRun in
 				WHEN staged.run_id IS NULL THEN 'Public staging approval pending'
 				WHEN handoff.run_id IS NULL THEN 'Production pull request handoff pending'
 				WHEN verified.run_id IS NULL THEN 'Production release verification pending'
+				WHEN verified.report_pending = 1 THEN 'Completion report queued'
 				ELSE 'Completion report pending'
 			END, r.status = 'completed'
 		FROM runs r JOIN sites s ON s.id = r.site_id JOIN clients c ON c.id = s.client_id
