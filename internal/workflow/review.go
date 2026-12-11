@@ -239,6 +239,9 @@ func (q *Queue) RecordReviewStagingHead(ctx context.Context, actorID, siteID, ru
 		now, head, runID, commit, siteID)); err != nil {
 		return err
 	}
+	if err := event(ctx, tx, runID, actorID, 0, "review.staging_git_observed", now); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
@@ -258,6 +261,9 @@ func (q *Queue) RecordReviewDeployment(ctx context.Context, actorID, siteID, run
 		WHERE run_id = ? AND commit_hash = ? AND EXISTS (
 			SELECT 1 FROM runs r WHERE r.id = review_publications.run_id AND r.site_id = ? AND r.status = 'completed')`,
 		now, status, revision, runID, commit, siteID)); err != nil {
+		return err
+	}
+	if err := event(ctx, tx, runID, actorID, 0, "review.staging_deployment_observed", now); err != nil {
 		return err
 	}
 	return tx.Commit()
