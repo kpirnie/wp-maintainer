@@ -296,6 +296,9 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			if run == nil || parseErr != nil || run.ID != id {
 				err = workflow.ErrTransition
+			} else if r.PostForm.Get("action") == "resume" && run.VisualPollingResumable && !s.visualChecks {
+				http.Error(w, "Configure Visual Regressor first", http.StatusServiceUnavailable)
+				return
 			} else {
 				err = s.inspections.Transition(r.Context(), actor.ID, run.ID, workflow.Control(r.PostForm.Get("action")))
 			}

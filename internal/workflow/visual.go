@@ -200,6 +200,29 @@ func (q *Queue) recoverVisualChecks(ctx context.Context) error {
 	return nil
 }
 
+func resumeVisualPolling(ctx context.Context, tx *sql.Tx, runID int64, step int, now int64) error {
+	var attemptID int64
+	// Only a saved receipt permits retrying without making another booking.
+	err := tx.QueryRowContext(ctx, `
+		UPDATE run_attempts SET status = 'no_effect', ended_at = ?
+		WHERE run_id = ? AND step = ? AND status = 'unknown' AND EXISTS (
+			SELECT 1 FROM runs r JOIN run_steps s ON s.run_id = r.id AND s.position = r.current_step
+			JOIN visual_checks v ON v.run_id = r.id
+			WHERE r.id = run_attempts.run_id AND r.interrupted_status <> 'cancelling'
+				AND s.name = ? AND v.remote_run_id <> '' AND v.outcome = '')
+		RETURNING id`, now, runID, step, VerifyUpdates).Scan(&attemptID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrTransition
+	}
+	if err != nil {
+		return err
+	}
+	if err := advance(ctx, tx, runID, step, false, now); err != nil {
+		return err
+	}
+	return event(ctx, tx, runID, 0, attemptID, "attempt.no_effect", now)
+}
+
 // AbandonVisualBooking records a failed local check when its remote booking cannot be identified.
 func (q *Queue) AbandonVisualBooking(ctx context.Context, actorID, siteID, runID int64) error {
 	summary, err := json.Marshal(VisualSummary{Reason: "booking_abandoned"})

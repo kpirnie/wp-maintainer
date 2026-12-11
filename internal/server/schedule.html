@@ -157,11 +157,13 @@
 {{if .Inspection.ReviewReconciliation}}<button type="button" data-dialog="reconcile-review">{{template "icon" "check"}}Verify review branch</button>{{end}}
 {{if .Inspection.VisualBookingUncertain}}<button class="secondary" type="button" data-dialog="abandon-visual-booking">Abandon visual check</button>{{end}}
 {{if .Inspection.ReviewApproval}}<button type="button" data-dialog="approve-review">{{template "icon" "check"}}Approve review branch</button>{{end}}
-{{if or (eq .Inspection.State "queued") (eq .Inspection.State "running") (eq .Inspection.PauseReason "operator")}}
+{{if or (eq .Inspection.State "queued") (eq .Inspection.State "running") (eq .Inspection.PauseReason "operator") (and .VisualEnabled .Inspection.VisualPollingResumable)}}
 <form method="post" action="/sites/{{.SiteInfo.ID}}/inspection">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <input type="hidden" name="run" value="{{.Inspection.ID}}">
-{{if eq .Inspection.PauseReason "operator"}}
+{{if and .VisualEnabled .Inspection.VisualPollingResumable}}
+<button class="secondary" name="action" value="resume" type="submit">Resume visual polling</button>
+{{else if eq .Inspection.PauseReason "operator"}}
 <button class="secondary" name="action" value="resume" type="submit">Resume run</button>
 {{else}}<button class="secondary" name="action" value="pause" type="submit">Pause run</button>{{end}}
 </form>

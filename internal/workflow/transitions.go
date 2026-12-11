@@ -192,6 +192,8 @@ func (q *Queue) Transition(ctx context.Context, actorID, runID int64, action Con
 		err = move(ctx, tx, runID, "pausing", "", step, now)
 	case action == Resume && status == "paused" && reason == "operator":
 		err = move(ctx, tx, runID, "queued", "", step, now)
+	case action == Resume && status == "paused" && reason == "reconciliation":
+		err = resumeVisualPolling(ctx, tx, runID, step, now)
 	case action == Cancel && (status == "running" || status == "pausing"):
 		err = move(ctx, tx, runID, "cancelling", "", step, now)
 	case action == Cancel && (status == "queued" || status == "paused" && reason != "reconciliation"):
