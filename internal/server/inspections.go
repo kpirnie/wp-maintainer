@@ -277,6 +277,15 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		err = s.inspections.RecordReviewStagingHead(r.Context(), actor.ID, site.ID, runID, input.Commit, refs.Staging)
+	case "record-production-request":
+		runID, parseRun := strconv.ParseInt(r.PostForm.Get("run"), 10, 64)
+		number, parseNumber := strconv.ParseInt(r.PostForm.Get("request_number"), 10, 64)
+		if parseRun != nil || parseNumber != nil || runID <= 0 || number <= 0 {
+			http.Error(w, "Enter a positive request number", http.StatusBadRequest)
+			return
+		}
+		reviewRun = runID
+		err = s.inspections.RecordProductionRequestNumber(r.Context(), actor.ID, site.ID, runID, number)
 	case "generate-completion-report", "generate-audit-report":
 		runID, parseErr := strconv.ParseInt(r.PostForm.Get("run"), 10, 64)
 		if parseErr != nil || runID <= 0 {

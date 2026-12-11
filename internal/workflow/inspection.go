@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -140,6 +141,7 @@ type InspectionRun struct {
 	ProductionTarget              string
 	ProductionTargetHead          string
 	ProductionRequestRepository   string
+	ProductionRequestNumber       int64
 	ProductionReleasedCommit      string
 	ProductionVerifiedAt          time.Time
 	StagingCheckedAt              time.Time
@@ -194,7 +196,7 @@ func (r InspectionRun) HasAssembledBundle() bool {
 	return r.AssembledPaths != nil && *r.AssembledPaths > 0
 }
 
-// ProductionPullRequestURL links to the provider's manual request flow for the saved handoff.
+// ProductionPullRequestURL links to the recorded request or the provider's manual request form.
 func (r InspectionRun) ProductionPullRequestURL() string {
 	if r.ProductionTarget == "" || r.PublishedBranch == "" {
 		return ""
@@ -204,9 +206,15 @@ func (r InspectionRun) ProductionPullRequestURL() string {
 	gitlabPath, gitlab := strings.CutPrefix(repository, "https://gitlab.com")
 	switch {
 	case github && githubRepositoryPattern.MatchString(githubPath):
+		if r.ProductionRequestNumber > 0 {
+			return repository + "/pull/" + strconv.FormatInt(r.ProductionRequestNumber, 10)
+		}
 		return repository + "/compare/" + url.PathEscape(r.ProductionTarget) + "..." +
 			url.PathEscape(r.PublishedBranch) + "?expand=1"
 	case gitlab && gitlabRepositoryPattern.MatchString(gitlabPath):
+		if r.ProductionRequestNumber > 0 {
+			return repository + "/-/merge_requests/" + strconv.FormatInt(r.ProductionRequestNumber, 10)
+		}
 		query := url.Values{
 			"change_branches":              {"true"},
 			"merge_request[source_branch]": {r.PublishedBranch},
@@ -332,7 +340,7 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 			r.review_visual_required, COALESCE(review_visual.check_run_id, 0), COALESCE(review_check.status, ''),
 			COALESCE(review_check.status = 'completed' AND review_result.outcome = 'succeeded', 0),
 			COALESCE(visual_source.review_run_id, 0),
-			COALESCE(handoff.target_branch, ''), COALESCE(handoff.target_head, ''), COALESCE(handoff.request_repository, ''),
+			COALESCE(handoff.target_branch, ''), COALESCE(handoff.target_head, ''), COALESCE(handoff.request_repository, ''), COALESCE(handoff.request_number, 0),
 			COALESCE(released.production_commit, ''), released.verified_at,
 			COALESCE((SELECT m.summary FROM malware_checks m JOIN run_attempts ma ON ma.id = m.attempt_id
 				WHERE ma.run_id = r.id AND ma.step = 0 AND s.name = ? ORDER BY ma.id DESC LIMIT 1), ''),
@@ -394,7 +402,7 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 		var created int64
 		var summary, malware, preUpdateMalware, postUpdateMalware, firstStage string
 		var syncChanged, stagingChanged, coreChanged, stagingCheckedAt, deploymentCheckedAt, stagingApprovedAt, productionVerifiedAt sql.NullInt64
-		if err := rows.Scan(&run.ID, &run.State, &run.Blackout, &created, &run.Preflight, &run.Visual, &run.Malware, &summary, &run.SyncPreparation, &syncChanged, &run.StagingConflict, &stagingChanged, &run.CoreVersion, &coreChanged, &run.ThemesChanged, &run.PluginsChanged, &run.AssembledPaths, &run.ReviewApproval, &run.ReviewReconciliation, &run.PublishedBranch, &run.PublishedCommit, &stagingCheckedAt, &run.StagingCheckedHead, &deploymentCheckedAt, &run.DeploymentHTTPStatus, &run.DeploymentRevision, &stagingApprovedAt, &run.ReviewVisualRequired, &run.ReviewVisualRun, &run.ReviewVisualState, &run.ReviewVisualPassed, &run.ReviewVisualSource, &run.ProductionTarget, &run.ProductionTargetHead, &run.ProductionRequestRepository, &run.ProductionReleasedCommit, &productionVerifiedAt, &malware, &preUpdateMalware, &postUpdateMalware, &firstStage, &run.ScheduledDate, &run.HealthResult.State, &run.HealthResult.HTTPStatus, &run.HealthResult.Revision, &run.PauseReason, &run.CurrentStage, &run.VisualBookingUncertain, &run.VisualPollingResumable, &attempt); err != nil {
+		if err := rows.Scan(&run.ID, &run.State, &run.Blackout, &created, &run.Preflight, &run.Visual, &run.Malware, &summary, &run.SyncPreparation, &syncChanged, &run.StagingConflict, &stagingChanged, &run.CoreVersion, &coreChanged, &run.ThemesChanged, &run.PluginsChanged, &run.AssembledPaths, &run.ReviewApproval, &run.ReviewReconciliation, &run.PublishedBranch, &run.PublishedCommit, &stagingCheckedAt, &run.StagingCheckedHead, &deploymentCheckedAt, &run.DeploymentHTTPStatus, &run.DeploymentRevision, &stagingApprovedAt, &run.ReviewVisualRequired, &run.ReviewVisualRun, &run.ReviewVisualState, &run.ReviewVisualPassed, &run.ReviewVisualSource, &run.ProductionTarget, &run.ProductionTargetHead, &run.ProductionRequestRepository, &run.ProductionRequestNumber, &run.ProductionReleasedCommit, &productionVerifiedAt, &malware, &preUpdateMalware, &postUpdateMalware, &firstStage, &run.ScheduledDate, &run.HealthResult.State, &run.HealthResult.HTTPStatus, &run.HealthResult.Revision, &run.PauseReason, &run.CurrentStage, &run.VisualBookingUncertain, &run.VisualPollingResumable, &attempt); err != nil {
 			return nil, err
 		}
 		if stagingCheckedAt.Valid {

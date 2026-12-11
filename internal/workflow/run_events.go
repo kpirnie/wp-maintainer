@@ -39,6 +39,7 @@ var runEventLabels = map[string]string{
 	"review.staging_deployment_observed": "Public staging deployment checked",
 	"review.staging_approved":            "Public staging approved",
 	"review.production_handoff":          "Production pull request handoff confirmed",
+	"review.production_request_recorded": "Production request number recorded",
 	"review.production_verified":         "Production release verified",
 	"report.audit_generated":             "Updates audit saved",
 	"report.completion_generated":        "Completion report saved",

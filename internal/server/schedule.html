@@ -180,6 +180,14 @@
 {{with .Inspection}}
 {{template "inspection-result" .}}
 <p><a class="button secondary" href="/sites/{{$.SiteInfo.ID}}/inspection/{{.ID}}/events">Run event history</a></p>
+{{if .ProductionTarget}}
+<form method="post" action="/sites/{{$.SiteInfo.ID}}/inspection">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<input type="hidden" name="run" value="{{.ID}}">
+<label>Production request number <input type="number" name="request_number" min="1" step="1"{{if .ProductionRequestNumber}} value="{{.ProductionRequestNumber}}"{{end}} required></label>
+<button class="secondary" name="action" value="record-production-request" type="submit">Save request number</button>
+</form>
+{{end}}
 {{if .CanGenerateAudit}}
 <form method="post" action="/sites/{{$.SiteInfo.ID}}/inspection">
 <input type="hidden" name="csrf" value="{{$.CSRF}}">
@@ -229,6 +237,14 @@
 <details><summary>{{.QueuedAt.Format "Jan 2, 2006 15:04:05 MST"}} · {{if .HealthEnvironment}}{{.HealthEnvironment}} HTTP availability{{else if .Malware}}Filesystem malware scan{{else if .ReviewVisualSource}}Review visual check{{else if .Visual}}Visual check{{else if .SyncPreparation}}Production sync preparation{{else if .Preflight}}Maintenance preflight{{else}}Inspection{{end}} · {{.State}}</summary>
 {{template "inspection-result" .}}
 <p><a class="button secondary" href="/sites/{{$.SiteInfo.ID}}/inspection/{{.ID}}/events">Run event history</a></p>
+{{if .ProductionTarget}}
+<form method="post" action="/sites/{{$.SiteInfo.ID}}/inspection">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<input type="hidden" name="run" value="{{.ID}}">
+<label>Production request number <input type="number" name="request_number" min="1" step="1"{{if .ProductionRequestNumber}} value="{{.ProductionRequestNumber}}"{{end}} required></label>
+<button class="secondary" name="action" value="record-production-request" type="submit">Save request number</button>
+</form>
+{{end}}
 {{if .CanGenerateAudit}}
 <form method="post" action="/sites/{{$.SiteInfo.ID}}/inspection">
 <input type="hidden" name="csrf" value="{{$.CSRF}}">
@@ -390,7 +406,8 @@
 {{else if .ReviewVisualRequired}}<dt>Review visual check</dt><dd>Required before staging approval</dd>{{end}}
 {{if not .StagingApprovedAt.IsZero}}<dt>Public staging approval</dt><dd>{{.StagingApprovedAt.Format "Jan 2, 2006 15:04:05 MST"}}</dd>{{end}}
 {{if .ProductionTarget}}
-<dt>Production pull request</dt><dd>Open a pull request from <code>{{.PublishedBranch}}</code> into <code>{{.ProductionTarget}}</code>. The target was at <code>{{.ProductionTargetHead}}</code> when checked.{{if $.ProductionVerifiedAt.IsZero}}{{with $.ProductionPullRequestURL}} <a href="{{.}}" rel="noreferrer">Open request form on Git host</a>{{end}}{{end}}</dd>
+<dt>Production pull request</dt><dd>Open a pull request from <code>{{.PublishedBranch}}</code> into <code>{{.ProductionTarget}}</code>. The target was at <code>{{.ProductionTargetHead}}</code> when checked.{{if and $.ProductionVerifiedAt.IsZero (not $.ProductionRequestNumber)}}{{with $.ProductionPullRequestURL}} <a href="{{.}}" rel="noreferrer">Open request form on Git host</a>{{end}}{{end}}</dd>
+{{if .ProductionRequestNumber}}<dt>Recorded production request</dt><dd>{{if .ProductionPullRequestURL}}<a href="{{.ProductionPullRequestURL}}" rel="noreferrer">#{{.ProductionRequestNumber}}</a>{{else}}#{{.ProductionRequestNumber}}{{end}}</dd>{{end}}
 {{end}}
 {{if .ProductionReleasedCommit}}<dt>Verified production release</dt><dd><code>{{.ProductionReleasedCommit}}</code> · {{.ProductionVerifiedAt.Format "Jan 2, 2006 15:04:05 MST"}}</dd>{{end}}
 {{if not .StagingCheckedAt.IsZero}}

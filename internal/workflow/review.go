@@ -408,3 +408,38 @@ func (q *Queue) RecordProductionVerification(ctx context.Context, actorID, siteI
 	}
 	return tx.Commit()
 }
+
+// RecordProductionRequestNumber saves an operator-provided request number for a confirmed handoff.
+func (q *Queue) RecordProductionRequestNumber(ctx context.Context, actorID, siteID, runID, number int64) error {
+	if number <= 0 {
+		return ErrTransition
+	}
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := authorize(ctx, tx, actorID, siteID); err != nil {
+		return err
+	}
+	var previous sql.NullInt64
+	err = tx.QueryRowContext(ctx, `
+		SELECT h.request_number FROM review_production_handoffs h JOIN runs r ON r.id = h.run_id
+		WHERE h.run_id = ? AND r.site_id = ? AND r.status = 'completed'`, runID, siteID).Scan(&previous)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrTransition
+	}
+	if err != nil {
+		return err
+	}
+	if previous.Valid && previous.Int64 == number {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE review_production_handoffs SET request_number = ? WHERE run_id = ?", number, runID); err != nil {
+		return err
+	}
+	if err := event(ctx, tx, runID, actorID, 0, "review.production_request_recorded", time.Now().Unix()); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
