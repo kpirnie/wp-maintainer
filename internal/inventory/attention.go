@@ -26,7 +26,8 @@ func (s *Service) MaintenanceAttention(ctx context.Context, actorID, afterRun in
 				WHEN r.pause_reason = 'reconciliation' THEN 'Reconciliation required'
 				WHEN staged.run_id IS NULL THEN 'Public staging approval pending'
 				WHEN handoff.run_id IS NULL THEN 'Production pull request handoff pending'
-				ELSE 'Production release verification pending'
+				WHEN verified.run_id IS NULL THEN 'Production release verification pending'
+				ELSE 'Completion report pending'
 			END, r.status = 'completed'
 		FROM runs r JOIN sites s ON s.id = r.site_id JOIN clients c ON c.id = s.client_id
 		JOIN accounts a ON a.id = ? AND a.disabled_at IS NULL AND a.role IN ('admin', 'manager')
@@ -36,8 +37,11 @@ func (s *Service) MaintenanceAttention(ctx context.Context, actorID, afterRun in
 		LEFT JOIN review_production_verifications verified ON verified.run_id = handoff.run_id
 		WHERE r.id > ? AND (
 			(r.status = 'paused' AND r.pause_reason IN ('approval', 'reconciliation'))
-			OR (r.status = 'completed' AND published.run_id IS NOT NULL AND verified.run_id IS NULL
+			OR (r.status = 'completed' AND published.run_id IS NOT NULL
 				AND s.status = 'active' AND c.status = 'active'
+				AND (verified.run_id IS NULL OR NOT EXISTS (
+					SELECT 1 FROM run_events e WHERE e.run_id = r.id AND e.event = 'report.completion_generated'
+				))
 				AND NOT EXISTS (
 					SELECT 1 FROM runs newer JOIN review_publications p ON p.run_id = newer.id
 					WHERE newer.site_id = r.site_id AND newer.id > r.id AND newer.status = 'completed'
