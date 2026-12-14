@@ -300,7 +300,8 @@ func (q *Queue) ApproveReviewStaging(ctx context.Context, actorID, siteID, runID
 		FROM review_publications p JOIN runs r ON r.id = p.run_id
 		WHERE p.run_id = ? AND p.commit_hash = ? AND r.site_id = ? AND r.status = 'completed'
 		AND COALESCE((
-			SELECT check_run.status = 'completed' AND COALESCE(check_result.outcome = 'succeeded', 0)
+			SELECT check_run.status = 'completed' AND COALESCE(check_result.outcome = 'succeeded'
+				AND json_extract(CASE WHEN json_valid(check_result.summary) THEN check_result.summary ELSE '{}' END, '$.verdict') = 'pass', 0)
 			FROM review_visual_checks linked JOIN runs check_run ON check_run.id = linked.check_run_id
 			LEFT JOIN visual_checks check_result ON check_result.run_id = check_run.id
 			WHERE linked.review_run_id = r.id AND linked.reviewed_commit = p.commit_hash

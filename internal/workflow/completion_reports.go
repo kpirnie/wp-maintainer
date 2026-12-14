@@ -83,7 +83,7 @@ func (q *Queue) generateCompletionReport(ctx context.Context, actorID, siteID, r
 					AND json_extract(m.summary, '$.PreparedCommit') = approval.commit_hash
 				ORDER BY a.id DESC LIMIT 1), ''),
 			COALESCE((SELECT CASE WHEN checked.status = 'completed' AND result.outcome = 'succeeded'
-				AND json_extract(result.summary, '$.verdict') = 'pass'
+				AND json_extract(CASE WHEN json_valid(result.summary) THEN result.summary ELSE '{}' END, '$.verdict') = 'pass'
 				THEN CAST(json_extract(result.summary, '$.done') AS INTEGER) ELSE 0 END
 				FROM review_visual_checks link JOIN runs checked ON checked.id = link.check_run_id
 				LEFT JOIN visual_checks result ON result.run_id = checked.id

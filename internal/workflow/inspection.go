@@ -348,7 +348,8 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 			publication.deployment_checked_at, COALESCE(publication.deployment_http_status, 0), COALESCE(publication.deployment_revision, ''),
 			staging_approval.approved_at, COALESCE(staging_approval.deployment_http_status, 0),
 			r.review_visual_required, COALESCE(review_visual.check_run_id, 0), COALESCE(review_check.status, ''),
-			COALESCE(review_check.status = 'completed' AND review_result.outcome = 'succeeded', 0),
+			COALESCE(review_check.status = 'completed' AND review_result.outcome = 'succeeded'
+				AND json_extract(CASE WHEN json_valid(review_result.summary) THEN review_result.summary ELSE '{}' END, '$.verdict') = 'pass', 0),
 			COALESCE(visual_source.review_run_id, 0),
 			COALESCE(handoff.target_branch, ''), COALESCE(handoff.target_head, ''), COALESCE(handoff.request_repository, ''), COALESCE(handoff.request_number, 0),
 			COALESCE(released.production_commit, ''), released.verified_at, COALESCE(released.production_http_status, 0), COALESCE(released.report_pending, 0),
