@@ -173,7 +173,7 @@ func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot, broke
 		var planner workflow.ScheduledPlanner
 		if scheduledReview {
 			planner = func(ctx context.Context, candidate schedule.Candidate) ([]workflow.Step, error) {
-				return wordpress.PreparationPlan(ctx, execution, candidate.SiteID, candidate.Workspace, candidate.UpdatesPrefix, "prepare-review", requireLocalApproval)
+				return wordpress.PreparationPlan(ctx, execution, candidate.SiteID, candidate.Workspace, candidate.UpdatesPrefix, candidate.LocalURL, "prepare-review", requireLocalApproval)
 			}
 		}
 		schedulerStopped := make(chan struct{})

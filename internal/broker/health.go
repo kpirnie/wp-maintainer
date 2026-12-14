@@ -46,8 +46,9 @@ type HealthResult struct {
 
 type healthRequest struct {
 	request
-	Scope string `json:"scope"`
-	URL   string `json:"url"`
+	Scope            string `json:"scope"`
+	URL              string `json:"url"`
+	RegistrationOnly bool   `json:"registration_only,omitempty"`
 }
 type healthProbe struct {
 	url            string
@@ -151,8 +152,7 @@ func newHealthProbe(scope string, endpoint HealthEndpoint) (*healthProbe, error)
 }
 
 func (p *healthProbe) check(ctx context.Context, configured string) (HealthResult, error) {
-	u, err := healthURL(configured)
-	if err != nil || u.String() != p.url {
+	if !p.matches(configured) {
 		return HealthResult{}, errHealthURLMismatch
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.url, nil)
@@ -184,6 +184,20 @@ func (p *healthProbe) check(ctx context.Context, configured string) (HealthResul
 		}
 	}
 	return result, nil
+}
+
+func (p *healthProbe) matches(configured string) bool {
+	u, err := healthURL(configured)
+	return err == nil && u.String() == p.url
+}
+
+// HealthRegistered checks the broker registration without making an HTTP request to the site.
+func (c *Client) HealthRegistered(ctx context.Context, siteID int64, workspace, scope, siteURL string) (bool, error) {
+	var result HealthResult
+	err := c.call(ctx, healthRoute, healthRequest{
+		request: request{SiteID: siteID, Path: workspace}, Scope: scope, URL: siteURL, RegistrationOnly: true,
+	}, &result)
+	return result.Configured, err
 }
 
 // CheckHealth requests a pinned probe for one configured site environment.

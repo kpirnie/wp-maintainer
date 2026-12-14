@@ -14,7 +14,7 @@ import (
 )
 
 // PreparationPlan builds the same staged plan for manual and scheduled preparation.
-func PreparationPlan(ctx context.Context, execution *broker.Client, siteID int64, workspace, prefix, action string, requireLocalApproval bool) ([]workflow.Step, error) {
+func PreparationPlan(ctx context.Context, execution *broker.Client, siteID int64, workspace, prefix, localURL, action string, requireLocalApproval bool) ([]workflow.Step, error) {
 	steps := []workflow.Step{
 		{Name: workflow.MaintenancePreflight},
 		{Name: workflow.PrepareProductionSync},
@@ -46,6 +46,15 @@ func PreparationPlan(ctx context.Context, execution *broker.Client, siteID int64
 			return nil, workflow.MissingReviewSetup
 		}
 		if requireLocalApproval {
+			probe, cancel := context.WithTimeout(ctx, 3*time.Second)
+			registered, err := execution.HealthRegistered(probe, siteID, workspace, "local", localURL)
+			cancel()
+			if err != nil {
+				return nil, fmt.Errorf("could not check local staging health registration: %w", err)
+			}
+			if !registered {
+				return nil, workflow.MissingLocalHealth
+			}
 			steps = append(steps, workflow.Step{Name: workflow.StagingHealth, ApprovalRequired: true})
 		}
 		steps = append(steps, workflow.Step{Name: workflow.PreUpdateScan})
