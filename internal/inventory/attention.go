@@ -11,19 +11,20 @@ type MaintenanceAttention struct {
 	RunID, SiteID int64
 	Site, Client  string
 	Reason        string
-	Published     bool
+	Completed     bool
 }
 
-// HistoryBefore includes the published run at the top of its site's history page.
+// HistoryBefore includes the completed run at the top of its site's history page.
 func (a MaintenanceAttention) HistoryBefore() int64 { return a.RunID + 1 }
 
-// MaintenanceAttention returns the oldest pending decisions and release handoffs the actor can handle.
+// MaintenanceAttention returns the oldest pending decisions, release handoffs, and reports the actor can handle.
 func (s *Service) MaintenanceAttention(ctx context.Context, actorID, afterRun int64) ([]MaintenanceAttention, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT r.id, s.id, s.name, c.name,
 			CASE
 				WHEN r.pause_reason = 'approval' THEN 'Approval required'
 				WHEN r.pause_reason = 'reconciliation' THEN 'Reconciliation required'
+				WHEN published.run_id IS NULL THEN 'No-change review audit pending'
 				WHEN staged.run_id IS NULL THEN 'Public staging approval pending'
 				WHEN handoff.run_id IS NULL THEN 'Production pull request handoff pending'
 				WHEN verified.run_id IS NULL THEN 'Production release verification pending'
@@ -47,6 +48,18 @@ func (s *Service) MaintenanceAttention(ctx context.Context, actorID, afterRun in
 					SELECT 1 FROM runs newer JOIN review_publications p ON p.run_id = newer.id
 					WHERE newer.site_id = r.site_id AND newer.id > r.id AND newer.status = 'completed'
 				)))
+			OR (r.status = 'completed' AND published.run_id IS NULL
+				AND s.status = 'active' AND c.status = 'active'
+				AND EXISTS (
+					SELECT 1 FROM assembled_updates bundle JOIN run_steps publish ON publish.run_id = bundle.run_id
+					WHERE bundle.run_id = r.id AND bundle.changed_paths = 0 AND publish.name = 'publish_review')
+				AND EXISTS (
+					SELECT 1 FROM run_attempts pre JOIN staging_inspections i ON i.attempt_id = pre.id
+					JOIN run_steps step ON step.run_id = pre.run_id AND step.position = pre.step
+					WHERE pre.run_id = r.id AND pre.step = 0 AND step.name = 'preflight'
+						AND pre.status = 'succeeded' AND i.core_version <> '')
+				AND NOT EXISTS (
+					SELECT 1 FROM run_events e WHERE e.run_id = r.id AND e.event = 'report.audit_generated'))
 		)
 			AND (`+siteAccess+`)
 		ORDER BY r.id LIMIT 11`, actorID, afterRun)
@@ -57,7 +70,7 @@ func (s *Service) MaintenanceAttention(ctx context.Context, actorID, afterRun in
 	var pending []MaintenanceAttention
 	for rows.Next() {
 		var item MaintenanceAttention
-		if err := rows.Scan(&item.RunID, &item.SiteID, &item.Site, &item.Client, &item.Reason, &item.Published); err != nil {
+		if err := rows.Scan(&item.RunID, &item.SiteID, &item.Site, &item.Client, &item.Reason, &item.Completed); err != nil {
 			return nil, err
 		}
 		pending = append(pending, item)
