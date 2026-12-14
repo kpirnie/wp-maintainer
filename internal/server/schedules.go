@@ -35,6 +35,7 @@ type schedulePage struct {
 	InspectionBroker  bool
 	ReportsEnabled    bool
 	RunStatus         *workflow.SiteRunSummary
+	PlanningIssue     workflow.ScheduledPlanningIssue
 	Title             string
 	Path              string
 	CSRF              string
@@ -104,6 +105,17 @@ func (s *server) calendar(w http.ResponseWriter, r *http.Request) {
 					page.Controls = page.SiteSettings.Controls
 					if err == nil && s.inspections != nil && r.Method == http.MethodGet {
 						page.InspectionBroker = s.broker != nil
+						if s.scheduledReview && page.InspectionBroker && maintenanceEnabled {
+							page.PlanningIssue, err = s.inspections.ScheduledPlanningIssue(r.Context(), actor.ID, id, time.Now())
+							if errors.Is(err, workflow.ErrForbidden) {
+								http.NotFound(w, r)
+								return
+							}
+							if err != nil {
+								s.internalError(w, err)
+								return
+							}
+						}
 						page.VisualReports = s.visual != nil
 						page.VisualEnabled = page.VisualReports && maintenanceEnabled && settings.Revision != 0
 						page.InspectionEnabled = page.InspectionBroker && maintenanceEnabled && settings.Revision != 0

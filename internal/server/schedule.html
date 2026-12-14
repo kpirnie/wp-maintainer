@@ -46,6 +46,9 @@
 <dl class="profile">
 <dt>Schedule</dt><dd>{{if eq .Mode "inherit"}}Inherited from client{{else if eq .Mode "on"}}Custom{{else}}Off{{end}}</dd>
 <dt>Next occurrence</dt><dd>{{if .Next}}<time datetime="{{.Next}}">{{.Next}}</time> (UTC){{else}}None scheduled{{end}}</dd>
+{{if .PlanningIssue.Date}}
+<dt>Unbooked occurrence</dt><dd><time datetime="{{.PlanningIssue.Date}}">{{.PlanningIssue.Date}}</time> · {{if eq .PlanningIssue.State "unconfigured"}}Review setup is incomplete in the execution broker{{else}}The execution broker could not plan the review{{end}}</dd>
+{{end}}
 </dl>
 </section>
 {{end}}

@@ -6,6 +6,7 @@ package workflow
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"log"
 	"time"
@@ -50,11 +51,15 @@ func (q *Queue) BookScheduledMaintenance(ctx context.Context, calendars *schedul
 				if ctx.Err() != nil {
 					return ctx.Err()
 				}
-				if err != nil {
-					log.Printf("plan scheduled maintenance for site %d: %v", candidate.SiteID, err)
-					continue
-				}
-				if len(steps) == 0 {
+				if err != nil || len(steps) == 0 {
+					state := "unconfigured"
+					if err != nil {
+						state = "unavailable"
+						log.Printf("plan scheduled maintenance for site %d: %v", candidate.SiteID, err)
+					}
+					if err := q.saveScheduledPlanningIssue(ctx, candidate, now, state); err != nil {
+						log.Printf("record scheduled planning issue for site %d: %v", candidate.SiteID, err)
+					}
 					continue
 				}
 			}
@@ -78,4 +83,51 @@ func (q *Queue) BookScheduledMaintenance(ctx context.Context, calendars *schedul
 		}
 		cursor = next
 	}
+}
+
+func (q *Queue) saveScheduledPlanningIssue(ctx context.Context, candidate schedule.Candidate, now time.Time, state string) error {
+	_, err := q.db.ExecContext(ctx, `
+		INSERT INTO scheduled_planning_issues
+			(site_id, configuration_revision, scheduled_date, due_at, observed_at, state)
+		VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT(site_id) DO UPDATE SET configuration_revision = excluded.configuration_revision,
+			scheduled_date = excluded.scheduled_date, due_at = excluded.due_at,
+			observed_at = excluded.observed_at, state = excluded.state
+		WHERE excluded.observed_at >= scheduled_planning_issues.observed_at`,
+		candidate.SiteID, candidate.Revision, candidate.Date, candidate.Due.Unix(), now.Unix(), state)
+	return err
+}
+
+// ScheduledPlanningIssue is the last planning issue for a site’s currently due occurrence.
+type ScheduledPlanningIssue struct {
+	Date, State string
+}
+
+// ScheduledPlanningIssue reads an issue only while the same occurrence is still due and unbooked.
+func (q *Queue) ScheduledPlanningIssue(ctx context.Context, actorID, siteID int64, now time.Time) (ScheduledPlanningIssue, error) {
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return ScheduledPlanningIssue{}, err
+	}
+	defer tx.Rollback()
+	if err := authorize(ctx, tx, actorID, siteID); err != nil {
+		return ScheduledPlanningIssue{}, err
+	}
+	var issue ScheduledPlanningIssue
+	var revision, dueAt int64
+	err = tx.QueryRowContext(ctx, `
+		SELECT configuration_revision, scheduled_date, due_at, state
+		FROM scheduled_planning_issues WHERE site_id = ?`, siteID).
+		Scan(&revision, &issue.Date, &dueAt, &issue.State)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ScheduledPlanningIssue{}, nil
+	}
+	if err != nil {
+		return ScheduledPlanningIssue{}, err
+	}
+	candidate, due, err := schedule.DueForSite(ctx, tx, now, siteID)
+	if err != nil || !due || candidate.Revision != revision || candidate.Date != issue.Date || candidate.Due.Unix() != dueAt {
+		return ScheduledPlanningIssue{}, err
+	}
+	return issue, tx.Commit()
 }
