@@ -35,11 +35,11 @@ type calendarListPage struct {
 }
 
 type calendarDay struct {
-	Date    string
-	Number  int
-	Outside bool
-	Planned int
-	Count   inventory.CalendarDateCount
+	Date                      string
+	Number                    int
+	Outside                   bool
+	Planned, PlannedBlackouts int
+	Count                     inventory.CalendarDateCount
 }
 
 func (s *server) maintenanceCalendar(w http.ResponseWriter, r *http.Request) {
@@ -200,8 +200,12 @@ func (p *calendarListPage) buildGrid(from, through time.Time, counts []inventory
 		byDate[count.Date] = count
 	}
 	planned := make(map[string]int)
+	plannedBlackouts := make(map[string]int)
 	for _, occurrence := range forecasts {
 		planned[occurrence.Date]++
+		if occurrence.Blackout {
+			plannedBlackouts[occurrence.Date]++
+		}
 	}
 	last := startOfWeek(through).AddDate(0, 0, 6)
 	for day := startOfWeek(from); !day.After(last); day = day.AddDate(0, 0, 1) {
@@ -211,7 +215,7 @@ func (p *calendarListPage) buildGrid(from, through time.Time, counts []inventory
 		date := day.Format(time.DateOnly)
 		week := len(p.Weeks) - 1
 		p.Weeks[week] = append(p.Weeks[week], calendarDay{
-			Date: date, Number: day.Day(), Outside: day.Before(from) || day.After(through), Count: byDate[date], Planned: planned[date],
+			Date: date, Number: day.Day(), Outside: day.Before(from) || day.After(through), Count: byDate[date], Planned: planned[date], PlannedBlackouts: plannedBlackouts[date],
 		})
 	}
 }

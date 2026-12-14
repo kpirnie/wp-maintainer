@@ -6,10 +6,12 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"time"
 
+	"github.com/kpirnie/wp-maintainer/internal/inventory"
 	"github.com/kpirnie/wp-maintainer/internal/schedule"
 )
 
@@ -17,6 +19,7 @@ type calendarForecast struct {
 	schedule.Occurrence
 	SiteID       int64
 	Site, Client string
+	Blackout     bool
 }
 
 func (s *server) calendarForecasts(ctx context.Context, actorID int64, page *calendarListPage, now, from, through time.Time) ([]calendarForecast, error) {
@@ -44,10 +47,24 @@ func (s *server) calendarForecasts(ctx context.Context, actorID int64, page *cal
 		if earliest := from.Add(-36 * time.Hour); earliest.After(after) {
 			after = earliest
 		}
+		var occurrences []schedule.Occurrence
 		for next, ok := rule.Next(after); ok && next.Date <= page.Through; next, ok = rule.Next(next.Due) {
 			if next.Date >= page.From && next.Date > saved.LastBookedDate {
-				forecasts = append(forecasts, calendarForecast{next, saved.SiteID, saved.Site, saved.Client})
+				occurrences = append(occurrences, next)
 			}
+		}
+		if len(occurrences) == 0 {
+			continue
+		}
+		blocked, err := s.schedules.UpcomingBlackouts(ctx, actorID, saved.SiteID, occurrences)
+		if errors.Is(err, inventory.ErrForbidden) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		for i, occurrence := range occurrences {
+			forecasts = append(forecasts, calendarForecast{occurrence, saved.SiteID, saved.Site, saved.Client, blocked[i]})
 		}
 	}
 	return forecasts, nil

@@ -57,11 +57,12 @@
 {{if .Forecasts}}
 <h2>Upcoming from saved schedules</h2>
 <div class="table-scroll"><table>
-<thead><tr><th scope="col">Scheduled date</th><th scope="col">Due time (UTC)</th><th scope="col">Site</th><th scope="col">Client</th></tr></thead>
+<thead><tr><th scope="col">Scheduled date</th><th scope="col">Due time (UTC)</th><th scope="col">Site</th><th scope="col">Client</th><th scope="col">Blackout at due time</th></tr></thead>
 <tbody>{{range .Forecasts}}<tr>
 <td><time datetime="{{.Date}}">{{.Date}}</time></td>
 <td><time datetime="{{.Due.Format "2006-01-02T15:04:05Z07:00"}}">{{.Due.Format "Jan 2, 2006 15:04"}}</time></td>
 <td><a href="/sites/{{.SiteID}}">{{.Site}}</a></td><td>{{.Client}}</td>
+<td>{{if .Blackout}}Yes{{else}}—{{end}}</td>
 </tr>{{end}}</tbody>
 </table></div>
 {{if .MoreForecasts}}<p>Showing the first 100 upcoming dates. Narrow the filters to see later dates.</p>{{end}}
@@ -83,6 +84,7 @@
 {{if .Count.Held}}<span>{{.Count.Held}} held by blackout</span>{{end}}
 {{end}}
 {{if .Planned}}<a href="?site={{$.SiteID}}&amp;client={{$.ClientID}}&amp;from={{.Date}}&amp;through={{.Date}}">{{.Planned}} upcoming</a>{{end}}
+{{if .PlannedBlackouts}}<span>{{.PlannedBlackouts}} upcoming during a blackout</span>{{end}}
 </td>{{end}}</tr>{{end}}</tbody>
 </table></div>
 {{end}}

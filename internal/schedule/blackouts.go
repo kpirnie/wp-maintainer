@@ -79,12 +79,14 @@ func (b Blackout) contains(now time.Time) (bool, error) {
 	return now.Before(previous.Due.Add(time.Duration(b.DurationMinutes) * time.Minute)), nil
 }
 
-// Blocked evaluates the union of global, parent-client and site blackouts at a safe boundary.
-func Blocked(ctx context.Context, q blackoutQuerier, siteID int64, now time.Time) (bool, error) {
-	rows, err := q.QueryContext(ctx, "SELECT "+blackoutColumns+` FROM blackout_windows
+const siteBlackoutQuery = "SELECT " + blackoutColumns + ` FROM blackout_windows
 		WHERE (site_id IS NULL AND client_id IS NULL)
 			OR site_id = ?
-			OR client_id = (SELECT client_id FROM sites WHERE id = ?)`, siteID, siteID)
+			OR client_id = (SELECT client_id FROM sites WHERE id = ?)`
+
+// Blocked evaluates the union of global, parent-client and site blackouts at a safe boundary.
+func Blocked(ctx context.Context, q blackoutQuerier, siteID int64, now time.Time) (bool, error) {
+	rows, err := q.QueryContext(ctx, siteBlackoutQuery, siteID, siteID)
 	if err != nil {
 		return false, err
 	}
@@ -112,12 +114,37 @@ func (s *Service) UpcomingBlackouts(ctx context.Context, actorID, siteID int64, 
 	if err := inventory.RequireSiteManager(ctx, tx, actorID, siteID); err != nil {
 		return nil, err
 	}
+	rows, err := tx.QueryContext(ctx, siteBlackoutQuery, siteID, siteID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
 	blocked := make([]bool, len(occurrences))
-	for i, occurrence := range occurrences {
-		blocked[i], err = Blocked(ctx, tx, siteID, occurrence.Due)
+	remaining := len(occurrences)
+	for remaining > 0 && rows.Next() {
+		window, err := scanBlackout(rows)
 		if err != nil {
 			return nil, err
 		}
+		for i, occurrence := range occurrences {
+			if blocked[i] {
+				continue
+			}
+			active, err := window.contains(occurrence.Due)
+			if err != nil {
+				return nil, err
+			}
+			if active {
+				blocked[i] = true
+				remaining--
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
 	}
 	return blocked, tx.Commit()
 }
