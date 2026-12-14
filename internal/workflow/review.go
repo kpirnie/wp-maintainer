@@ -320,10 +320,17 @@ func (q *Queue) ApproveReviewStaging(ctx context.Context, actorID, siteID, runID
 	return tx.Commit()
 }
 
-// RecordProductionHandoff saves the observed production target of an approved review commit.
-func (q *Queue) RecordProductionHandoff(ctx context.Context, actorID, siteID, runID int64, commit, target, targetHead, stagingRevision, repository string, status int) error {
+// ErrRequestLinkUnavailable indicates the verified repository has no supported request link.
+var ErrRequestLinkUnavailable = errors.New("This Git host has no supported request link. Use the saved branches to open the request manually.")
+
+// RecordProductionHandoff saves the observed production target or fills in a missing repository link.
+func (q *Queue) RecordProductionHandoff(ctx context.Context, actorID, siteID, runID int64, commit, target, targetHead, stagingRevision, repository string, status int, refresh bool) error {
 	if commit == "" || stagingRevision != commit || status < http.StatusOK || status >= http.StatusMultipleChoices {
 		return ErrTransition
+	}
+	requestRepository := reviewRequestRepository(repository)
+	if refresh && requestRepository == "" {
+		return ErrRequestLinkUnavailable
 	}
 	tx, err := q.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -343,7 +350,13 @@ func (q *Queue) RecordProductionHandoff(ctx context.Context, actorID, siteID, ru
 		JOIN staging_inspections i ON i.attempt_id = pre.id
 		WHERE p.run_id = ? AND r.site_id = ? AND r.status = 'completed' AND p.commit_hash = ?
 			AND i.production_ref = ? AND i.production_head = ? AND i.production_head <> ''
-		ON CONFLICT(run_id) DO NOTHING`, actorID, now, reviewRequestRepository(repository), runID, siteID, commit, target, targetHead)); err != nil {
+			AND (NOT ? OR EXISTS (SELECT 1 FROM review_production_handoffs saved WHERE saved.run_id = p.run_id))
+		ON CONFLICT(run_id) DO UPDATE SET request_repository = excluded.request_repository
+		WHERE ? AND review_production_handoffs.request_repository = ''
+			AND review_production_handoffs.target_branch = excluded.target_branch
+			AND review_production_handoffs.target_head = excluded.target_head
+			AND NOT EXISTS (SELECT 1 FROM review_production_verifications verified
+				WHERE verified.run_id = excluded.run_id)`, actorID, now, requestRepository, runID, siteID, commit, target, targetHead, refresh, refresh)); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `
@@ -352,7 +365,11 @@ func (q *Queue) RecordProductionHandoff(ctx context.Context, actorID, siteID, ru
 		WHERE run_id = ?`, now, commit, now, status, stagingRevision, runID); err != nil {
 		return err
 	}
-	if err := event(ctx, tx, runID, actorID, 0, "review.production_handoff", now); err != nil {
+	action := "review.production_handoff"
+	if refresh {
+		action = "review.request_link_refreshed"
+	}
+	if err := event(ctx, tx, runID, actorID, 0, action, now); err != nil {
 		return err
 	}
 	return tx.Commit()

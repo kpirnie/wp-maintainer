@@ -184,7 +184,7 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		err = s.inspections.RecordReconciledReview(r.Context(), actor.ID, site.ID, attemptID, input.Branch, input.Commit)
-	case "verify-staging-ref", "verify-staging-deployment", "approve-staging", "confirm-production-handoff", "verify-production-release":
+	case "verify-staging-ref", "verify-staging-deployment", "approve-staging", "confirm-production-handoff", "refresh-production-request-link", "verify-production-release":
 		runID, parseErr := strconv.ParseInt(r.PostForm.Get("run"), 10, 64)
 		if s.broker == nil || parseErr != nil || runID <= 0 {
 			err = workflow.ErrTransition
@@ -213,8 +213,9 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 		}
 		probe, cancel := context.WithTimeout(r.Context(), 25*time.Second)
 		defer cancel()
-		if r.PostForm.Get("action") == "confirm-production-handoff" {
-			if !input.StagingApproved {
+		refreshRequestLink := r.PostForm.Get("action") == "refresh-production-request-link"
+		if r.PostForm.Get("action") == "confirm-production-handoff" || refreshRequestLink {
+			if !input.StagingApproved || (refreshRequestLink && !input.ProductionHandoff) {
 				err = workflow.ErrTransition
 				break
 			}
@@ -238,7 +239,11 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			err = s.inspections.RecordProductionHandoff(r.Context(), actor.ID, site.ID, runID, input.Commit, input.Production,
-				refs.ProductionHead, result.Revision, refs.Repository, result.Status)
+				refs.ProductionHead, result.Revision, refs.Repository, result.Status, refreshRequestLink)
+			if errors.Is(err, workflow.ErrRequestLinkUnavailable) {
+				http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+				return
+			}
 			break
 		}
 		if r.PostForm.Get("action") == "verify-production-release" {

@@ -216,6 +216,7 @@
 <button class="secondary" name="action" value="confirm-production-handoff" type="submit">{{template "icon" "check"}}Confirm production pull request refs</button>
 {{end}}
 {{if and .ProductionTarget .ProductionVerifiedAt.IsZero}}
+{{if not .ProductionRequestRepository}}<button class="secondary" name="action" value="refresh-production-request-link" type="submit">Refresh production request link</button>{{end}}
 <button class="secondary" name="action" value="verify-production-release" type="submit">{{template "icon" "check"}}Verify production release</button>
 {{end}}
 {{if and $.VisualEnabled .StagingMatchesReview (not .ReviewVisualPassed)}}
@@ -277,6 +278,7 @@
 <button class="secondary" name="action" value="confirm-production-handoff" type="submit">{{template "icon" "check"}}Confirm production pull request refs</button>
 {{end}}
 {{if and .ProductionTarget .ProductionVerifiedAt.IsZero}}
+{{if not .ProductionRequestRepository}}<button class="secondary" name="action" value="refresh-production-request-link" type="submit">Refresh production request link</button>{{end}}
 <button class="secondary" name="action" value="verify-production-release" type="submit">{{template "icon" "check"}}Verify production release</button>
 {{end}}
 {{if and $.VisualEnabled .StagingMatchesReview (not .ReviewVisualPassed)}}
