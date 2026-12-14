@@ -295,8 +295,8 @@ func (q *Queue) ApproveReviewStaging(ctx context.Context, actorID, siteID, runID
 	}
 	now := time.Now().Unix()
 	if err := requireAttemptUpdate(tx.ExecContext(ctx, `
-		INSERT INTO review_staging_approvals (run_id, commit_hash, actor_id, approved_at)
-		SELECT p.run_id, p.commit_hash, ?, ?
+		INSERT INTO review_staging_approvals (run_id, commit_hash, actor_id, approved_at, deployment_http_status)
+		SELECT p.run_id, p.commit_hash, ?, ?, ?
 		FROM review_publications p JOIN runs r ON r.id = p.run_id
 		WHERE p.run_id = ? AND p.commit_hash = ? AND r.site_id = ? AND r.status = 'completed'
 		AND COALESCE((
@@ -305,7 +305,7 @@ func (q *Queue) ApproveReviewStaging(ctx context.Context, actorID, siteID, runID
 			LEFT JOIN visual_checks check_result ON check_result.run_id = check_run.id
 			WHERE linked.review_run_id = r.id AND linked.reviewed_commit = p.commit_hash
 			ORDER BY linked.check_run_id DESC LIMIT 1), r.review_visual_required = 0)
-		ON CONFLICT(run_id) DO NOTHING`, actorID, now, runID, commit, siteID)); err != nil {
+		ON CONFLICT(run_id) DO NOTHING`, actorID, now, status, runID, commit, siteID)); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `
