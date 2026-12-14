@@ -229,8 +229,8 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, "The public staging deployment could not be checked", http.StatusBadGateway)
 				return
 			}
-			if !result.ReportsRevision {
-				http.Error(w, "Enable revision reporting for the registered public staging HTTPS endpoint", http.StatusConflict)
+			if issue := revisionEndpointIssue(result, "public staging"); issue != "" {
+				http.Error(w, issue, http.StatusConflict)
 				return
 			}
 			err = s.inspections.RecordReviewDeployment(r.Context(), actor.ID, site.ID, runID, input.Commit, result.Status, result.Revision)
@@ -247,6 +247,10 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 			result, probeErr := s.broker.CheckHealth(probe, site.ID, input.Workspace, "public", input.PublicStagingURL)
 			if probeErr != nil {
 				http.Error(w, "The public staging deployment could not be checked", http.StatusBadGateway)
+				return
+			}
+			if issue := revisionEndpointIssue(result, "public staging"); issue != "" {
+				http.Error(w, issue, http.StatusConflict)
 				return
 			}
 			if !result.Healthy || result.Revision != input.Commit {
@@ -291,6 +295,10 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 			result, probeErr = s.broker.CheckHealth(probe, site.ID, input.Workspace, "public", input.PublicStagingURL)
 			if probeErr != nil {
 				http.Error(w, "The public staging deployment could not be checked", http.StatusBadGateway)
+				return
+			}
+			if issue := revisionEndpointIssue(result, "public staging"); issue != "" {
+				http.Error(w, issue, http.StatusConflict)
 				return
 			}
 			if !result.Healthy || result.Revision != input.Commit {
@@ -402,6 +410,9 @@ func (s *server) verifyProductionRelease(ctx context.Context, actorID, siteID, r
 	if err != nil {
 		return http.StatusBadGateway, errors.New("The production HTTPS deployment could not be checked")
 	}
+	if issue := revisionEndpointIssue(result, "production"); issue != "" {
+		return http.StatusConflict, errors.New(issue)
+	}
 	if !result.Healthy || result.Revision != refs.ProductionHead {
 		return http.StatusConflict, errors.New("Production must return a successful response reporting the verified production branch commit")
 	}
@@ -414,4 +425,14 @@ func (s *server) verifyProductionRelease(ctx context.Context, actorID, siteID, r
 	}
 	return 0, s.inspections.RecordProductionVerification(ctx, actorID, siteID, runID, input.Commit, input.ProductionBase,
 		refs.ProductionHead, result.Revision, result.Status, s.autoCompletionReports)
+}
+
+func revisionEndpointIssue(result broker.HealthResult, environment string) string {
+	if !result.Configured {
+		return "Register an HTTPS health endpoint matching the saved " + environment + " URL"
+	}
+	if !result.ReportsRevision {
+		return "Enable revision reporting for the registered " + environment + " HTTPS endpoint"
+	}
+	return ""
 }
