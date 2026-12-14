@@ -89,7 +89,7 @@ func (s *server) accountOverview(w http.ResponseWriter, r *http.Request, actor a
 			return
 		}
 	}
-	page.Draft, err = s.inventory.ProductionRequestTemplate(r.Context())
+	page.Draft, err = s.inventory.ProductionRequestTemplate(r.Context(), 0)
 	if err != nil {
 		s.internalError(w, err)
 		return
@@ -102,8 +102,22 @@ func (s *server) saveProductionRequestTemplate(w http.ResponseWriter, r *http.Re
 	if !ok {
 		return
 	}
-	value := inventory.RequestTemplate{Title: r.PostForm.Get("title"), Description: r.PostForm.Get("description")}
-	err := s.inventory.SaveProductionRequestTemplate(r.Context(), actor.ID, value)
+	var clientID int64
+	path := "/accounts#production-request-template"
+	if raw := r.PathValue("id"); raw != "" {
+		var err error
+		clientID, err = strconv.ParseInt(raw, 10, 64)
+		if err != nil || clientID <= 0 {
+			http.NotFound(w, r)
+			return
+		}
+		path = detailPath("clients", clientID) + "#production-request-template"
+	}
+	value := &inventory.RequestTemplate{Title: r.PostForm.Get("title"), Description: r.PostForm.Get("description")}
+	if r.PostForm.Get("action") == "inherit" {
+		value = nil
+	}
+	err := s.inventory.SaveProductionRequestTemplate(r.Context(), actor.ID, clientID, value)
 	if errors.Is(err, inventory.ErrRequestTemplate) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
@@ -112,7 +126,7 @@ func (s *server) saveProductionRequestTemplate(w http.ResponseWriter, r *http.Re
 		s.adminError(w, err)
 		return
 	}
-	http.Redirect(w, r, "/accounts#production-request-template", http.StatusSeeOther)
+	http.Redirect(w, r, path, http.StatusSeeOther)
 }
 
 func (s *server) createAccount(w http.ResponseWriter, r *http.Request) {

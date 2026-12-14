@@ -34,9 +34,7 @@
 <summary>Production pull request draft defaults</summary>
 <form method="post" action="/accounts/production-request-template">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
-<p>Placeholders <code>{site}</code>, <code>{source_branch}</code>, <code>{target_branch}</code>, <code>{approved_commit}</code>, <code>{target_commit}</code></p>
-<label>Title<input name="title" maxlength="200" value="{{.Draft.Title}}" required></label>
-<label>Description<textarea name="description" maxlength="1600" rows="6" required>{{.Draft.Description}}</textarea></label>
+{{template "production-request-template-fields" .Draft}}
 <button type="submit">Save draft defaults</button>
 </form>
 </details>
@@ -164,4 +162,10 @@
 <button name="action" value="grant" type="submit">{{template "icon" "plus"}}Grant access</button>
 <button class="secondary" name="action" value="revoke" type="submit">{{template "icon" "delete"}}Revoke access</button>
 </div>
+{{end}}
+
+{{define "production-request-template-fields"}}
+<p>Placeholders <code>{site}</code>, <code>{source_branch}</code>, <code>{target_branch}</code>, <code>{approved_commit}</code>, <code>{target_commit}</code></p>
+<label>Title<input name="title" maxlength="200" value="{{.Title}}" required></label>
+<label>Description<textarea name="description" maxlength="1600" rows="6" required>{{.Description}}</textarea></label>
 {{end}}

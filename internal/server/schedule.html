@@ -80,6 +80,20 @@
 <header class="panel-heading"><h2>Sites</h2>{{if not .Archived}}<button type="button" data-dialog="client-site">{{template "icon" "plus"}}Add site</button>{{end}}</header>
 {{template "site-table" .Sites}}
 </section>
+{{with .Draft}}
+<section class="panel">
+<details id="production-request-template">
+<summary>Production pull request draft</summary>
+{{if .Inherited}}<p>Using the global draft defaults.</p>{{end}}
+<form method="post" action="/clients/{{$.ClientID}}/production-request-template">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+{{template "production-request-template-fields" .}}
+<button type="submit">Save client draft</button>
+{{if not .Inherited}}<button class="secondary" name="action" value="inherit" type="submit" formnovalidate>Use global draft</button>{{end}}
+</form>
+</details>
+</section>
+{{end}}
 {{end}}
 </div>
 

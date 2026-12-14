@@ -24,6 +24,7 @@ var scheduleHTML string
 
 type schedulePage struct {
 	VisualEnabled     bool
+	Draft             *inventory.RequestTemplate
 	Inspection        *workflow.InspectionRun
 	InspectionHistory []workflow.InspectionRun
 	EarlierChecks     int64
@@ -128,7 +129,7 @@ func (s *server) calendar(w http.ResponseWriter, r *http.Request) {
 						}
 						if err == nil {
 							var draft inventory.RequestTemplate
-							draft, err = s.inventory.ProductionRequestTemplate(r.Context())
+							draft, err = s.inventory.ProductionRequestTemplate(r.Context(), site.ClientID)
 							if err == nil {
 								fillProductionRequestDraft(page.Inspection, site.Name, draft)
 								for i := range page.InspectionHistory {
@@ -193,6 +194,14 @@ func (s *server) calendar(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if r.Method == http.MethodGet {
+		if !isSite && actor.Role == "admin" {
+			draft, err := s.inventory.ProductionRequestTemplate(r.Context(), id)
+			if err != nil {
+				s.internalError(w, err)
+				return
+			}
+			page.Draft = &draft
+		}
 		s.renderSchedule(w, r, http.StatusOK, page)
 		return
 	}
