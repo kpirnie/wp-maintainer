@@ -147,6 +147,8 @@ type InspectionRun struct {
 	ProductionHTTPStatus          int
 	CompletionReportQueued        bool
 	CanGenerateAudit              bool
+	HasAuditReport                bool
+	HasCompletionReport           bool
 	StagingCheckedAt              time.Time
 	StagingCheckedHead            string
 	DeploymentCheckedAt           time.Time
@@ -358,6 +360,8 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 				SELECT 1 FROM run_attempts a JOIN staging_inspections i ON i.attempt_id = a.id
 				WHERE a.run_id = r.id AND a.step = 0 AND a.status IN ('succeeded', 'failed')
 					AND a.ended_at IS NOT NULL AND i.core_version <> ''),
+			EXISTS (SELECT 1 FROM audit_reports report WHERE report.run_id = r.id AND report.site_id = r.site_id),
+			EXISTS (SELECT 1 FROM completion_reports report WHERE report.run_id = r.id AND report.site_id = r.site_id),
 			(SELECT max(a.id) FROM run_attempts a
 			 JOIN staging_inspections i ON i.attempt_id = a.id WHERE a.run_id = r.id)
 		FROM runs r JOIN run_steps s ON s.run_id = r.id AND s.position = 0
@@ -404,7 +408,7 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 		var created int64
 		var summary, malware, preUpdateMalware, postUpdateMalware, firstStage string
 		var syncChanged, stagingChanged, coreChanged, stagingCheckedAt, deploymentCheckedAt, stagingApprovedAt, productionVerifiedAt sql.NullInt64
-		if err := rows.Scan(&run.ID, &run.State, &run.Blackout, &created, &run.Preflight, &run.Visual, &run.Malware, &summary, &run.SyncPreparation, &syncChanged, &run.StagingConflict, &stagingChanged, &run.CoreVersion, &coreChanged, &run.ThemesChanged, &run.PluginsChanged, &run.AssembledPaths, &run.ReviewApproval, &run.ReviewReconciliation, &run.PublishedBranch, &run.PublishedCommit, &stagingCheckedAt, &run.StagingCheckedHead, &deploymentCheckedAt, &run.DeploymentHTTPStatus, &run.DeploymentRevision, &stagingApprovedAt, &run.ReviewVisualRequired, &run.ReviewVisualRun, &run.ReviewVisualState, &run.ReviewVisualPassed, &run.ReviewVisualSource, &run.ProductionTarget, &run.ProductionTargetHead, &run.ProductionRequestRepository, &run.ProductionRequestNumber, &run.ProductionReleasedCommit, &productionVerifiedAt, &run.ProductionHTTPStatus, &run.CompletionReportQueued, &malware, &preUpdateMalware, &postUpdateMalware, &firstStage, &run.ScheduledDate, &run.HealthResult.State, &run.HealthResult.HTTPStatus, &run.HealthResult.Revision, &run.PauseReason, &run.CurrentStage, &run.VisualBookingUncertain, &run.VisualPollingResumable, &run.CanGenerateAudit, &attempt); err != nil {
+		if err := rows.Scan(&run.ID, &run.State, &run.Blackout, &created, &run.Preflight, &run.Visual, &run.Malware, &summary, &run.SyncPreparation, &syncChanged, &run.StagingConflict, &stagingChanged, &run.CoreVersion, &coreChanged, &run.ThemesChanged, &run.PluginsChanged, &run.AssembledPaths, &run.ReviewApproval, &run.ReviewReconciliation, &run.PublishedBranch, &run.PublishedCommit, &stagingCheckedAt, &run.StagingCheckedHead, &deploymentCheckedAt, &run.DeploymentHTTPStatus, &run.DeploymentRevision, &stagingApprovedAt, &run.ReviewVisualRequired, &run.ReviewVisualRun, &run.ReviewVisualState, &run.ReviewVisualPassed, &run.ReviewVisualSource, &run.ProductionTarget, &run.ProductionTargetHead, &run.ProductionRequestRepository, &run.ProductionRequestNumber, &run.ProductionReleasedCommit, &productionVerifiedAt, &run.ProductionHTTPStatus, &run.CompletionReportQueued, &malware, &preUpdateMalware, &postUpdateMalware, &firstStage, &run.ScheduledDate, &run.HealthResult.State, &run.HealthResult.HTTPStatus, &run.HealthResult.Revision, &run.PauseReason, &run.CurrentStage, &run.VisualBookingUncertain, &run.VisualPollingResumable, &run.CanGenerateAudit, &run.HasAuditReport, &run.HasCompletionReport, &attempt); err != nil {
 			return nil, err
 		}
 		if stagingCheckedAt.Valid {

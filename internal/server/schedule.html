@@ -188,18 +188,22 @@
 <button class="secondary" name="action" value="record-production-request" type="submit">Save request number</button>
 </form>
 {{end}}
-{{if .CanGenerateAudit}}
+{{if .HasAuditReport}}
+<p><a class="button secondary" href="/sites/{{$.SiteInfo.ID}}/reports/audit/{{.ID}}">Open updates audit</a></p>
+{{else if .CanGenerateAudit}}
 <form method="post" action="/sites/{{$.SiteInfo.ID}}/inspection">
 <input type="hidden" name="csrf" value="{{$.CSRF}}">
 <input type="hidden" name="run" value="{{.ID}}">
-<button class="secondary" name="action" value="generate-audit-report" type="submit">Open updates audit</button>
+<button class="secondary" name="action" value="generate-audit-report" type="submit">Generate updates audit</button>
 </form>
 {{end}}
-{{if .ProductionReleasedCommit}}
+{{if .HasCompletionReport}}
+<p><a class="button secondary" href="/sites/{{$.SiteInfo.ID}}/reports/{{.ID}}">Open completion report</a></p>
+{{else if .ProductionReleasedCommit}}
 <form method="post" action="/sites/{{$.SiteInfo.ID}}/inspection">
 <input type="hidden" name="csrf" value="{{$.CSRF}}">
 <input type="hidden" name="run" value="{{.ID}}">
-<button class="secondary" name="action" value="generate-completion-report" type="submit">Open completion report</button>
+<button class="secondary" name="action" value="generate-completion-report" type="submit">Generate completion report</button>
 </form>
 {{end}}
 {{if and $.InspectionBroker .PublishedCommit (eq .State "completed")}}
@@ -245,18 +249,22 @@
 <button class="secondary" name="action" value="record-production-request" type="submit">Save request number</button>
 </form>
 {{end}}
-{{if .CanGenerateAudit}}
+{{if .HasAuditReport}}
+<p><a class="button secondary" href="/sites/{{$.SiteInfo.ID}}/reports/audit/{{.ID}}">Open updates audit</a></p>
+{{else if .CanGenerateAudit}}
 <form method="post" action="/sites/{{$.SiteInfo.ID}}/inspection">
 <input type="hidden" name="csrf" value="{{$.CSRF}}">
 <input type="hidden" name="run" value="{{.ID}}">
-<button class="secondary" name="action" value="generate-audit-report" type="submit">Open updates audit</button>
+<button class="secondary" name="action" value="generate-audit-report" type="submit">Generate updates audit</button>
 </form>
 {{end}}
-{{if .ProductionReleasedCommit}}
+{{if .HasCompletionReport}}
+<p><a class="button secondary" href="/sites/{{$.SiteInfo.ID}}/reports/{{.ID}}">Open completion report</a></p>
+{{else if .ProductionReleasedCommit}}
 <form method="post" action="/sites/{{$.SiteInfo.ID}}/inspection">
 <input type="hidden" name="csrf" value="{{$.CSRF}}">
 <input type="hidden" name="run" value="{{.ID}}">
-<button class="secondary" name="action" value="generate-completion-report" type="submit">Open completion report</button>
+<button class="secondary" name="action" value="generate-completion-report" type="submit">Generate completion report</button>
 </form>
 {{end}}
 {{if and $.InspectionBroker .PublishedCommit (eq .State "completed")}}
