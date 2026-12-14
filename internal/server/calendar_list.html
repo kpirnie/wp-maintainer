@@ -13,12 +13,16 @@
 <header class="panel-heading">
 <h1>Maintenance calendar</h1>
 <nav class="actions" aria-label="Calendar views">
-<a href="?site={{.SiteID}}&amp;from={{.From}}&amp;through={{.Through}}"{{if eq .View "list"}} aria-current="page"{{end}}>List</a>
-<a href="?site={{.SiteID}}&amp;view=week&amp;date={{.Date}}"{{if eq .View "week"}} aria-current="page"{{end}}>Week</a>
-<a href="?site={{.SiteID}}&amp;view=month&amp;date={{.Date}}"{{if eq .View "month"}} aria-current="page"{{end}}>Month</a>
+<a href="?site={{.SiteID}}&amp;client={{.ClientID}}&amp;from={{.From}}&amp;through={{.Through}}"{{if eq .View "list"}} aria-current="page"{{end}}>List</a>
+<a href="?site={{.SiteID}}&amp;client={{.ClientID}}&amp;view=week&amp;date={{.Date}}"{{if eq .View "week"}} aria-current="page"{{end}}>Week</a>
+<a href="?site={{.SiteID}}&amp;client={{.ClientID}}&amp;view=month&amp;date={{.Date}}"{{if eq .View "month"}} aria-current="page"{{end}}>Month</a>
 </nav>
 </header>
 <form method="get" action="/calendar">
+<label>Client <select name="client">
+<option value="0">All accessible clients</option>
+{{range .Clients}}<option value="{{.ID}}"{{if eq .ID $.ClientID}} selected{{end}}>{{.Name}}</option>{{end}}
+</select></label>
 <label>Site <select name="site">
 <option value="0">All accessible sites</option>
 {{range .Sites}}<option value="{{.ID}}"{{if eq .ID $.SiteID}} selected{{end}}>{{.ClientName}} · {{.Name}}</option>{{end}}
@@ -46,14 +50,14 @@
 {{else}}<p>No booked occurrences match these filters.</p>{{end}}
 {{if or .HasCursor .Next}}
 <nav class="actions" aria-label="Calendar pages">
-{{if .HasCursor}}<a href="?site={{.SiteID}}&amp;from={{.From}}&amp;through={{.Through}}">First page</a>{{end}}
-{{with .Next}}<a href="?site={{$.SiteID}}&amp;from={{$.From}}&amp;through={{$.Through}}&amp;before_date={{.Date}}&amp;before_run={{.RunID}}">Older occurrences</a>{{end}}
+{{if .HasCursor}}<a href="?site={{.SiteID}}&amp;client={{.ClientID}}&amp;from={{.From}}&amp;through={{.Through}}">First page</a>{{end}}
+{{with .Next}}<a href="?site={{$.SiteID}}&amp;client={{$.ClientID}}&amp;from={{$.From}}&amp;through={{$.Through}}&amp;before_date={{.Date}}&amp;before_run={{.RunID}}">Older occurrences</a>{{end}}
 </nav>
 {{end}}
 {{else}}
 <nav class="actions" aria-label="Calendar periods">
-{{if .Previous}}<a href="?site={{.SiteID}}&amp;view={{.View}}&amp;date={{.Previous}}">Previous {{.View}}</a>{{end}}
-{{if .Following}}<a href="?site={{.SiteID}}&amp;view={{.View}}&amp;date={{.Following}}">Next {{.View}}</a>{{end}}
+{{if .Previous}}<a href="?site={{.SiteID}}&amp;client={{.ClientID}}&amp;view={{.View}}&amp;date={{.Previous}}">Previous {{.View}}</a>{{end}}
+{{if .Following}}<a href="?site={{.SiteID}}&amp;client={{.ClientID}}&amp;view={{.View}}&amp;date={{.Following}}">Next {{.View}}</a>{{end}}
 </nav>
 <div class="table-scroll"><table class="calendar-grid">
 <caption>{{.Period}}</caption>
@@ -62,7 +66,7 @@
 <td{{if .Outside}} class="muted"{{end}}>
 <time datetime="{{.Date}}">{{.Number}}</time>
 {{if .Count.Booked}}
-<a href="?site={{$.SiteID}}&amp;from={{.Date}}&amp;through={{.Date}}">{{.Count.Booked}} booked</a>
+<a href="?site={{$.SiteID}}&amp;client={{$.ClientID}}&amp;from={{.Date}}&amp;through={{.Date}}">{{.Count.Booked}} booked</a>
 {{if .Count.Failed}}<span class="badge calendar-status" data-state="failed">{{.Count.Failed}} failed</span>{{end}}
 {{if .Count.Held}}<span>{{.Count.Held}} held by blackout</span>{{end}}
 {{end}}

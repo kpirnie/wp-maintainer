@@ -9,6 +9,7 @@ import (
 	_ "embed"
 	"errors"
 	"net/http"
+	"sort"
 	"strconv"
 	"time"
 
@@ -23,8 +24,9 @@ type calendarListPage struct {
 	View, Date, Period  string
 	Previous, Following string
 	Weeks               [][]calendarDay
-	SiteID              int64
+	SiteID, ClientID    int64
 	Sites               []inventory.Site
+	Clients             []inventory.Client
 	Runs                []inventory.CalendarRun
 	Next                *inventory.CalendarRun
 	HasCursor           bool
@@ -87,6 +89,13 @@ func (s *server) maintenanceCalendar(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if raw := values.Get("client"); raw != "" {
+		page.ClientID, err = strconv.ParseInt(raw, 10, 64)
+		if err != nil || page.ClientID < 0 {
+			http.Error(w, "Choose a valid client", http.StatusBadRequest)
+			return
+		}
+	}
 	if page.SiteID != 0 {
 		_, err := s.inventory.SiteAccess(r.Context(), actor.ID, page.SiteID)
 		if errors.Is(err, inventory.ErrForbidden) {
@@ -103,6 +112,18 @@ func (s *server) maintenanceCalendar(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, err)
 		return
 	}
+	visibleClients := make(map[int64]bool)
+	for _, site := range page.Sites {
+		if !visibleClients[site.ClientID] {
+			page.Clients = append(page.Clients, inventory.Client{ID: site.ClientID, Name: site.ClientName})
+			visibleClients[site.ClientID] = true
+		}
+	}
+	if page.ClientID != 0 && !visibleClients[page.ClientID] {
+		http.NotFound(w, r)
+		return
+	}
+	sort.Slice(page.Clients, func(i, j int) bool { return page.Clients[i].Name < page.Clients[j].Name })
 	if page.View == "list" {
 		var beforeRun int64
 		beforeDate, rawRun := values.Get("before_date"), values.Get("before_run")
@@ -115,14 +136,14 @@ func (s *server) maintenanceCalendar(w http.ResponseWriter, r *http.Request) {
 			}
 			page.HasCursor = true
 		}
-		page.Runs, err = s.inventory.CalendarRuns(r.Context(), actor.ID, page.SiteID, page.From, page.Through, beforeDate, beforeRun)
+		page.Runs, err = s.inventory.CalendarRuns(r.Context(), actor.ID, page.SiteID, page.ClientID, page.From, page.Through, beforeDate, beforeRun)
 		if len(page.Runs) > 100 {
 			page.Next = &page.Runs[99]
 			page.Runs = page.Runs[:100]
 		}
 	} else {
 		var counts []inventory.CalendarDateCount
-		counts, err = s.inventory.CalendarCounts(r.Context(), actor.ID, page.SiteID, page.From, page.Through)
+		counts, err = s.inventory.CalendarCounts(r.Context(), actor.ID, page.SiteID, page.ClientID, page.From, page.Through)
 		page.buildGrid(from, through, counts)
 	}
 	if err != nil {
