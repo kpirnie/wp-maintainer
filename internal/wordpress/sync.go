@@ -113,6 +113,10 @@ func CorePreparationExecutor(queue *workflow.Queue, execution *broker.Client) wo
 					return workflow.Unknown
 				}
 				if release.Version == "" {
+					if err := queue.RecordMissingUpdatePackages(ctx, attempt.ID); err != nil {
+						log.Printf("save missing core package for site %d: %v", attempt.SiteID, err)
+						return workflow.Unknown
+					}
 					log.Printf("no core package registered for site %d", attempt.SiteID)
 					return workflow.Failed
 				}

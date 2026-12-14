@@ -41,7 +41,7 @@ func ComponentPreparationExecutor(queue *workflow.Queue, execution *broker.Clien
 					return workflow.Unknown
 				}
 				if len(releases) == 0 {
-					if err := queue.RecordMissingComponentPackages(ctx, attempt.ID, kind); err != nil {
+					if err := queue.RecordMissingUpdatePackages(ctx, attempt.ID); err != nil {
 						log.Printf("save missing %s packages for site %d: %v", kind, attempt.SiteID, err)
 						return workflow.Unknown
 					}
