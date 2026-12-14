@@ -210,8 +210,9 @@ func (r InspectionRun) ProductionPullRequestURL() string {
 	repository := r.ProductionRequestRepository
 	githubPath, github := strings.CutPrefix(repository, "https://github.com")
 	gitlabPath, gitlab := strings.CutPrefix(repository, "https://gitlab.com")
+	bitbucketPath, bitbucket := strings.CutPrefix(repository, "https://bitbucket.org")
 	switch {
-	case github && githubRepositoryPattern.MatchString(githubPath):
+	case github && twoPartRepositoryPattern.MatchString(githubPath):
 		if r.ProductionRequestNumber > 0 {
 			return repository + "/pull/" + strconv.FormatInt(r.ProductionRequestNumber, 10)
 		}
@@ -227,6 +228,12 @@ func (r InspectionRun) ProductionPullRequestURL() string {
 			"merge_request[target_branch]": {r.ProductionTarget},
 		}
 		return repository + "/-/merge_requests/new?" + query.Encode()
+	case bitbucket && twoPartRepositoryPattern.MatchString(bitbucketPath):
+		if r.ProductionRequestNumber > 0 {
+			return repository + "/pull-requests/" + strconv.FormatInt(r.ProductionRequestNumber, 10)
+		}
+		query := url.Values{"source": {r.PublishedBranch}, "dest": {r.ProductionTarget}, "t": {"1"}}
+		return repository + "/pull-requests/new?" + query.Encode()
 	default:
 		return ""
 	}

@@ -358,7 +358,7 @@ func (q *Queue) RecordProductionHandoff(ctx context.Context, actorID, siteID, ru
 	return tx.Commit()
 }
 
-var githubRepositoryPattern = regexp.MustCompile(`^/[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$`)
+var twoPartRepositoryPattern = regexp.MustCompile(`^/[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$`)
 var gitlabRepositoryPattern = regexp.MustCompile(`^(/[A-Za-z0-9_][A-Za-z0-9_.-]*){2,}$`)
 
 func reviewRequestRepository(repository string) string {
@@ -371,7 +371,7 @@ func reviewRequestRepository(repository string) string {
 	if strings.HasSuffix(project, "/.") || strings.HasSuffix(project, "/..") {
 		return ""
 	}
-	if (u.Host == "github.com" && githubRepositoryPattern.MatchString(project)) ||
+	if ((u.Host == "github.com" || u.Host == "bitbucket.org") && twoPartRepositoryPattern.MatchString(project)) ||
 		(u.Host == "gitlab.com" && gitlabRepositoryPattern.MatchString(project)) {
 		return "https://" + u.Host + project
 	}
