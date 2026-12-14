@@ -162,6 +162,7 @@ func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Se
 	mux.HandleFunc("GET /sites/{id}/inspection/{run}/files", s.inspectionFileReport)
 	mux.HandleFunc("GET /sites/{id}/inspection/{run}/events", s.runEvents)
 	mux.HandleFunc("GET /sites/{id}/inspection/{run}/visual-report", s.visualReport)
+	mux.HandleFunc("GET /sites/{id}/inspection/{run}/scan-evidence", s.malwareScanEvidence)
 	mux.HandleFunc("POST /sites/{id}/inspection", s.stagingInspection)
 	mux.HandleFunc("POST /sites/{id}/configuration", s.saveConfiguration)
 	mux.HandleFunc("GET /{scope}/{id}/schedule", s.calendar)
