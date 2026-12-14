@@ -32,6 +32,7 @@ var runEventLabels = map[string]string{
 	"attempt.started":                    "Stage started",
 	"attempt.succeeded":                  "Stage succeeded",
 	"attempt.failed":                     "Stage failed",
+	"attempt.component_packages_missing": "No packages of this type are registered with the broker",
 	"attempt.unknown":                    "Stage needs reconciliation",
 	"attempt.interrupted":                "Stage interrupted",
 	"attempt.no_effect":                  "Attempt reconciled without a result",

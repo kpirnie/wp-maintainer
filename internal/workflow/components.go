@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"time"
 )
 
 // PreparedLayer identifies a verified update bundle in recipe order.
@@ -78,6 +79,19 @@ func (q *Queue) ComponentPreparationInput(ctx context.Context, attemptID int64, 
 		}
 	}
 	return input, nil
+}
+
+// RecordMissingComponentPackages records an empty broker package list for an active attempt.
+func (q *Queue) RecordMissingComponentPackages(ctx context.Context, attemptID int64, kind string) error {
+	step := componentStep(kind)
+	if step == "" {
+		return ErrTransition
+	}
+	return requireAttemptUpdate(q.db.ExecContext(ctx, `
+		INSERT INTO run_events (run_id, event, attempt_id, occurred_at)
+		SELECT a.run_id, 'attempt.component_packages_missing', a.id, ?
+		FROM run_attempts a JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
+		WHERE a.id = ? AND a.status = 'running' AND s.name = ?`, time.Now().Unix(), attemptID, step))
 }
 
 // PinComponentPackages saves the package list before the broker prepares the update.
