@@ -21,10 +21,12 @@
 <option value="completed"{{if eq .Kind "completed"}} selected{{end}}>Completion reports</option>
 <option value="audit"{{if eq .Kind "audit"}} selected{{end}}>Audit reports</option>
 </select></label>
-<label>Reports dated before (UTC)<input type="date" name="before" value="{{.Before}}" required></label>
+<label>Reports dated before (UTC)<input type="date" name="before" value="{{.Before}}"></label>
+<label><input type="checkbox" name="dates" value="all"{{if .AllDates}} checked{{end}}> Include all report dates</label>
 <button type="submit">Preview reports</button>
 </form>
 <p>Policy cutoff: {{.Policy.Days}} days. <a href="/reports/retention?client={{.ClientID}}&amp;kind={{.Kind}}">Use the policy cutoff</a></p>
+{{if .AllDates}}<p>The preview covers all report dates for the selected client and report type.</p>{{end}}
 <dl class="profile">
 <dt>Completion reports</dt><dd>{{.Preview.Completed}}</dd>
 <dt>Audit reports</dt><dd>{{.Preview.Audits}}</dd>
@@ -35,6 +37,7 @@
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <input type="hidden" name="client" value="{{.ClientID}}">
 <input type="hidden" name="before" value="{{.Before}}">
+{{if .AllDates}}<input type="hidden" name="dates" value="all">{{end}}
 <input type="hidden" name="kind" value="{{.Kind}}">
 <input type="hidden" name="selection" value="{{.Preview.Selection}}">
 <label><input type="checkbox" name="confirm" value="yes" required> Permanently delete the saved reports in this preview</label>

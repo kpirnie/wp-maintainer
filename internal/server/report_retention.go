@@ -27,6 +27,7 @@ type reportRetentionPage struct {
 	Clients  []inventory.Client
 	ClientID int64
 	Before   string
+	AllDates bool
 	Kind     string
 	CSRF     string
 	Preview  workflow.ReportRetentionPreview
@@ -83,12 +84,13 @@ func (s *server) reportRetention(w http.ResponseWriter, r *http.Request) {
 	if values.Get("before") == "" {
 		values.Set("before", time.Now().UTC().AddDate(0, 0, -page.Policy.Days()).Format(time.DateOnly))
 	}
-	before, err := reportRetentionDate(values)
+	before, err := reportRetentionCutoff(values)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	page.Before = before.Format(time.DateOnly)
+	page.Before = values.Get("before")
+	page.AllDates = !before.Valid
 	page.Preview, err = s.inspections.PreviewReportRetention(r.Context(), actor.ID, page.ClientID, before, kind)
 	if errors.Is(err, workflow.ErrForbidden) {
 		http.Error(w, "Access denied", http.StatusForbidden)
@@ -109,12 +111,19 @@ func (s *server) reportRetention(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func reportRetentionDate(values url.Values) (time.Time, error) {
+func reportRetentionCutoff(values url.Values) (sql.NullInt64, error) {
+	switch values.Get("dates") {
+	case "all":
+		return sql.NullInt64{}, nil
+	case "":
+	default:
+		return sql.NullInt64{}, errors.New("Choose a valid date scope")
+	}
 	before, err := time.Parse(time.DateOnly, values.Get("before"))
 	if err != nil || before.After(time.Now().UTC()) {
-		return time.Time{}, errors.New("Choose a valid UTC cutoff date no later than today")
+		return sql.NullInt64{}, errors.New("Choose a valid UTC cutoff date no later than today")
 	}
-	return before, nil
+	return sql.NullInt64{Int64: before.Unix(), Valid: true}, nil
 }
 
 func reportRetentionClient(values url.Values) (int64, error) {
@@ -153,7 +162,7 @@ func (s *server) purgeReports(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	before, err := reportRetentionDate(r.PostForm)
+	before, err := reportRetentionCutoff(r.PostForm)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
@@ -177,7 +186,7 @@ func (s *server) purgeReports(w http.ResponseWriter, r *http.Request) {
 	})
 	switch {
 	case err == nil:
-		params := url.Values{"client": {strconv.FormatInt(clientID, 10)}, "before": {before.Format(time.DateOnly)}, "kind": {kind}}
+		params := url.Values{"client": {strconv.FormatInt(clientID, 10)}, "before": {r.PostForm.Get("before")}, "kind": {kind}, "dates": {r.PostForm.Get("dates")}}
 		http.Redirect(w, r, "/reports/retention?"+params.Encode(), http.StatusSeeOther)
 	case errors.Is(err, auth.ErrCredentials):
 		http.Error(w, "The administrator password or fresh authenticator code was invalid", http.StatusUnauthorized)

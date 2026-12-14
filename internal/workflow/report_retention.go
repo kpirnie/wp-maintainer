@@ -28,7 +28,7 @@ const retentionSelection = `
 		+ octet_length(report.preflight_core_version) AS text_bytes
 		FROM completion_reports report
 		JOIN runs r ON r.id = report.run_id JOIN sites site ON site.id = report.site_id
-		WHERE r.status = 'completed' AND report.verified_at < ?1 AND (?2 = 0 OR site.client_id = ?2) AND (?3 = '' OR ?3 = 'completed')
+		WHERE r.status = 'completed' AND (?1 IS NULL OR report.verified_at < ?1) AND (?2 = 0 OR site.client_id = ?2) AND (?3 = '' OR ?3 = 'completed')
 	UNION ALL
 	SELECT 'audit', report.run_id,
 		octet_length(report.site_name) + octet_length(report.client_name) + octet_length(report.core_version)
@@ -36,11 +36,11 @@ const retentionSelection = `
 		+ octet_length(report.no_change_scan_coverage)
 		FROM audit_reports report
 		JOIN runs r ON r.id = report.run_id JOIN sites site ON site.id = report.site_id
-		WHERE r.status IN ('cancelled', 'failed', 'completed') AND report.inspected_at < ?1 AND (?2 = 0 OR site.client_id = ?2) AND (?3 = '' OR ?3 = 'audit')
+		WHERE r.status IN ('cancelled', 'failed', 'completed') AND (?1 IS NULL OR report.inspected_at < ?1) AND (?2 = 0 OR site.client_id = ?2) AND (?3 = '' OR ?3 = 'audit')
 	ORDER BY kind, run_id`
 
 // PreviewReportRetention counts reports and their saved text bytes without modifying any saved data.
-func (q *Queue) PreviewReportRetention(ctx context.Context, actorID, clientID int64, before time.Time, reportKind string) (ReportRetentionPreview, error) {
+func (q *Queue) PreviewReportRetention(ctx context.Context, actorID, clientID int64, before sql.NullInt64, reportKind string) (ReportRetentionPreview, error) {
 	tx, err := q.db.BeginTx(ctx, nil)
 	if err != nil {
 		return ReportRetentionPreview{}, err
@@ -53,18 +53,18 @@ func (q *Queue) PreviewReportRetention(ctx context.Context, actorID, clientID in
 	return preview, tx.Commit()
 }
 
-func readRetentionSelection(ctx context.Context, tx *sql.Tx, actorID, clientID int64, before time.Time, reportKind string) (ReportRetentionPreview, error) {
+func readRetentionSelection(ctx context.Context, tx *sql.Tx, actorID, clientID int64, before sql.NullInt64, reportKind string) (ReportRetentionPreview, error) {
 	if err := requireReportAdmin(ctx, tx, actorID); err != nil {
 		return ReportRetentionPreview{}, err
 	}
-	rows, err := tx.QueryContext(ctx, retentionSelection, before.Unix(), clientID, reportKind)
+	rows, err := tx.QueryContext(ctx, retentionSelection, before, clientID, reportKind)
 	if err != nil {
 		return ReportRetentionPreview{}, err
 	}
 	defer rows.Close()
 	var preview ReportRetentionPreview
 	digest := sha256.New()
-	fmt.Fprintf(digest, "%d:%d:%s\n", clientID, before.Unix(), reportKind)
+	fmt.Fprintf(digest, "%d:%d:%t:%s\n", clientID, before.Int64, before.Valid, reportKind)
 	for rows.Next() {
 		var kind string
 		var runID, textBytes int64
@@ -87,7 +87,7 @@ func readRetentionSelection(ctx context.Context, tx *sql.Tx, actorID, clientID i
 }
 
 // PurgeReports deletes only the previewed reports inside a reauthenticated administrator transaction.
-func PurgeReports(ctx context.Context, tx *sql.Tx, actorID, clientID int64, before time.Time, reportKind, selection string) error {
+func PurgeReports(ctx context.Context, tx *sql.Tx, actorID, clientID int64, before sql.NullInt64, reportKind, selection string) error {
 	preview, err := readRetentionSelection(ctx, tx, actorID, clientID, before, reportKind)
 	if err != nil {
 		return err
@@ -101,11 +101,15 @@ func PurgeReports(ctx context.Context, tx *sql.Tx, actorID, clientID int64, befo
 	} {
 		// Both table names come from this fixed list. Client and cutoff remain bound parameters.
 		if _, err := tx.ExecContext(ctx, "DELETE FROM "+purge.table+" WHERE run_id IN (SELECT run_id FROM ("+
-			retentionSelection+") WHERE kind = ?4)", before.Unix(), clientID, reportKind, purge.kind); err != nil {
+			retentionSelection+") WHERE kind = ?4)", before, clientID, reportKind, purge.kind); err != nil {
 			return err
 		}
 	}
-	subject := fmt.Sprintf("client=%d before=%s completed=%d audit=%d", clientID, before.UTC().Format(time.DateOnly), preview.Completed, preview.Audits)
+	cutoff := "all"
+	if before.Valid {
+		cutoff = time.Unix(before.Int64, 0).UTC().Format(time.DateOnly)
+	}
+	subject := fmt.Sprintf("client=%d before=%s completed=%d audit=%d", clientID, cutoff, preview.Completed, preview.Audits)
 	_, err = tx.ExecContext(ctx, `
 		INSERT INTO audit_events (actor_id, action, subject, occurred_at) VALUES (?, 'reports.purge', ?, ?)`,
 		actorID, subject, time.Now().Unix())
