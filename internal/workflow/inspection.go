@@ -354,7 +354,7 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 				AND v.project_id <> '' AND v.remote_run_id = '' AND v.outcome = '', 0),
 			COALESCE(r.status = 'paused' AND r.pause_reason = 'reconciliation' AND current.name = ?
 				AND r.interrupted_status <> 'cancelling' AND v.remote_run_id <> '' AND v.outcome = '', 0),
-			r.status IN ('paused', 'failed', 'completed') AND s.name IN (?, ?) AND EXISTS (
+			r.status IN ('paused', 'cancelled', 'failed', 'completed') AND s.name IN (?, ?) AND EXISTS (
 				SELECT 1 FROM run_attempts a JOIN staging_inspections i ON i.attempt_id = a.id
 				WHERE a.run_id = r.id AND a.step = 0 AND a.status IN ('succeeded', 'failed')
 					AND a.ended_at IS NOT NULL AND i.core_version <> ''),
