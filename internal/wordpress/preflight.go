@@ -74,7 +74,7 @@ func InspectionExecutor(queue *workflow.Queue, execution *broker.Client, siteRoo
 func installedVersions(components []Component) []workflow.InstalledVersion {
 	versions := make([]workflow.InstalledVersion, 0, len(components))
 	for _, component := range components {
-		versions = append(versions, workflow.InstalledVersion{Name: component.Name, Version: component.Version})
+		versions = append(versions, workflow.InstalledVersion{Name: component.Name, Version: component.Version, Entry: component.Entry})
 	}
 	return versions
 }

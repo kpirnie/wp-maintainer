@@ -233,7 +233,11 @@ func writePlainCompletion(body *bytes.Buffer, report workflow.CompletionReport) 
 			fmt.Fprintf(body, "Changed paths in bundle: %d\n", *group.changedPaths)
 		}
 		for _, item := range group.versions {
-			fmt.Fprintf(body, "- %s %s\n", item.Slug, item.Version)
+			fmt.Fprintf(body, "- %s %s", item.Slug, item.Version)
+			if item.PreflightVersion != "" {
+				fmt.Fprintf(body, " (preflight staging: %s)", item.PreflightVersion)
+			}
+			fmt.Fprintln(body)
 		}
 	}
 	if report.StagingApprovalHTTPStatus != 0 {

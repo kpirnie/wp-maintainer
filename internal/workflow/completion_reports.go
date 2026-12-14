@@ -16,8 +16,9 @@ import (
 
 // ReportVersion is the public version information for a prepared package.
 type ReportVersion struct {
-	Slug    string `json:"slug"`
-	Version string `json:"version"`
+	Slug             string `json:"slug"`
+	Version          string `json:"version"`
+	PreflightVersion string `json:"preflight_version,omitempty"`
 }
 
 // CompletionReport is a client-facing snapshot for a verified production release.
@@ -70,10 +71,17 @@ func (q *Queue) generateCompletionReport(ctx context.Context, actorID, siteID, r
 	result, err := tx.ExecContext(ctx, `
 		INSERT INTO completion_reports (run_id, site_id, site_name, client_name, verified_at, core_version, themes, plugins, filesystem_security, visual_comparisons, production_http_status, preflight_core_version, theme_changed_paths, plugin_changed_paths, core_changed_paths, staging_approval_http_status, scheduled_date)
 		SELECT v.run_id, site.id, site.name, client.name, v.verified_at, COALESCE(core.package_version, ''),
-			COALESCE((SELECT json_group_array(json_object('slug', json_extract(value, '$.slug'), 'version', json_extract(value, '$.version')))
-				FROM json_each(theme.releases)), '[]'),
-			COALESCE((SELECT json_group_array(json_object('slug', json_extract(value, '$.slug'), 'version', json_extract(value, '$.version')))
-				FROM json_each(plugin.releases)), '[]'),
+			(SELECT json_group_array(json_object('slug', json_extract(pkg.value, '$.slug'),
+				'version', json_extract(pkg.value, '$.version'), 'preflight_version', COALESCE((
+					SELECT json_extract(installed.value, '$.version') FROM json_each(preflight.theme_versions) installed
+					WHERE json_extract(installed.value, '$.entry') = json_extract(pkg.value, '$.slug')), '')))
+				FROM json_each(theme.releases) pkg),
+			(SELECT json_group_array(json_object('slug', json_extract(pkg.value, '$.slug'),
+				'version', json_extract(pkg.value, '$.version'), 'preflight_version', COALESCE((
+					SELECT json_extract(installed.value, '$.version') FROM json_each(preflight.plugin_versions) installed
+					WHERE json_extract(installed.value, '$.entry') =
+						json_extract(pkg.value, '$.slug') || '/' || json_extract(pkg.value, '$.entry')), '')))
+				FROM json_each(plugin.releases) pkg),
 			COALESCE((SELECT CASE json_extract(m.summary, '$.Execution')
 				WHEN 'complete' THEN 'clean' WHEN 'limited' THEN 'limited' ELSE '' END
 				FROM run_steps scan JOIN run_attempts a ON a.run_id = scan.run_id AND a.step = scan.position
@@ -98,11 +106,14 @@ func (q *Queue) generateCompletionReport(ctx context.Context, actorID, siteID, r
 		FROM review_production_verifications v JOIN runs r ON r.id = v.run_id
 		JOIN review_staging_approvals approval ON approval.run_id = r.id
 		JOIN sites site ON site.id = r.site_id JOIN clients client ON client.id = site.client_id
+		LEFT JOIN staging_inspections preflight ON preflight.attempt_id = (
+			SELECT max(a.id) FROM run_attempts a JOIN run_steps step ON step.run_id = a.run_id AND step.position = a.step
+			WHERE a.run_id = r.id AND a.step = 0 AND a.status = 'succeeded' AND step.name = ?)
 		LEFT JOIN core_preparations core ON core.run_id = r.id AND core.changed_paths IS NOT NULL
 		LEFT JOIN component_preparations theme ON theme.run_id = r.id AND theme.kind = 'theme' AND theme.changed_paths IS NOT NULL
 		LEFT JOIN component_preparations plugin ON plugin.run_id = r.id AND plugin.kind = 'plugin' AND plugin.changed_paths IS NOT NULL
 		WHERE r.id = ? AND r.site_id = ? AND r.status = 'completed'
-		ON CONFLICT(run_id) DO NOTHING`, PostUpdateScan, MaintenancePreflight, runID, siteID)
+		ON CONFLICT(run_id) DO NOTHING`, PostUpdateScan, MaintenancePreflight, MaintenancePreflight, runID, siteID)
 	if err != nil {
 		return err
 	}

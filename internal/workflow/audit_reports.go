@@ -17,6 +17,7 @@ import (
 type InstalledVersion struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`
+	Entry   string `json:"entry,omitempty"`
 }
 
 func encodeInstalledVersions(versions []InstalledVersion) (sql.NullString, error) {
@@ -81,7 +82,13 @@ func (q *Queue) GenerateAuditReport(ctx context.Context, actorID, siteID, runID 
 					AND json_extract(m.summary, '$.PreparedCommit') = COALESCE(
 						NULLIF(plugin.prepared_commit, ''), NULLIF(theme.prepared_commit, ''),
 						NULLIF(core.prepared_commit, ''), NULLIF(staging.prepared_commit, ''), bundle.staging_base)
-				ORDER BY checked.id DESC LIMIT 1), ''), COALESCE(r.scheduled_date, ''), i.plugin_versions, i.theme_versions
+				ORDER BY checked.id DESC LIMIT 1), ''), COALESCE(r.scheduled_date, ''),
+			CASE WHEN i.plugin_versions IS NOT NULL THEN (
+				SELECT json_group_array(json_object('name', json_extract(value, '$.name'), 'version', json_extract(value, '$.version')))
+				FROM json_each(i.plugin_versions)) END,
+			CASE WHEN i.theme_versions IS NOT NULL THEN (
+				SELECT json_group_array(json_object('name', json_extract(value, '$.name'), 'version', json_extract(value, '$.version')))
+				FROM json_each(i.theme_versions)) END
 		FROM runs r JOIN sites site ON site.id = r.site_id JOIN clients client ON client.id = site.client_id
 		JOIN run_steps step ON step.run_id = r.id AND step.position = 0 AND step.name IN (?, ?)
 		JOIN run_attempts a ON a.run_id = r.id AND a.step = 0 AND a.status IN ('succeeded', 'failed')
