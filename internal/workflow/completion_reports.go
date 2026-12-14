@@ -246,8 +246,8 @@ func (q *Queue) ClientReports(ctx context.Context, actorID, clientID int64, from
 	auditRange := "r.inspected_at >= ? AND r.inspected_at < ? ORDER BY r.inspected_at DESC, r.run_id DESC"
 	if bySchedule {
 		rangeFrom, rangeEnd = from.Format(time.DateOnly), until.AddDate(0, 0, -1).Format(time.DateOnly)
-		completionRange = "r.scheduled_date >= ? AND r.scheduled_date <= ? ORDER BY r.scheduled_date DESC, r.verified_at DESC, r.run_id DESC"
-		auditRange = "r.scheduled_date >= ? AND r.scheduled_date <= ? ORDER BY r.scheduled_date DESC, r.inspected_at DESC, r.run_id DESC"
+		completionRange = "r.scheduled_date <> '' AND r.scheduled_date >= ? AND r.scheduled_date <= ? ORDER BY r.scheduled_date DESC, r.verified_at DESC, r.run_id DESC"
+		auditRange = "r.scheduled_date <> '' AND r.scheduled_date >= ? AND r.scheduled_date <= ? ORDER BY r.scheduled_date DESC, r.inspected_at DESC, r.run_id DESC"
 	}
 	summary := ClientReportSummary{Name: client.Name}
 	rows, err := tx.QueryContext(ctx, `
