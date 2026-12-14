@@ -16,10 +16,15 @@
 <option value="0">All clients</option>
 {{range .Clients}}<option value="{{.ID}}"{{if eq .ID $.ClientID}} selected{{end}}>{{.Name}}</option>{{end}}
 </select></label>
+<label>Report type <select name="kind">
+<option value="">All reports</option>
+<option value="completed"{{if eq .Kind "completed"}} selected{{end}}>Completion reports</option>
+<option value="audit"{{if eq .Kind "audit"}} selected{{end}}>Audit reports</option>
+</select></label>
 <label>Reports dated before (UTC)<input type="date" name="before" value="{{.Before}}" required></label>
 <button type="submit">Preview reports</button>
 </form>
-<p>Policy cutoff: {{.Policy.Days}} days. <a href="/reports/retention?client={{.ClientID}}">Use the policy cutoff</a></p>
+<p>Policy cutoff: {{.Policy.Days}} days. <a href="/reports/retention?client={{.ClientID}}&amp;kind={{.Kind}}">Use the policy cutoff</a></p>
 <dl class="profile">
 <dt>Completion reports</dt><dd>{{.Preview.Completed}}</dd>
 <dt>Audit reports</dt><dd>{{.Preview.Audits}}</dd>
@@ -30,6 +35,7 @@
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <input type="hidden" name="client" value="{{.ClientID}}">
 <input type="hidden" name="before" value="{{.Before}}">
+<input type="hidden" name="kind" value="{{.Kind}}">
 <input type="hidden" name="selection" value="{{.Preview.Selection}}">
 <label><input type="checkbox" name="confirm" value="yes" required> Permanently delete the saved reports in this preview</label>
 <label>Administrator password<input type="password" name="password" autocomplete="current-password" required></label>

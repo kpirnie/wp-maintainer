@@ -28,7 +28,7 @@ const retentionSelection = `
 		+ octet_length(report.preflight_core_version) AS text_bytes
 		FROM completion_reports report
 		JOIN runs r ON r.id = report.run_id JOIN sites site ON site.id = report.site_id
-		WHERE r.status = 'completed' AND report.verified_at < ?1 AND (?2 = 0 OR site.client_id = ?2)
+		WHERE r.status = 'completed' AND report.verified_at < ?1 AND (?2 = 0 OR site.client_id = ?2) AND (?3 = '' OR ?3 = 'completed')
 	UNION ALL
 	SELECT 'audit', report.run_id,
 		octet_length(report.site_name) + octet_length(report.client_name) + octet_length(report.core_version)
@@ -36,35 +36,35 @@ const retentionSelection = `
 		+ octet_length(report.no_change_scan_coverage)
 		FROM audit_reports report
 		JOIN runs r ON r.id = report.run_id JOIN sites site ON site.id = report.site_id
-		WHERE r.status IN ('cancelled', 'failed', 'completed') AND report.inspected_at < ?1 AND (?2 = 0 OR site.client_id = ?2)
+		WHERE r.status IN ('cancelled', 'failed', 'completed') AND report.inspected_at < ?1 AND (?2 = 0 OR site.client_id = ?2) AND (?3 = '' OR ?3 = 'audit')
 	ORDER BY kind, run_id`
 
 // PreviewReportRetention counts reports and their saved text bytes without modifying any saved data.
-func (q *Queue) PreviewReportRetention(ctx context.Context, actorID, clientID int64, before time.Time) (ReportRetentionPreview, error) {
+func (q *Queue) PreviewReportRetention(ctx context.Context, actorID, clientID int64, before time.Time, reportKind string) (ReportRetentionPreview, error) {
 	tx, err := q.db.BeginTx(ctx, nil)
 	if err != nil {
 		return ReportRetentionPreview{}, err
 	}
 	defer tx.Rollback()
-	preview, err := readRetentionSelection(ctx, tx, actorID, clientID, before)
+	preview, err := readRetentionSelection(ctx, tx, actorID, clientID, before, reportKind)
 	if err != nil {
 		return ReportRetentionPreview{}, err
 	}
 	return preview, tx.Commit()
 }
 
-func readRetentionSelection(ctx context.Context, tx *sql.Tx, actorID, clientID int64, before time.Time) (ReportRetentionPreview, error) {
+func readRetentionSelection(ctx context.Context, tx *sql.Tx, actorID, clientID int64, before time.Time, reportKind string) (ReportRetentionPreview, error) {
 	if err := requireReportAdmin(ctx, tx, actorID); err != nil {
 		return ReportRetentionPreview{}, err
 	}
-	rows, err := tx.QueryContext(ctx, retentionSelection, before.Unix(), clientID)
+	rows, err := tx.QueryContext(ctx, retentionSelection, before.Unix(), clientID, reportKind)
 	if err != nil {
 		return ReportRetentionPreview{}, err
 	}
 	defer rows.Close()
 	var preview ReportRetentionPreview
 	digest := sha256.New()
-	fmt.Fprintf(digest, "%d:%d\n", clientID, before.Unix())
+	fmt.Fprintf(digest, "%d:%d:%s\n", clientID, before.Unix(), reportKind)
 	for rows.Next() {
 		var kind string
 		var runID, textBytes int64
@@ -87,8 +87,8 @@ func readRetentionSelection(ctx context.Context, tx *sql.Tx, actorID, clientID i
 }
 
 // PurgeReports deletes only the previewed reports inside a reauthenticated administrator transaction.
-func PurgeReports(ctx context.Context, tx *sql.Tx, actorID, clientID int64, before time.Time, selection string) error {
-	preview, err := readRetentionSelection(ctx, tx, actorID, clientID, before)
+func PurgeReports(ctx context.Context, tx *sql.Tx, actorID, clientID int64, before time.Time, reportKind, selection string) error {
+	preview, err := readRetentionSelection(ctx, tx, actorID, clientID, before, reportKind)
 	if err != nil {
 		return err
 	}
@@ -101,7 +101,7 @@ func PurgeReports(ctx context.Context, tx *sql.Tx, actorID, clientID int64, befo
 	} {
 		// Both table names come from this fixed list. Client and cutoff remain bound parameters.
 		if _, err := tx.ExecContext(ctx, "DELETE FROM "+purge.table+" WHERE run_id IN (SELECT run_id FROM ("+
-			retentionSelection+") WHERE kind = ?3)", before.Unix(), clientID, purge.kind); err != nil {
+			retentionSelection+") WHERE kind = ?4)", before.Unix(), clientID, reportKind, purge.kind); err != nil {
 			return err
 		}
 	}

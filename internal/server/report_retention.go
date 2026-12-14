@@ -27,6 +27,7 @@ type reportRetentionPage struct {
 	Clients  []inventory.Client
 	ClientID int64
 	Before   string
+	Kind     string
 	CSRF     string
 	Preview  workflow.ReportRetentionPreview
 	Policy   workflow.ReportRetentionPolicy
@@ -48,7 +49,12 @@ func (s *server) reportRetention(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	page := reportRetentionPage{ClientID: clientID, CSRF: s.csrfToken(w, r)}
+	kind, err := reportRetentionKind(values)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	page := reportRetentionPage{ClientID: clientID, Kind: kind, CSRF: s.csrfToken(w, r)}
 	if page.ClientID != 0 {
 		_, err := s.inventory.ClientDetails(r.Context(), actor.ID, page.ClientID)
 		if errors.Is(err, inventory.ErrForbidden) {
@@ -83,7 +89,7 @@ func (s *server) reportRetention(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	page.Before = before.Format(time.DateOnly)
-	page.Preview, err = s.inspections.PreviewReportRetention(r.Context(), actor.ID, page.ClientID, before)
+	page.Preview, err = s.inspections.PreviewReportRetention(r.Context(), actor.ID, page.ClientID, before, kind)
 	if errors.Is(err, workflow.ErrForbidden) {
 		http.Error(w, "Access denied", http.StatusForbidden)
 		return
@@ -123,6 +129,16 @@ func reportRetentionClient(values url.Values) (int64, error) {
 	return clientID, nil
 }
 
+func reportRetentionKind(values url.Values) (string, error) {
+	kind := values.Get("kind")
+	switch kind {
+	case "", "completed", "audit":
+		return kind, nil
+	default:
+		return "", errors.New("Choose a valid report type")
+	}
+}
+
 func (s *server) purgeReports(w http.ResponseWriter, r *http.Request) {
 	actor, ok := s.requireAdmin(w, r)
 	if !ok {
@@ -142,6 +158,11 @@ func (s *server) purgeReports(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	kind, err := reportRetentionKind(r.PostForm)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 	selection := r.PostForm.Get("selection")
 	source := s.clientIP(r)
 	if decoded, err := hex.DecodeString(selection); err != nil || len(decoded) != 32 ||
@@ -152,11 +173,11 @@ func (s *server) purgeReports(w http.ResponseWriter, r *http.Request) {
 	password := []byte(r.PostForm.Get("password"))
 	defer clear(password)
 	err = s.auth.AuthorizeAdminAction(r.Context(), source.String(), actor, password, r.PostForm.Get("factor"), func(tx *sql.Tx) error {
-		return workflow.PurgeReports(r.Context(), tx, actor.ID, clientID, before, selection)
+		return workflow.PurgeReports(r.Context(), tx, actor.ID, clientID, before, kind, selection)
 	})
 	switch {
 	case err == nil:
-		params := url.Values{"client": {strconv.FormatInt(clientID, 10)}, "before": {before.Format(time.DateOnly)}}
+		params := url.Values{"client": {strconv.FormatInt(clientID, 10)}, "before": {before.Format(time.DateOnly)}, "kind": {kind}}
 		http.Redirect(w, r, "/reports/retention?"+params.Encode(), http.StatusSeeOther)
 	case errors.Is(err, auth.ErrCredentials):
 		http.Error(w, "The administrator password or fresh authenticator code was invalid", http.StatusUnauthorized)
