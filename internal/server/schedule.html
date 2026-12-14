@@ -497,6 +497,7 @@
 <dt>{{if .HealthEnvironment}}HTTP result{{else}}Local staging HTTP result{{end}}</dt><dd>
 {{if eq .HealthResult.State "response"}}HTTP {{.HealthResult.HTTPStatus}}{{if .HealthResult.Passed}} · Available{{end}}{{with .HealthResult.Revision}} · Reported commit <code>{{.}}</code>{{end}}
 {{else if eq .HealthResult.State "no_response"}}No HTTP response
+{{else if .HealthResult.URLMismatch}}The saved site URL differs from the registered health endpoint
 {{else if eq .HealthResult.State "unconfigured"}}Broker endpoint is unconfigured
 {{else if eq .HealthResult.State "broker_error"}}The broker could not run the check
 {{else}}No HTTP result recorded{{end}}
