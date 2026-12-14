@@ -234,11 +234,15 @@ func writePlainCompletion(body *bytes.Buffer, report workflow.CompletionReport) 
 		if report.FilesystemSecurity == "limited" {
 			fmt.Fprintln(body, "Scan coverage was limited.")
 		}
+	} else {
+		fmt.Fprintln(body, "Filesystem malware scan coverage is unavailable in this report.")
 	}
 	if report.VisualComparisons == 1 {
 		fmt.Fprintln(body, "1 visual comparison passed.")
 	} else if report.VisualComparisons > 1 {
 		fmt.Fprintf(body, "%d visual comparisons passed.\n", report.VisualComparisons)
+	} else {
+		fmt.Fprintln(body, "Visual comparison coverage is unavailable in this report.")
 	}
 }
 

@@ -82,8 +82,8 @@
 <p>The production release was verified on <time datetime="{{.VerifiedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{.VerifiedAt.Format "Jan 2, 2006 15:04 MST"}}</time>.</p>
 {{if .StagingApprovalHTTPStatus}}<p>The public staging health endpoint returned HTTP {{.StagingApprovalHTTPStatus}} at approval.</p>{{end}}
 {{if .ProductionHTTPStatus}}<p>The production health endpoint returned HTTP {{.ProductionHTTPStatus}} during verification.</p>{{end}}
-{{if .FilesystemSecurity}}<p>The filesystem malware scan found no issues requiring review in the checks that ran.{{if eq .FilesystemSecurity "limited"}} Scan coverage was limited.{{end}}</p>{{end}}
-{{if .VisualComparisons}}<p>{{.VisualComparisons}} visual {{if eq .VisualComparisons 1}}comparison passed{{else}}comparisons passed{{end}}.</p>{{end}}
+{{if .FilesystemSecurity}}<p>The filesystem malware scan found no issues requiring review in the checks that ran.{{if eq .FilesystemSecurity "limited"}} Scan coverage was limited.{{end}}</p>{{else}}<p>Filesystem malware scan coverage is unavailable in this report.</p>{{end}}
+{{if .VisualComparisons}}<p>{{.VisualComparisons}} visual {{if eq .VisualComparisons 1}}comparison passed{{else}}comparisons passed{{end}}.</p>{{else}}<p>Visual comparison coverage is unavailable in this report.</p>{{end}}
 {{with .PreflightCoreVersion}}<p>WordPress version in the preflight production snapshot: {{.}}</p>{{end}}
 {{if or .CoreVersion .Themes .Plugins}}
 <h3>Versions in the verified release</h3>
