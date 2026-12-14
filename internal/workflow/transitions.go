@@ -8,6 +8,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"net/http"
 	"time"
 
 	"github.com/kpirnie/wp-maintainer/internal/inventory"
@@ -218,6 +219,18 @@ func (q *Queue) Transition(ctx context.Context, actorID, runID int64, action Con
 
 // ApproveVerified releases the gate for the exact successful attempt revalidated by the stage adapter.
 func (q *Queue) ApproveVerified(ctx context.Context, actorID, runID, attemptID int64) error {
+	return q.approveVerified(ctx, actorID, runID, attemptID, 0)
+}
+
+// ApproveLocalStaging releases the local gate and records the fresh HTTP status.
+func (q *Queue) ApproveLocalStaging(ctx context.Context, actorID, runID, attemptID int64, status int) error {
+	if status < http.StatusOK || status >= http.StatusMultipleChoices {
+		return ErrTransition
+	}
+	return q.approveVerified(ctx, actorID, runID, attemptID, status)
+}
+
+func (q *Queue) approveVerified(ctx context.Context, actorID, runID, attemptID int64, localStatus int) error {
 	tx, err := q.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -226,11 +239,13 @@ func (q *Queue) ApproveVerified(ctx context.Context, actorID, runID, attemptID i
 
 	var siteID int64
 	var step int
+	var stage string
 	err = tx.QueryRowContext(ctx, `
-		SELECT r.site_id, r.current_step FROM runs r JOIN run_attempts a
+		SELECT r.site_id, r.current_step, s.name FROM runs r JOIN run_attempts a
 			ON a.run_id = r.id AND a.step = r.current_step AND a.status = 'succeeded'
+		JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step AND s.approval_required = 1
 		WHERE r.id = ? AND a.id = ? AND r.status = 'paused' AND r.pause_reason = 'approval'`,
-		runID, attemptID).Scan(&siteID, &step)
+		runID, attemptID).Scan(&siteID, &step, &stage)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrTransition
 	}
@@ -240,11 +255,16 @@ func (q *Queue) ApproveVerified(ctx context.Context, actorID, runID, attemptID i
 	if err := authorize(ctx, tx, actorID, siteID); err != nil {
 		return err
 	}
+	if (stage == StagingHealth) != (localStatus != 0) {
+		return ErrTransition
+	}
 	now := time.Now().Unix()
 	if err := advance(ctx, tx, runID, step+1, false, now); err != nil {
 		return err
 	}
-	if err := event(ctx, tx, runID, actorID, attemptID, "run.approve", now); err != nil {
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO run_events (run_id, actor_id, event, attempt_id, occurred_at, local_staging_http_status)
+		VALUES (?, ?, 'run.approve', ?, ?, NULLIF(?, 0))`, runID, actorID, attemptID, now, localStatus); err != nil {
 		return err
 	}
 	return tx.Commit()

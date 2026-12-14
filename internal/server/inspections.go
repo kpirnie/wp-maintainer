@@ -167,7 +167,7 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Local staging must return a successful HTTP response before approval", http.StatusConflict)
 			return
 		}
-		err = s.inspections.ApproveVerified(r.Context(), actor.ID, runID, attemptID)
+		err = s.inspections.ApproveLocalStaging(r.Context(), actor.ID, runID, attemptID, result.Status)
 	case "approve-review":
 		runID, parseErr := strconv.ParseInt(r.PostForm.Get("run"), 10, 64)
 		if s.broker == nil || parseErr != nil || runID <= 0 {

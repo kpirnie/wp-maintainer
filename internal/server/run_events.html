@@ -20,7 +20,7 @@
 <tbody>
 {{range .Events}}<tr>
 <td><time datetime="{{.At.Format "2006-01-02T15:04:05Z07:00"}}">{{.At.Format "Jan 2, 2006 15:04:05"}}</time></td>
-<td>{{.Name}}{{if .RequestNumber}} · #{{.RequestNumber}}{{end}}</td><td>{{if .Stage}}{{.Stage}}{{else}}—{{end}}</td><td>{{if .Actor}}{{.Actor}}{{else}}—{{end}}</td>
+<td>{{.Name}}{{if .RequestNumber}} · #{{.RequestNumber}}{{end}}{{if .LocalHTTPStatus}} · HTTP {{.LocalHTTPStatus}}{{end}}</td><td>{{if .Stage}}{{.Stage}}{{else}}—{{end}}</td><td>{{if .Actor}}{{.Actor}}{{else}}—{{end}}</td>
 </tr>{{end}}
 </tbody>
 </table>
