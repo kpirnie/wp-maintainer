@@ -223,6 +223,9 @@ func writePlainCompletion(body *bytes.Buffer, report workflow.CompletionReport) 
 			fmt.Fprintf(body, "- %s %s\n", item.Slug, item.Version)
 		}
 	}
+	if report.StagingApprovalHTTPStatus != 0 {
+		fmt.Fprintf(body, "The public staging health endpoint returned HTTP %d at approval.\n", report.StagingApprovalHTTPStatus)
+	}
 	if report.ProductionHTTPStatus != 0 {
 		fmt.Fprintf(body, "The production health endpoint returned HTTP %d during verification.\n", report.ProductionHTTPStatus)
 	}
