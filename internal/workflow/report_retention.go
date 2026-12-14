@@ -17,20 +17,29 @@ import (
 // ReportRetentionPreview counts saved reports eligible for a selected retention cutoff.
 type ReportRetentionPreview struct {
 	Completed, Audits int
+	TextBytes         int64
 	Selection         string
 }
 
 const retentionSelection = `
-	SELECT 'completed' AS kind, report.run_id FROM completion_reports report
+	SELECT 'completed' AS kind, report.run_id,
+		octet_length(report.site_name) + octet_length(report.client_name) + octet_length(report.core_version)
+		+ octet_length(report.themes) + octet_length(report.plugins) + octet_length(report.filesystem_security)
+		+ octet_length(report.preflight_core_version) AS text_bytes
+		FROM completion_reports report
 		JOIN runs r ON r.id = report.run_id JOIN sites site ON site.id = report.site_id
 		WHERE r.status = 'completed' AND report.verified_at < ?1 AND (?2 = 0 OR site.client_id = ?2)
 	UNION ALL
-	SELECT 'audit', report.run_id FROM audit_reports report
+	SELECT 'audit', report.run_id,
+		octet_length(report.site_name) + octet_length(report.client_name) + octet_length(report.core_version)
+		+ octet_length(report.production_core_version) + octet_length(report.saved_run_status)
+		+ octet_length(report.no_change_scan_coverage)
+		FROM audit_reports report
 		JOIN runs r ON r.id = report.run_id JOIN sites site ON site.id = report.site_id
 		WHERE r.status IN ('cancelled', 'failed', 'completed') AND report.inspected_at < ?1 AND (?2 = 0 OR site.client_id = ?2)
 	ORDER BY kind, run_id`
 
-// PreviewReportRetention counts reports without modifying any saved data.
+// PreviewReportRetention counts reports and their saved text bytes without modifying any saved data.
 func (q *Queue) PreviewReportRetention(ctx context.Context, actorID, clientID int64, before time.Time) (ReportRetentionPreview, error) {
 	tx, err := q.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -58,11 +67,12 @@ func readRetentionSelection(ctx context.Context, tx *sql.Tx, actorID, clientID i
 	fmt.Fprintf(digest, "%d:%d\n", clientID, before.Unix())
 	for rows.Next() {
 		var kind string
-		var runID int64
-		if err := rows.Scan(&kind, &runID); err != nil {
+		var runID, textBytes int64
+		if err := rows.Scan(&kind, &runID, &textBytes); err != nil {
 			return ReportRetentionPreview{}, err
 		}
 		fmt.Fprintf(digest, "%s:%d\n", kind, runID)
+		preview.TextBytes += textBytes
 		if kind == "completed" {
 			preview.Completed++
 		} else {
