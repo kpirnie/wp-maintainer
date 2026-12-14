@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/kpirnie/wp-maintainer/internal/broker"
 	"github.com/kpirnie/wp-maintainer/internal/inventory"
 	"github.com/kpirnie/wp-maintainer/internal/wordpress"
 	"github.com/kpirnie/wp-maintainer/internal/workflow"
@@ -259,23 +260,28 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 			}
 			break
 		}
-		refs, verifyErr := s.broker.RemoteRefs(probe, site.ID, input.Workspace, input.Remote, input.Production, input.Staging, "", "")
-		if verifyErr != nil || !refs.Configured || refs.Failed {
-			http.Error(w, "The remote public staging branch could not be checked", http.StatusBadGateway)
-			return
-		}
-		if r.PostForm.Get("action") == "approve-staging" {
-			if refs.Staging != input.Commit {
-				http.Error(w, "Public staging must point to the published review commit before approval", http.StatusConflict)
-				return
-			}
-			result, probeErr := s.broker.CheckHealth(probe, site.ID, input.Workspace, "public", input.PublicStagingURL)
+		approvingStaging := r.PostForm.Get("action") == "approve-staging"
+		var result broker.HealthResult
+		if approvingStaging {
+			var probeErr error
+			result, probeErr = s.broker.CheckHealth(probe, site.ID, input.Workspace, "public", input.PublicStagingURL)
 			if probeErr != nil {
 				http.Error(w, "The public staging deployment could not be checked", http.StatusBadGateway)
 				return
 			}
 			if !result.Healthy || result.Revision != input.Commit {
 				http.Error(w, "Public staging must report the published review commit before approval", http.StatusConflict)
+				return
+			}
+		}
+		refs, verifyErr := s.broker.RemoteRefs(probe, site.ID, input.Workspace, input.Remote, input.Production, input.Staging, "", "")
+		if verifyErr != nil || !refs.Configured || refs.Failed {
+			http.Error(w, "The remote public staging branch could not be checked", http.StatusBadGateway)
+			return
+		}
+		if approvingStaging {
+			if refs.Staging != input.Commit {
+				http.Error(w, "Public staging must point to the published review commit before approval", http.StatusConflict)
 				return
 			}
 			err = s.inspections.ApproveReviewStaging(r.Context(), actor.ID, site.ID, runID, input.Commit, refs.Staging, result.Revision, result.Status)
