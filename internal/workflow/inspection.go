@@ -36,6 +36,7 @@ type Inspection struct {
 	ProductionRef, StagingRef, ProductionHead, StagingHead string
 	CoreVersion                                            string
 	Plugins, Themes                                        int
+	PluginVersions, ThemeVersions                          []InstalledVersion
 	Head, Branch, Upstream                                 string
 	Dirty, Detached, Unborn                                bool
 	Ahead, Behind                                          int
@@ -287,6 +288,14 @@ func (q *Queue) SaveInspection(ctx context.Context, attemptID int64, value Inspe
 	if err != nil {
 		return err
 	}
+	plugins, err := encodeInstalledVersions(value.PluginVersions)
+	if err != nil {
+		return err
+	}
+	themes, err := encodeInstalledVersions(value.ThemeVersions)
+	if err != nil {
+		return err
+	}
 	res, err := q.db.ExecContext(ctx, `
 		INSERT INTO staging_inspections (
 			attempt_id, core_version, plugin_count, theme_count, git_head, git_branch,
@@ -294,15 +303,15 @@ func (q *Queue) SaveInspection(ctx context.Context, attemptID int64, value Inspe
 			remote_state, production_ref, staging_ref, production_head, staging_head, staging_relation,
 			updates_branch, local_updates, remote_updates, preflight_blocked, git_operation_pending,
 			comparison_state, files_added, files_modified, files_removed, files_replaced, file_paths, file_report,
-			compared_staging_core, compared_production_core
+			compared_staging_core, compared_production_core, plugin_versions, theme_versions
 		)
-		SELECT a.id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+		SELECT a.id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
 		FROM run_attempts a JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
 		WHERE a.id = ? AND a.status = 'running' AND s.name IN (?, ?)`,
 		value.CoreVersion, value.Plugins, value.Themes, value.Head, value.Branch, value.Dirty, value.Detached,
 		value.Unborn, value.Upstream, value.Ahead, value.Behind, value.HasCounts, value.Failure, value.RemoteState, value.ProductionRef, value.StagingRef, value.ProductionHead, value.StagingHead, value.StagingRelation, value.UpdatesBranch, value.LocalUpdates, value.RemoteUpdates, value.BlocksMaintenance(), value.OperationPending,
 		value.ComparisonState, value.FilesAdded, value.FilesModified, value.FilesRemoved, value.FilesReplaced, string(paths), []byte(value.FileReport),
-		value.ComparedStagingCore, value.ComparedProductionCore, attemptID, StagingInspection, MaintenancePreflight)
+		value.ComparedStagingCore, value.ComparedProductionCore, plugins, themes, attemptID, StagingInspection, MaintenancePreflight)
 	if err != nil {
 		return err
 	}

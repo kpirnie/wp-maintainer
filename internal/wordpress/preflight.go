@@ -28,6 +28,7 @@ func InspectionExecutor(queue *workflow.Queue, execution *broker.Client, siteRoo
 				log.Printf("staging inspection for site %d could not read the WordPress inventory", attempt.SiteID)
 			} else {
 				result.CoreVersion, result.Plugins, result.Themes = installed.CoreVersion, len(installed.Plugins), len(installed.Themes)
+				result.PluginVersions, result.ThemeVersions = installedVersions(installed.Plugins), installedVersions(installed.Themes)
 				state, err := execution.Preflight(stageCtx, attempt.SiteID, attempt.Workspace)
 				if err != nil {
 					result.Failure = "git"
@@ -68,6 +69,14 @@ func InspectionExecutor(queue *workflow.Queue, execution *broker.Client, siteRoo
 			return workflow.Succeeded
 		},
 	}
+}
+
+func installedVersions(components []Component) []workflow.InstalledVersion {
+	versions := make([]workflow.InstalledVersion, 0, len(components))
+	for _, component := range components {
+		versions = append(versions, workflow.InstalledVersion{Name: component.Name, Version: component.Version})
+	}
+	return versions
 }
 
 func checkRemoteRefs(ctx context.Context, queue *workflow.Queue, execution *broker.Client, attempt workflow.Attempt, result *workflow.Inspection) {

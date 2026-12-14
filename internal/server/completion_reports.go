@@ -265,6 +265,26 @@ func writePlainAudit(body *bytes.Buffer, audit workflow.AuditReport) {
 	if audit.ScheduledDate != "" {
 		fmt.Fprintf(body, "Scheduled maintenance date: %s\n", audit.ScheduledDate)
 	}
+	for _, group := range []struct {
+		name     string
+		total    int
+		versions []workflow.InstalledVersion
+	}{{"Plugin versions", audit.Plugins, audit.PluginVersions}, {"Theme versions", audit.Themes, audit.ThemeVersions}} {
+		if len(group.versions) == 0 {
+			continue
+		}
+		fmt.Fprintln(body, group.name)
+		for _, component := range group.versions {
+			version := component.Version
+			if version == "" {
+				version = "version unavailable"
+			}
+			fmt.Fprintf(body, "- %s · %s\n", component.Name, version)
+		}
+		if omitted := group.total - len(group.versions); omitted > 0 {
+			fmt.Fprintf(body, "%d entries omitted from the saved version list.\n", omitted)
+		}
+	}
 	if audit.SavedRunStatus != "" {
 		fmt.Fprintf(body, "Run status when audit was saved: %s\n", audit.SavedRunStatus)
 	}

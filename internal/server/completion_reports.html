@@ -110,6 +110,10 @@
 <dt>Installed plugins</dt><dd>{{.Plugins}}</dd>
 <dt>Installed themes</dt><dd>{{.Themes}}</dd>
 </dl>
+{{with .PluginVersions}}<h4>Plugin versions</h4><ul>{{range .}}<li>{{.Name}} · {{if .Version}}{{.Version}}{{else}}version unavailable{{end}}</li>{{end}}</ul>
+{{if lt (len .) $.Plugins}}<p>Showing {{len .}} of {{$.Plugins}} plugin entries.</p>{{end}}{{end}}
+{{with .ThemeVersions}}<h4>Theme versions</h4><ul>{{range .}}<li>{{.Name}} · {{if .Version}}{{.Version}}{{else}}version unavailable{{end}}</li>{{end}}</ul>
+{{if lt (len .) $.Themes}}<p>Showing {{len .}} of {{$.Themes}} theme entries.</p>{{end}}{{end}}
 {{if .HasComparison}}
 <p><strong>Managed files compared with the production snapshot</strong></p>
 {{with .ProductionCoreVersion}}<p>WordPress version in the production snapshot: {{.}}</p>{{end}}
