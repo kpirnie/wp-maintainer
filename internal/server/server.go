@@ -164,6 +164,7 @@ func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Se
 	mux.HandleFunc("GET /sites/{id}/inspection/{run}/updates-bundle", s.updatesBundleDownload)
 	mux.HandleFunc("GET /sites/{id}/inspection/{run}/bundle", s.stagingBundleDownload)
 	mux.HandleFunc("GET /sites/{id}/inspection/{run}/files", s.inspectionFileReport)
+	mux.HandleFunc("GET /sites/{id}/run-status", s.siteRunStatus)
 	mux.HandleFunc("GET /sites/{id}/inspection/{run}/events", s.runEvents)
 	mux.HandleFunc("GET /sites/{id}/inspection/{run}/visual-report", s.visualReport)
 	mux.HandleFunc("GET /sites/{id}/inspection/{run}/scan-evidence", s.malwareScanEvidence)

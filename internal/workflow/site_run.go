@@ -14,7 +14,8 @@ import (
 
 // SiteRunSummary is the public status of a site's active or most recent run.
 type SiteRunSummary struct {
-	State, Stage string
+	State string `json:"state"`
+	Stage string `json:"stage,omitempty"`
 }
 
 // SiteRunStatus reads public run status within the actor's current site scope.
