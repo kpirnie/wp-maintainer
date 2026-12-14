@@ -28,6 +28,8 @@ type calendarListPage struct {
 	Sites               []inventory.Site
 	Clients             []inventory.Client
 	Runs                []inventory.CalendarRun
+	Forecasts           []calendarForecast
+	MoreForecasts       bool
 	Next                *inventory.CalendarRun
 	HasCursor           bool
 }
@@ -36,6 +38,7 @@ type calendarDay struct {
 	Date    string
 	Number  int
 	Outside bool
+	Planned int
 	Count   inventory.CalendarDateCount
 }
 
@@ -59,7 +62,7 @@ func (s *server) maintenanceCalendar(w http.ResponseWriter, r *http.Request) {
 	if page.View == "list" {
 		page.From, page.Through = values.Get("from"), values.Get("through")
 		if page.From == "" && page.Through == "" {
-			page.From, page.Through = today.AddDate(0, 0, -29).Format(time.DateOnly), today.Format(time.DateOnly)
+			page.From, page.Through = today.AddDate(0, 0, -14).Format(time.DateOnly), today.AddDate(0, 0, 14).Format(time.DateOnly)
 		}
 		var fromErr, throughErr error
 		from, fromErr = time.Parse(time.DateOnly, page.From)
@@ -69,6 +72,9 @@ func (s *server) maintenanceCalendar(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		page.Date = page.Through
+		if current := today.Format(time.DateOnly); current >= page.From && current <= page.Through {
+			page.Date = current
+		}
 	} else {
 		anchor := today
 		if raw := values.Get("date"); raw != "" {
@@ -124,7 +130,13 @@ func (s *server) maintenanceCalendar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sort.Slice(page.Clients, func(i, j int) bool { return page.Clients[i].Name < page.Clients[j].Name })
+	forecasts, err := s.calendarForecasts(r.Context(), actor.ID, &page, today, from, through)
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
 	if page.View == "list" {
+		page.listForecasts(forecasts)
 		var beforeRun int64
 		beforeDate, rawRun := values.Get("before_date"), values.Get("before_run")
 		if beforeDate != "" || rawRun != "" {
@@ -144,7 +156,7 @@ func (s *server) maintenanceCalendar(w http.ResponseWriter, r *http.Request) {
 	} else {
 		var counts []inventory.CalendarDateCount
 		counts, err = s.inventory.CalendarCounts(r.Context(), actor.ID, page.SiteID, page.ClientID, page.From, page.Through)
-		page.buildGrid(from, through, counts)
+		page.buildGrid(from, through, counts, forecasts)
 	}
 	if err != nil {
 		s.internalError(w, err)
@@ -182,10 +194,14 @@ func (p *calendarListPage) setPeriod(anchor time.Time) (time.Time, time.Time) {
 	return from, through
 }
 
-func (p *calendarListPage) buildGrid(from, through time.Time, counts []inventory.CalendarDateCount) {
+func (p *calendarListPage) buildGrid(from, through time.Time, counts []inventory.CalendarDateCount, forecasts []calendarForecast) {
 	byDate := make(map[string]inventory.CalendarDateCount, len(counts))
 	for _, count := range counts {
 		byDate[count.Date] = count
+	}
+	planned := make(map[string]int)
+	for _, occurrence := range forecasts {
+		planned[occurrence.Date]++
 	}
 	last := startOfWeek(through).AddDate(0, 0, 6)
 	for day := startOfWeek(from); !day.After(last); day = day.AddDate(0, 0, 1) {
@@ -195,7 +211,7 @@ func (p *calendarListPage) buildGrid(from, through time.Time, counts []inventory
 		date := day.Format(time.DateOnly)
 		week := len(p.Weeks) - 1
 		p.Weeks[week] = append(p.Weeks[week], calendarDay{
-			Date: date, Number: day.Day(), Outside: day.Before(from) || day.After(through), Count: byDate[date],
+			Date: date, Number: day.Day(), Outside: day.Before(from) || day.After(through), Count: byDate[date], Planned: planned[date],
 		})
 	}
 }
