@@ -46,3 +46,51 @@ document.querySelectorAll("[data-request-template-preview]").forEach((preview) =
   update();
   preview.hidden = false;
 });
+
+document.querySelectorAll("[data-run-status-url]").forEach((panel) => {
+  const state = panel.querySelector("[data-run-state]");
+  const stage = panel.querySelector("[data-run-stage]");
+  const stageLabel = panel.querySelector("[data-run-stage-label]");
+  const message = panel.querySelector("[data-run-status-message]");
+  let timer;
+  let loading = false;
+  let stopped = false;
+  const updateStatus = (run) => {
+    const label = run?.state || "No maintenance runs recorded";
+    if (state.textContent !== label) state.textContent = label;
+    state.dataset.state = run?.state || "";
+    stage.textContent = run?.stage || "";
+    stage.hidden = stageLabel.hidden = !run?.stage;
+  };
+  const showMessage = (text) => {
+    if (message.textContent !== text) message.textContent = text;
+    message.hidden = !text;
+  };
+  const refresh = async () => {
+    if (document.hidden || loading || stopped) return;
+    loading = true;
+    try {
+      const response = await fetch(panel.dataset.runStatusUrl, { cache: "no-store", credentials: "same-origin" });
+      if (response.status === 401 || response.status === 404) {
+        stopped = true;
+        updateStatus({ state: "Unavailable" });
+        showMessage(response.status === 401 ? "Sign in to refresh status." : "This site’s status is no longer available.");
+      } else if (response.ok) {
+        updateStatus(await response.json());
+        showMessage("");
+      } else {
+        showMessage("Could not refresh status.");
+      }
+    } catch {
+      showMessage("Could not refresh status.");
+    } finally {
+      loading = false;
+      if (!document.hidden && !stopped) timer = window.setTimeout(refresh, 5000);
+    }
+  };
+  document.addEventListener("visibilitychange", () => {
+    window.clearTimeout(timer);
+    if (!document.hidden) void refresh();
+  });
+  if (!document.hidden) timer = window.setTimeout(refresh, 5000);
+});

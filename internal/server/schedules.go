@@ -35,6 +35,7 @@ type schedulePage struct {
 	InspectionBroker  bool
 	ReportsEnabled    bool
 	RunStatus         *workflow.SiteRunSummary
+	RunStatusPath     string
 	PlanningIssue     workflow.ScheduledPlanningIssue
 	Title             string
 	Path              string
@@ -94,6 +95,7 @@ func (s *server) calendar(w http.ResponseWriter, r *http.Request) {
 			page.ReportsEnabled = s.inspections != nil
 			if !site.CanManage && s.inspections != nil && r.Method == http.MethodGet {
 				page.RunStatus, err = s.inspections.SiteRunStatus(r.Context(), actor.ID, id)
+				page.RunStatusPath = detailPath("sites", id) + "/run-status"
 			}
 			if site.CanManage {
 				var effective schedule.Effective
@@ -237,6 +239,10 @@ func (s *server) calendar(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			page.Draft = &draft
+		}
+		if page.RunStatusPath != "" {
+			policy := w.Header().Get("Content-Security-Policy")
+			w.Header().Set("Content-Security-Policy", policy+"; connect-src "+s.requestOrigin(r.Host)+page.RunStatusPath)
 		}
 		s.renderSchedule(w, r, http.StatusOK, page)
 		return
