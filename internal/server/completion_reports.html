@@ -91,7 +91,7 @@
 {{if .VisualComparisons}}<p>{{.VisualComparisons}} visual {{if eq .VisualComparisons 1}}comparison passed{{else}}comparisons passed{{end}}.</p>{{else}}<p>Visual comparison coverage is unavailable in this report.</p>{{end}}
 {{with .PreflightCoreVersion}}<p>WordPress version in the preflight production snapshot: {{.}}</p>{{end}}
 {{if or .CoreVersion .Themes .Plugins}}
-<h3>Versions in the verified release</h3>
+<h3>Release packages</h3>
 {{if .CoreVersion}}<p>WordPress {{.CoreVersion}}</p>{{with .CoreChangedPaths}}<p>Changed paths in core bundle: {{.}}</p>{{end}}{{end}}
 {{with .Themes}}<h4>Themes</h4>{{with $.ThemeChangedPaths}}<p>Changed paths in theme bundle: {{.}}</p>{{end}}<ul>{{range .}}<li>{{.Slug}} {{.Version}}{{with .PreflightVersion}} (preflight staging: {{.}}){{end}}</li>{{end}}</ul>{{end}}
 {{with .Plugins}}<h4>Plugins</h4>{{with $.PluginChangedPaths}}<p>Changed paths in plugin bundle: {{.}}</p>{{end}}<ul>{{range .}}<li>{{.Slug}} {{.Version}}{{with .PreflightVersion}} (preflight staging: {{.}}){{end}}</li>{{end}}</ul>{{end}}

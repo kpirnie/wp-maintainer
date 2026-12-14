@@ -214,6 +214,9 @@ func writePlainCompletion(body *bytes.Buffer, report workflow.CompletionReport) 
 	if report.PreflightCoreVersion != "" {
 		fmt.Fprintf(body, "WordPress version in the preflight production snapshot: %s\n", report.PreflightCoreVersion)
 	}
+	if report.CoreVersion != "" || len(report.Themes) > 0 || len(report.Plugins) > 0 {
+		fmt.Fprintln(body, "Release packages")
+	}
 	if report.CoreVersion != "" {
 		fmt.Fprintf(body, "WordPress %s\n", report.CoreVersion)
 		if report.CoreChangedPaths != nil {
