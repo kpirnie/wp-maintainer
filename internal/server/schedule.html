@@ -45,11 +45,21 @@
 </header>
 <dl class="profile">
 <dt>Schedule</dt><dd>{{if eq .Mode "inherit"}}Inherited from client{{else if eq .Mode "on"}}Custom{{else}}Off{{end}}</dd>
-<dt>Next occurrence</dt><dd>{{if .Next}}<time datetime="{{.Next}}">{{.Next}}</time> (UTC){{else}}None scheduled{{end}}</dd>
+{{if not .Upcoming}}<dt>Next occurrence</dt><dd>None scheduled</dd>{{end}}
 {{if .PlanningIssue.Date}}
 <dt>Unbooked occurrence</dt><dd><time datetime="{{.PlanningIssue.Date}}">{{.PlanningIssue.Date}}</time> · {{if eq .PlanningIssue.State "unconfigured"}}Review setup is incomplete in the execution broker{{else}}The execution broker could not plan the review{{end}}</dd>
 {{end}}
 </dl>
+{{with .Upcoming}}
+<table>
+<caption>Upcoming maintenance</caption>
+<thead><tr><th scope="col">Scheduled date ({{$.ScheduleZone}})</th><th scope="col">Due time (UTC)</th></tr></thead>
+<tbody>{{range .}}<tr>
+<td><time datetime="{{.Date}}">{{.Date}}</time></td>
+<td><time datetime="{{.Due.Format "2006-01-02T15:04:05Z07:00"}}">{{.Due.Format "Jan 2, 2006 15:04"}}</time></td>
+</tr>{{end}}</tbody>
+</table>
+{{end}}
 </section>
 {{end}}
 

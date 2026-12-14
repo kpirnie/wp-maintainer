@@ -42,7 +42,8 @@ type schedulePage struct {
 	Mode              string
 	Site              bool
 	Spec              schedule.Spec
-	Next              string
+	Upcoming          []schedule.Occurrence
+	ScheduleZone      string
 	Message           string
 	Archived          bool
 	Controls          statusControls
@@ -203,8 +204,17 @@ func (s *server) calendar(w http.ResponseWriter, r *http.Request) {
 			s.internalError(w, err)
 			return
 		}
-		if next, ok := rule.Next(time.Now()); ok && maintenanceEnabled {
-			page.Next = next.Due.Format(time.RFC3339)
+		if maintenanceEnabled {
+			page.ScheduleZone = effective.Spec.TimeZone
+			after := time.Now()
+			for range 5 {
+				next, ok := rule.Next(after)
+				if !ok {
+					break
+				}
+				page.Upcoming = append(page.Upcoming, next)
+				after = next.Due
+			}
 		}
 	}
 	if r.Method == http.MethodGet {
@@ -230,7 +240,7 @@ func (s *server) calendar(w http.ResponseWriter, r *http.Request) {
 		spec := schedule.Spec{FirstDate: r.PostForm.Get("first_date"), LocalTime: r.PostForm.Get("local_time"),
 			TimeZone: r.PostForm.Get("time_zone"), Frequency: schedule.Frequency(r.PostForm.Get("frequency")), Interval: interval}
 		if _, err := schedule.New(spec); err != nil {
-			page.Mode, page.Spec, page.Next = mode, spec, ""
+			page.Mode, page.Spec, page.Upcoming = mode, spec, nil
 			page.Message = "Enter a valid date, local time, IANA time zone, frequency, and interval."
 			s.renderSchedule(w, r, http.StatusBadRequest, page)
 			return
