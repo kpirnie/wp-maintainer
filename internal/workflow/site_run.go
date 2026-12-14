@@ -6,8 +6,6 @@ package workflow
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 
 	"github.com/kpirnie/wp-maintainer/internal/inventory"
 )
@@ -20,27 +18,9 @@ type SiteRunSummary struct {
 
 // SiteRunStatus reads public run status within the actor's current site scope.
 func (q *Queue) SiteRunStatus(ctx context.Context, actorID, siteID int64) (*SiteRunSummary, error) {
-	tx, err := q.db.BeginTx(ctx, nil)
-	if err != nil {
+	state, stage, err := inventory.ReadSiteRunState(ctx, q.db, actorID, siteID)
+	if err != nil || state == "" {
 		return nil, err
 	}
-	defer tx.Rollback()
-	if err := inventory.RequireSiteAccess(ctx, tx, actorID, siteID); err != nil {
-		return nil, err
-	}
-	var summary SiteRunSummary
-	var stage string
-	err = tx.QueryRowContext(ctx, `
-		SELECT r.status, COALESCE(step.name, '')
-		FROM runs r LEFT JOIN run_steps step ON step.run_id = r.id AND step.position = r.current_step
-		WHERE r.site_id = ?
-		ORDER BY r.status IN `+active+` DESC, r.id DESC LIMIT 1`, siteID).Scan(&summary.State, &stage)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, tx.Commit()
-	}
-	if err != nil {
-		return nil, err
-	}
-	summary.Stage = inspectionStageLabels[stage]
-	return &summary, tx.Commit()
+	return &SiteRunSummary{State: state, Stage: inspectionStageLabels[stage]}, nil
 }
