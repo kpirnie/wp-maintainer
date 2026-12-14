@@ -500,23 +500,34 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 
 func readInspection(ctx context.Context, tx *sql.Tx, attempt int64) (*Inspection, error) {
 	var i Inspection
-	var paths string
+	var paths, registeredPlugins, registeredThemes string
 	err := tx.QueryRowContext(ctx, `
 		SELECT core_version,plugin_count,theme_count,git_head,git_branch,git_dirty,git_detached,
 			git_unborn,git_upstream,git_ahead,git_behind,git_has_counts,failure,
 			remote_state,production_ref,staging_ref,production_head,staging_head,staging_relation,
 			updates_branch,local_updates,remote_updates,git_operation_pending,
-			comparison_state,files_added,files_modified,files_removed,files_replaced,file_paths,file_report IS NOT NULL,compared_staging_core,compared_production_core
+			comparison_state,files_added,files_modified,files_removed,files_replaced,file_paths,file_report IS NOT NULL,
+			compared_staging_core,compared_production_core,registered_core_version,
+			(SELECT json_group_array(json(value)) FROM json_each(plugin_versions)
+				WHERE json_extract(value, '$.registered_version') <> ''),
+			(SELECT json_group_array(json(value)) FROM json_each(theme_versions)
+				WHERE json_extract(value, '$.registered_version') <> '')
 		FROM staging_inspections WHERE attempt_id = ?`, attempt).
 		Scan(&i.CoreVersion, &i.Plugins, &i.Themes, &i.Head, &i.Branch, &i.Dirty, &i.Detached,
 			&i.Unborn, &i.Upstream, &i.Ahead, &i.Behind, &i.HasCounts, &i.Failure,
 			&i.RemoteState, &i.ProductionRef, &i.StagingRef, &i.ProductionHead, &i.StagingHead, &i.StagingRelation, &i.UpdatesBranch, &i.LocalUpdates, &i.RemoteUpdates, &i.OperationPending,
 			&i.ComparisonState, &i.FilesAdded, &i.FilesModified, &i.FilesRemoved, &i.FilesReplaced, &paths, &i.HasFileReport,
-			&i.ComparedStagingCore, &i.ComparedProductionCore)
+			&i.ComparedStagingCore, &i.ComparedProductionCore, &i.RegisteredCoreVersion, &registeredPlugins, &registeredThemes)
 	if err != nil {
 		return nil, err
 	}
 	if err := json.Unmarshal([]byte(paths), &i.FilePaths); err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal([]byte(registeredPlugins), &i.PluginVersions); err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal([]byte(registeredThemes), &i.ThemeVersions); err != nil {
 		return nil, err
 	}
 	return &i, nil
