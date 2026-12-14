@@ -255,6 +255,12 @@ func writePlainAudit(body *bytes.Buffer, audit workflow.AuditReport) {
 	if audit.NoManagedChanges {
 		fmt.Fprintln(body, "The prepared updates had no net changes to managed files.")
 	}
+	if audit.NoChangeScanCoverage != "" {
+		fmt.Fprintln(body, "The filesystem malware scan found no issues requiring review in the checks that ran.")
+		if audit.NoChangeScanCoverage == "limited" {
+			fmt.Fprintln(body, "Scan coverage was limited.")
+		}
+	}
 	if audit.HasComparison {
 		fmt.Fprintln(body, "Managed files compared with the production snapshot")
 		if audit.ProductionCoreVersion != "" {
@@ -263,7 +269,7 @@ func writePlainAudit(body *bytes.Buffer, audit workflow.AuditReport) {
 		fmt.Fprintf(body, "Added in production: %d\nModified in production: %d\nRemoved in production: %d\nReplaced in production: %d\n",
 			audit.FilesAdded, audit.FilesModified, audit.FilesRemoved, audit.FilesReplaced)
 	} else {
-		fmt.Fprintln(body, "This audit contains staging inventory only. No production file comparison was recorded.")
+		fmt.Fprintln(body, "No production file comparison was recorded.")
 	}
 }
 

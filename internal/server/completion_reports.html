@@ -97,6 +97,7 @@
 <p>Inventory observed on <time datetime="{{.InspectedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{.InspectedAt.Format "Jan 2, 2006 15:04 MST"}}</time>.</p>
 {{with .SavedRunStatus}}<p>Run status when audit was saved: {{.}}</p>{{end}}
 {{if .NoManagedChanges}}<p>The prepared updates had no net changes to managed files.</p>{{end}}
+{{if .NoChangeScanCoverage}}<p>The filesystem malware scan found no issues requiring review in the checks that ran.{{if eq .NoChangeScanCoverage "limited"}} Scan coverage was limited.{{end}}</p>{{end}}
 <p><strong>Staging inventory</strong></p>
 <dl class="profile">
 <dt>WordPress</dt><dd>{{.CoreVersion}}</dd>
@@ -113,6 +114,6 @@
 <dt>Replaced in production</dt><dd>{{.FilesReplaced}}</dd>
 </dl>
 {{else}}
-<p>This audit contains staging inventory only. No production file comparison was recorded.</p>
+<p>No production file comparison was recorded.</p>
 {{end}}
 {{end}}

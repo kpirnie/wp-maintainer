@@ -16,6 +16,7 @@ type AuditReport struct {
 	RunID                                                  int64
 	SiteName, ClientName, CoreVersion                      string
 	ProductionCoreVersion, SavedRunStatus                  string
+	NoChangeScanCoverage                                   string
 	InspectedAt                                            time.Time
 	Plugins, Themes                                        int
 	HasComparison, NoManagedChanges                        bool
@@ -34,19 +35,27 @@ func (q *Queue) GenerateAuditReport(ctx context.Context, actorID, siteID, runID 
 	}
 	result, err := tx.ExecContext(ctx, `
 		INSERT INTO audit_reports (run_id, site_id, site_name, client_name, inspected_at, core_version,
-			plugin_count, theme_count, comparison_recorded, files_added, files_modified, files_removed, files_replaced, production_core_version, no_managed_changes, saved_run_status)
+			plugin_count, theme_count, comparison_recorded, files_added, files_modified, files_removed, files_replaced, production_core_version, no_managed_changes, saved_run_status, no_change_scan_coverage)
 		SELECT r.id, site.id, site.name, client.name, a.ended_at, i.core_version, i.plugin_count, i.theme_count,
 			i.comparison_state = 'compared', i.files_added, i.files_modified, i.files_removed, i.files_replaced,
 			CASE WHEN i.comparison_state = 'compared' THEN i.compared_production_core ELSE '' END,
-			r.status = 'completed' AND EXISTS (SELECT 1 FROM assembled_updates bundle
-				WHERE bundle.run_id = r.id AND bundle.changed_paths = 0), r.status
+			bundle.run_id IS NOT NULL, r.status,
+			COALESCE((SELECT CASE json_extract(m.summary, '$.Execution')
+				WHEN 'complete' THEN 'complete' WHEN 'limited' THEN 'limited' ELSE '' END
+				FROM run_steps scan JOIN run_attempts checked ON checked.run_id = scan.run_id AND checked.step = scan.position
+				JOIN malware_checks m ON m.attempt_id = checked.id AND m.passed = 1
+				WHERE scan.run_id = r.id AND scan.name = ? AND checked.status = 'succeeded'
+					AND json_extract(m.summary, '$.PreparedUpdates') = 1
+					AND json_extract(m.summary, '$.PreparedCommit') = bundle.staging_base
+				ORDER BY checked.id DESC LIMIT 1), '')
 		FROM runs r JOIN sites site ON site.id = r.site_id JOIN clients client ON client.id = site.client_id
 		JOIN run_steps step ON step.run_id = r.id AND step.position = 0 AND step.name IN (?, ?)
 		JOIN run_attempts a ON a.run_id = r.id AND a.step = 0 AND a.status IN ('succeeded', 'failed')
 		JOIN staging_inspections i ON i.attempt_id = a.id AND i.core_version <> ''
+		LEFT JOIN assembled_updates bundle ON bundle.run_id = r.id AND r.status = 'completed' AND bundle.changed_paths = 0
 		WHERE r.id = ? AND r.site_id = ? AND r.status IN ('paused', 'cancelled', 'failed', 'completed') AND a.ended_at IS NOT NULL
 		ORDER BY a.id DESC LIMIT 1
-		ON CONFLICT(run_id) DO NOTHING`, StagingInspection, MaintenancePreflight, runID, siteID)
+		ON CONFLICT(run_id) DO NOTHING`, PostUpdateScan, StagingInspection, MaintenancePreflight, runID, siteID)
 	if err != nil {
 		return err
 	}
@@ -82,7 +91,7 @@ func (q *Queue) AuditReport(ctx context.Context, actorID, siteID, runID int64) (
 	}
 	report, err := readAuditReport(tx.QueryRowContext(ctx, `
 		SELECT run_id, site_name, client_name, inspected_at, core_version, plugin_count, theme_count,
-			comparison_recorded, files_added, files_modified, files_removed, files_replaced, production_core_version, no_managed_changes, saved_run_status
+			comparison_recorded, files_added, files_modified, files_removed, files_replaced, production_core_version, no_managed_changes, saved_run_status, no_change_scan_coverage
 		FROM audit_reports WHERE run_id = ? AND site_id = ?`, runID, siteID))
 	if err != nil {
 		return AuditReport{}, err
@@ -94,7 +103,7 @@ func readAuditReport(row interface{ Scan(...any) error }) (AuditReport, error) {
 	var report AuditReport
 	var inspected int64
 	err := row.Scan(&report.RunID, &report.SiteName, &report.ClientName, &inspected, &report.CoreVersion,
-		&report.Plugins, &report.Themes, &report.HasComparison, &report.FilesAdded, &report.FilesModified, &report.FilesRemoved, &report.FilesReplaced, &report.ProductionCoreVersion, &report.NoManagedChanges, &report.SavedRunStatus)
+		&report.Plugins, &report.Themes, &report.HasComparison, &report.FilesAdded, &report.FilesModified, &report.FilesRemoved, &report.FilesReplaced, &report.ProductionCoreVersion, &report.NoManagedChanges, &report.SavedRunStatus, &report.NoChangeScanCoverage)
 	if err != nil {
 		return AuditReport{}, err
 	}
