@@ -6,16 +6,12 @@ package wordpress
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
 	"github.com/kpirnie/wp-maintainer/internal/broker"
 	"github.com/kpirnie/wp-maintainer/internal/workflow"
 )
-
-// ErrPreparationUnconfigured indicates that a site lacks a required broker registration.
-var ErrPreparationUnconfigured = errors.New("maintenance preparation is unconfigured")
 
 // PreparationPlan builds the same staged plan for manual and scheduled preparation.
 func PreparationPlan(ctx context.Context, execution *broker.Client, siteID int64, workspace, prefix, action string, requireLocalApproval bool) ([]workflow.Step, error) {
@@ -31,7 +27,7 @@ func PreparationPlan(ctx context.Context, execution *broker.Client, siteID int64
 		return nil, fmt.Errorf("could not check production sync configuration: %w", err)
 	}
 	if !ready {
-		return nil, fmt.Errorf("register the production snapshot, Git remote, and artifact directory: %w", ErrPreparationUnconfigured)
+		return nil, workflow.MissingSyncSetup
 	}
 
 	switch action {
@@ -47,7 +43,7 @@ func PreparationPlan(ctx context.Context, execution *broker.Client, siteID int64
 			return nil, fmt.Errorf("could not check review publishing configuration: %w", err)
 		}
 		if !allowed {
-			return nil, fmt.Errorf("enable review publishing for the site's updates prefix: %w", ErrPreparationUnconfigured)
+			return nil, workflow.MissingReviewSetup
 		}
 		if requireLocalApproval {
 			steps = append(steps, workflow.Step{Name: workflow.StagingHealth, ApprovalRequired: true})
@@ -70,7 +66,7 @@ func PreparationPlan(ctx context.Context, execution *broker.Client, siteID int64
 	}
 	if action == "prepare-core" {
 		if len(steps) == beforeUpdates {
-			return nil, fmt.Errorf("register a WordPress core package: %w", ErrPreparationUnconfigured)
+			return nil, workflow.MissingCorePackage
 		}
 		return steps, nil
 	}
@@ -87,7 +83,7 @@ func PreparationPlan(ctx context.Context, execution *broker.Client, siteID int64
 		}
 	}
 	if len(steps) == beforeUpdates {
-		return nil, fmt.Errorf("register at least one WordPress update package: %w", ErrPreparationUnconfigured)
+		return nil, workflow.MissingUpdatePackages
 	}
 	review := action == "prepare-review"
 	if review || action == "prepare-packages-scan" {

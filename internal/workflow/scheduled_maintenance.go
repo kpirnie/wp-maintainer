@@ -17,6 +17,31 @@ import (
 // ErrScheduleChanged indicates that the occurrence changed while it was being booked.
 var ErrScheduleChanged = errors.New("scheduled occurrence changed before booking")
 
+// MissingPreparation identifies a broker setup requirement without exposing its configuration.
+type MissingPreparation string
+
+const (
+	MissingSyncSetup      MissingPreparation = "sync_setup"
+	MissingReviewSetup    MissingPreparation = "review_setup"
+	MissingCorePackage    MissingPreparation = "core_package"
+	MissingUpdatePackages MissingPreparation = "update_packages"
+)
+
+func (reason MissingPreparation) Error() string {
+	switch reason {
+	case MissingSyncSetup:
+		return "Register the production snapshot, Git remote, and artifact directory in the execution broker."
+	case MissingReviewSetup:
+		return "Enable review publishing for the site's updates prefix in the execution broker."
+	case MissingCorePackage:
+		return "Register a WordPress core package in the execution broker."
+	case MissingUpdatePackages:
+		return "Register at least one WordPress update package in the execution broker."
+	default:
+		return "Review setup is incomplete in the execution broker."
+	}
+}
+
 // ScheduledPlanner selects stages for one due site. An empty plan leaves its occurrence unbooked.
 type ScheduledPlanner func(context.Context, schedule.Candidate) ([]Step, error)
 
@@ -53,11 +78,12 @@ func (q *Queue) BookScheduledMaintenance(ctx context.Context, calendars *schedul
 				}
 				if err != nil || len(steps) == 0 {
 					state := "unconfigured"
-					if err != nil {
+					var reason MissingPreparation
+					if err != nil && !errors.As(err, &reason) {
 						state = "unavailable"
 						log.Printf("plan scheduled maintenance for site %d: %v", candidate.SiteID, err)
 					}
-					if err := q.saveScheduledPlanningIssue(ctx, candidate, now, state); err != nil {
+					if err := q.saveScheduledPlanningIssue(ctx, candidate, now, state, reason); err != nil {
 						log.Printf("record scheduled planning issue for site %d: %v", candidate.SiteID, err)
 					}
 					continue
@@ -85,22 +111,23 @@ func (q *Queue) BookScheduledMaintenance(ctx context.Context, calendars *schedul
 	}
 }
 
-func (q *Queue) saveScheduledPlanningIssue(ctx context.Context, candidate schedule.Candidate, now time.Time, state string) error {
+func (q *Queue) saveScheduledPlanningIssue(ctx context.Context, candidate schedule.Candidate, now time.Time, state string, reason MissingPreparation) error {
 	_, err := q.db.ExecContext(ctx, `
 		INSERT INTO scheduled_planning_issues
-			(site_id, configuration_revision, scheduled_date, due_at, observed_at, state)
-		VALUES (?, ?, ?, ?, ?, ?)
+			(site_id, configuration_revision, scheduled_date, due_at, observed_at, state, reason)
+	VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(site_id) DO UPDATE SET configuration_revision = excluded.configuration_revision,
 			scheduled_date = excluded.scheduled_date, due_at = excluded.due_at,
-			observed_at = excluded.observed_at, state = excluded.state
+			observed_at = excluded.observed_at, state = excluded.state, reason = excluded.reason
 		WHERE excluded.observed_at >= scheduled_planning_issues.observed_at`,
-		candidate.SiteID, candidate.Revision, candidate.Date, candidate.Due.Unix(), now.Unix(), state)
+		candidate.SiteID, candidate.Revision, candidate.Date, candidate.Due.Unix(), now.Unix(), state, reason)
 	return err
 }
 
 // ScheduledPlanningIssue is the last planning issue for a site’s currently due occurrence.
 type ScheduledPlanningIssue struct {
 	Date, State string
+	Reason      MissingPreparation
 }
 
 // ScheduledPlanningIssue reads an issue only while the same occurrence is still due and unbooked.
@@ -116,9 +143,9 @@ func (q *Queue) ScheduledPlanningIssue(ctx context.Context, actorID, siteID int6
 	var issue ScheduledPlanningIssue
 	var revision, dueAt int64
 	err = tx.QueryRowContext(ctx, `
-		SELECT configuration_revision, scheduled_date, due_at, state
+		SELECT configuration_revision, scheduled_date, due_at, state, reason
 		FROM scheduled_planning_issues WHERE site_id = ?`, siteID).
-		Scan(&revision, &issue.Date, &dueAt, &issue.State)
+		Scan(&revision, &issue.Date, &dueAt, &issue.State, &issue.Reason)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ScheduledPlanningIssue{}, nil
 	}

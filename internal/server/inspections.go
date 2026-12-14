@@ -110,7 +110,8 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		steps, planErr := wordpress.PreparationPlan(r.Context(), s.broker, site.ID, config.Workspace, config.UpdatesPrefix, r.PostForm.Get("action"), s.requireLocalApproval)
-		if errors.Is(planErr, wordpress.ErrPreparationUnconfigured) {
+		var missing workflow.MissingPreparation
+		if errors.As(planErr, &missing) {
 			http.Error(w, planErr.Error(), http.StatusConflict)
 			return
 		}
