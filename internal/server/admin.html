@@ -168,4 +168,9 @@
 <p>Placeholders <code>{site}</code>, <code>{source_branch}</code>, <code>{target_branch}</code>, <code>{approved_commit}</code>, <code>{target_commit}</code></p>
 <label>Title<input name="title" maxlength="200" value="{{.Title}}" required></label>
 <label>Description<textarea name="description" maxlength="1600" rows="6" required>{{.Description}}</textarea></label>
+<details data-request-template-preview hidden>
+<summary>Sample draft preview</summary>
+<p><strong data-request-preview-title></strong></p>
+<pre class="notes" data-request-preview-description></pre>
+</details>
 {{end}}
