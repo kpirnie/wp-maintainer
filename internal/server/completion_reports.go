@@ -242,6 +242,9 @@ func writePlainCompletion(body *bytes.Buffer, report workflow.CompletionReport) 
 func writePlainAudit(body *bytes.Buffer, audit workflow.AuditReport) {
 	fmt.Fprintf(body, "Staging inventory observed %s\nWordPress %s\nInstalled plugins: %d\nInstalled themes: %d\n",
 		audit.InspectedAt.Format("Jan 2, 2006 15:04 MST"), audit.CoreVersion, audit.Plugins, audit.Themes)
+	if audit.NoManagedChanges {
+		fmt.Fprintln(body, "The prepared updates had no net changes to managed files.")
+	}
 	if audit.HasComparison {
 		fmt.Fprintln(body, "Managed files compared with the production snapshot")
 		if audit.ProductionCoreVersion != "" {
