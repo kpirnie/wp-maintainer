@@ -87,6 +87,10 @@ details { margin: .5rem 0; }
 summary { cursor: pointer; color: #a6edfb; }
 code { overflow-wrap: anywhere; }
 .badge { color: #b7edd9; background: #153533; border: 1px solid #25524a; border-radius: .4rem; padding: .15rem .4rem; font-size: .82rem; }
+.calendar-status[data-state="failed"] { color: #ffc6c6; background: #49282f; border-color: #77424a; }
+.calendar-status[data-state="paused"], .calendar-status[data-state="pausing"] { color: #ffe0a2; background: #493819; border-color: #78572b; }
+.calendar-status[data-state="cancelled"], .calendar-status[data-state="cancelling"] { color: #d8e0ef; background: #263249; border-color: #435375; }
+.calendar-status[data-state="queued"], .calendar-status[data-state="running"] { color: #c5e1ff; background: #1d3858; border-color: #365d86; }
 dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .65rem 1rem; }
 dd { margin: 0; }
 @media (max-width: 760px) {

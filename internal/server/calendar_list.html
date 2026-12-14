@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maintenance calendar · WP Maintainer</title>
+{{template "styles"}}
+</head>
+<body>
+{{template "masthead" (printf "calendar-%s" .Role)}}
+<main class="stack">
+<section class="panel">
+<header class="panel-heading"><h1>Maintenance calendar</h1></header>
+<form method="get" action="/calendar">
+<label>Site <select name="site">
+<option value="0">All accessible sites</option>
+{{range .Sites}}<option value="{{.ID}}"{{if eq .ID $.SiteID}} selected{{end}}>{{.ClientName}} · {{.Name}}</option>{{end}}
+</select></label>
+<label>From scheduled date <input type="date" name="from" value="{{.From}}" required></label>
+<label>Through scheduled date <input type="date" name="through" value="{{.Through}}" required></label>
+<button type="submit">Apply filters</button>
+</form>
+{{if .Runs}}
+<div class="table-scroll"><table>
+<thead><tr><th scope="col">Scheduled date</th><th scope="col">Site</th><th scope="col">Client</th><th scope="col">Run status</th></tr></thead>
+<tbody>{{range .Runs}}<tr>
+<td><time datetime="{{.Date}}">{{.Date}}</time></td>
+<td><a href="/sites/{{.SiteID}}{{if .CanManage}}?before_check={{.HistoryBefore}}#inspection-run-{{.RunID}}{{end}}">{{.Site}}</a></td>
+<td>{{.Client}}</td>
+<td><span class="badge calendar-status" data-state="{{.State}}">{{.State}}</span>{{if .BlackoutHeld}} · Held by a blackout{{end}}</td>
+</tr>{{end}}</tbody>
+</table></div>
+{{else}}<p>No booked occurrences match these filters.</p>{{end}}
+{{if or .HasCursor .Next}}
+<nav class="actions" aria-label="Calendar pages">
+{{if .HasCursor}}<a href="?site={{.SiteID}}&amp;from={{.From}}&amp;through={{.Through}}">First page</a>{{end}}
+{{with .Next}}<a href="?site={{$.SiteID}}&amp;from={{$.From}}&amp;through={{$.Through}}&amp;before_date={{.Date}}&amp;before_run={{.RunID}}">Older occurrences</a>{{end}}
+</nav>
+{{end}}
+</section>
+</main>
+</body>
+</html>

@@ -99,6 +99,9 @@ func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Se
 		_, err = view.New("schedule").Parse(scheduleHTML)
 	}
 	if err == nil {
+		_, err = view.New("maintenance-calendar").Parse(calendarListHTML)
+	}
+	if err == nil {
 		_, err = view.New("installation").Parse(installationHTML)
 	}
 	if err == nil {
@@ -138,6 +141,7 @@ func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Se
 	mux.HandleFunc("POST /logout", s.logout)
 	mux.HandleFunc("POST /clients", s.createClient)
 	mux.HandleFunc("POST /sites", s.createSite)
+	mux.HandleFunc("GET /calendar", s.maintenanceCalendar)
 	mux.HandleFunc("GET /accounts", s.accounts)
 	mux.HandleFunc("GET /accounts/audit", s.auditHistory)
 	mux.HandleFunc("POST /accounts/production-request-template", s.saveProductionRequestTemplate)
