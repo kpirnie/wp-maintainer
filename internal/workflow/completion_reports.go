@@ -22,16 +22,16 @@ type ReportVersion struct {
 
 // CompletionReport is a client-facing snapshot for a verified production release.
 type CompletionReport struct {
-	RunID                                 int64
-	SiteName, ClientName                  string
-	VerifiedAt                            time.Time
-	ProductionHTTPStatus                  int
-	CoreVersion                           string
-	PreflightCoreVersion                  string
-	FilesystemSecurity                    string
-	VisualComparisons                     int
-	Themes, Plugins                       []ReportVersion
-	ThemeChangedPaths, PluginChangedPaths *int
+	RunID                                                   int64
+	SiteName, ClientName                                    string
+	VerifiedAt                                              time.Time
+	ProductionHTTPStatus                                    int
+	CoreVersion                                             string
+	PreflightCoreVersion                                    string
+	FilesystemSecurity                                      string
+	VisualComparisons                                       int
+	Themes, Plugins                                         []ReportVersion
+	CoreChangedPaths, ThemeChangedPaths, PluginChangedPaths *int
 }
 
 // ErrCompletionReportLimit indicates that the requested client range contains too many reports.
@@ -66,7 +66,7 @@ func (q *Queue) generateCompletionReport(ctx context.Context, actorID, siteID, r
 		}
 	}
 	result, err := tx.ExecContext(ctx, `
-		INSERT INTO completion_reports (run_id, site_id, site_name, client_name, verified_at, core_version, themes, plugins, filesystem_security, visual_comparisons, production_http_status, preflight_core_version, theme_changed_paths, plugin_changed_paths)
+		INSERT INTO completion_reports (run_id, site_id, site_name, client_name, verified_at, core_version, themes, plugins, filesystem_security, visual_comparisons, production_http_status, preflight_core_version, theme_changed_paths, plugin_changed_paths, core_changed_paths)
 		SELECT v.run_id, site.id, site.name, client.name, v.verified_at, COALESCE(core.package_version, ''),
 			COALESCE((SELECT json_group_array(json_object('slug', json_extract(value, '$.slug'), 'version', json_extract(value, '$.version')))
 				FROM json_each(theme.releases)), '[]'),
@@ -92,7 +92,7 @@ func (q *Queue) generateCompletionReport(ctx context.Context, actorID, siteID, r
 				JOIN staging_inspections i ON i.attempt_id = a.id
 				WHERE a.run_id = r.id AND a.step = 0 AND step.name = ?
 					AND a.status = 'succeeded' AND i.comparison_state = 'compared'
-				ORDER BY a.id DESC LIMIT 1), ''), theme.changed_paths, plugin.changed_paths
+				ORDER BY a.id DESC LIMIT 1), ''), theme.changed_paths, plugin.changed_paths, core.changed_paths
 		FROM review_production_verifications v JOIN runs r ON r.id = v.run_id
 		JOIN review_staging_approvals approval ON approval.run_id = r.id
 		JOIN sites site ON site.id = r.site_id JOIN clients client ON client.id = site.client_id
@@ -142,7 +142,7 @@ func (q *Queue) CompletionReport(ctx context.Context, actorID, siteID, runID int
 		return CompletionReport{}, err
 	}
 	report, err := readCompletionReport(tx.QueryRowContext(ctx, `
-		SELECT run_id, site_name, client_name, verified_at, core_version, themes, plugins, filesystem_security, visual_comparisons, COALESCE(production_http_status, 0), preflight_core_version, theme_changed_paths, plugin_changed_paths
+		SELECT run_id, site_name, client_name, verified_at, core_version, themes, plugins, filesystem_security, visual_comparisons, COALESCE(production_http_status, 0), preflight_core_version, theme_changed_paths, plugin_changed_paths, core_changed_paths
 		FROM completion_reports WHERE run_id = ? AND site_id = ?`, runID, siteID))
 	if err != nil {
 		return CompletionReport{}, err
@@ -154,7 +154,7 @@ func readCompletionReport(row interface{ Scan(...any) error }) (CompletionReport
 	var report CompletionReport
 	var verified int64
 	var themes, plugins string
-	err := row.Scan(&report.RunID, &report.SiteName, &report.ClientName, &verified, &report.CoreVersion, &themes, &plugins, &report.FilesystemSecurity, &report.VisualComparisons, &report.ProductionHTTPStatus, &report.PreflightCoreVersion, &report.ThemeChangedPaths, &report.PluginChangedPaths)
+	err := row.Scan(&report.RunID, &report.SiteName, &report.ClientName, &verified, &report.CoreVersion, &themes, &plugins, &report.FilesystemSecurity, &report.VisualComparisons, &report.ProductionHTTPStatus, &report.PreflightCoreVersion, &report.ThemeChangedPaths, &report.PluginChangedPaths, &report.CoreChangedPaths)
 	if err != nil {
 		return CompletionReport{}, err
 	}
@@ -241,7 +241,7 @@ func (q *Queue) ClientReports(ctx context.Context, actorID, clientID int64, from
 	const limit = 200
 	summary := ClientReportSummary{Name: client.Name}
 	rows, err := tx.QueryContext(ctx, `
-		SELECT r.run_id, r.site_name, r.client_name, r.verified_at, r.core_version, r.themes, r.plugins, r.filesystem_security, r.visual_comparisons, COALESCE(r.production_http_status, 0), r.preflight_core_version, r.theme_changed_paths, r.plugin_changed_paths
+		SELECT r.run_id, r.site_name, r.client_name, r.verified_at, r.core_version, r.themes, r.plugins, r.filesystem_security, r.visual_comparisons, COALESCE(r.production_http_status, 0), r.preflight_core_version, r.theme_changed_paths, r.plugin_changed_paths, r.core_changed_paths
 		FROM completion_reports r JOIN sites s ON s.id = r.site_id
 		WHERE s.client_id = ? AND r.verified_at >= ? AND r.verified_at < ?
 		ORDER BY r.verified_at DESC, r.run_id DESC LIMIT ?`, clientID, from.Unix(), until.Unix(), limit+1)

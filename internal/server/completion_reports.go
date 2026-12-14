@@ -203,6 +203,9 @@ func writePlainCompletion(body *bytes.Buffer, report workflow.CompletionReport) 
 	}
 	if report.CoreVersion != "" {
 		fmt.Fprintf(body, "WordPress %s\n", report.CoreVersion)
+		if report.CoreChangedPaths != nil {
+			fmt.Fprintf(body, "Changed paths in core bundle: %d\n", *report.CoreChangedPaths)
+		}
 	}
 	for _, group := range []struct {
 		name         string
