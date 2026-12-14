@@ -108,5 +108,7 @@
 <dt>Removed in production</dt><dd>{{.FilesRemoved}}</dd>
 <dt>Replaced in production</dt><dd>{{.FilesReplaced}}</dd>
 </dl>
+{{else}}
+<p>This audit contains staging inventory only. No production file comparison was recorded.</p>
 {{end}}
 {{end}}

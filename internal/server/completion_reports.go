@@ -239,6 +239,8 @@ func writePlainAudit(body *bytes.Buffer, audit workflow.AuditReport) {
 		}
 		fmt.Fprintf(body, "Added in production: %d\nModified in production: %d\nRemoved in production: %d\nReplaced in production: %d\n",
 			audit.FilesAdded, audit.FilesModified, audit.FilesRemoved, audit.FilesReplaced)
+	} else {
+		fmt.Fprintln(body, "This audit contains staging inventory only. No production file comparison was recorded.")
 	}
 }
 
