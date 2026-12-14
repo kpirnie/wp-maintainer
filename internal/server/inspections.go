@@ -219,6 +219,15 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 				err = workflow.ErrTransition
 				break
 			}
+			result, probeErr := s.broker.CheckHealth(probe, site.ID, input.Workspace, "public", input.PublicStagingURL)
+			if probeErr != nil {
+				http.Error(w, "The public staging deployment could not be checked", http.StatusBadGateway)
+				return
+			}
+			if !result.Healthy || result.Revision != input.Commit {
+				http.Error(w, "Public staging must still serve the approved commit before production handoff", http.StatusConflict)
+				return
+			}
 			refs, probeErr := s.broker.ReadReviewBranchStatus(probe, site.ID, input.Workspace, input.Commit,
 				input.Branch, input.Production, input.Staging, input.Remote)
 			if probeErr != nil {
@@ -227,15 +236,6 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 			}
 			if !refs.Confirmed || refs.StagingHead != input.Commit || refs.ProductionHead == "" || refs.ProductionHead != input.ProductionBase {
 				http.Error(w, "The review or public staging branch has moved, or the production branch differs from preflight", http.StatusConflict)
-				return
-			}
-			result, probeErr := s.broker.CheckHealth(probe, site.ID, input.Workspace, "public", input.PublicStagingURL)
-			if probeErr != nil {
-				http.Error(w, "The public staging deployment could not be checked", http.StatusBadGateway)
-				return
-			}
-			if !result.Healthy || result.Revision != input.Commit {
-				http.Error(w, "Public staging must still serve the approved commit before production handoff", http.StatusConflict)
 				return
 			}
 			err = s.inspections.RecordProductionHandoff(r.Context(), actor.ID, site.ID, runID, input.Commit, input.Production,
