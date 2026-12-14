@@ -455,7 +455,9 @@ func (q *Queue) RecordProductionRequestNumber(ctx context.Context, actorID, site
 	if _, err := tx.ExecContext(ctx, "UPDATE review_production_handoffs SET request_number = ? WHERE run_id = ?", number, runID); err != nil {
 		return err
 	}
-	if err := event(ctx, tx, runID, actorID, 0, "review.production_request_recorded", time.Now().Unix()); err != nil {
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO run_events (run_id, actor_id, event, occurred_at, request_number)
+		VALUES (?, ?, 'review.production_request_recorded', ?, ?)`, runID, actorID, time.Now().Unix(), number); err != nil {
 		return err
 	}
 	return tx.Commit()

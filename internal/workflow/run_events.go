@@ -13,11 +13,12 @@ import (
 
 // RunEvent is a recorded stage transition or operator action.
 type RunEvent struct {
-	ID    int64     `json:"id"`
-	Name  string    `json:"event"`
-	Stage string    `json:"stage,omitempty"`
-	Actor string    `json:"operator,omitempty"`
-	At    time.Time `json:"at"`
+	ID            int64     `json:"id"`
+	Name          string    `json:"event"`
+	Stage         string    `json:"stage,omitempty"`
+	Actor         string    `json:"operator,omitempty"`
+	At            time.Time `json:"at"`
+	RequestNumber int64     `json:"request_number,omitempty"`
 }
 
 var runEventLabels = map[string]string{
@@ -67,7 +68,7 @@ func (q *Queue) RunEvents(ctx context.Context, actorID, siteID, runID, before in
 	}
 
 	rows, err := tx.QueryContext(ctx, `
-		SELECT e.id, e.event, e.occurred_at, COALESCE(s.name, ''), COALESCE(a.username, '')
+		SELECT e.id, e.event, e.occurred_at, COALESCE(s.name, ''), COALESCE(a.username, ''), COALESCE(e.request_number, 0)
 		FROM run_events e LEFT JOIN accounts a ON a.id = e.actor_id
 		LEFT JOIN run_attempts attempt ON attempt.id = e.attempt_id AND attempt.run_id = e.run_id
 		LEFT JOIN run_steps s ON s.run_id = attempt.run_id AND s.position = attempt.step
@@ -82,7 +83,7 @@ func (q *Queue) RunEvents(ctx context.Context, actorID, siteID, runID, before in
 		var item RunEvent
 		var name, stage string
 		var occurred int64
-		if err := rows.Scan(&item.ID, &name, &occurred, &stage, &item.Actor); err != nil {
+		if err := rows.Scan(&item.ID, &name, &occurred, &stage, &item.Actor, &item.RequestNumber); err != nil {
 			return nil, err
 		}
 		item.Name = runEventLabels[name]
