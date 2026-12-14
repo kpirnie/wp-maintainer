@@ -47,13 +47,19 @@ func (q *Queue) GenerateAuditReport(ctx context.Context, actorID, siteID, runID 
 				JOIN malware_checks m ON m.attempt_id = checked.id AND m.passed = 1
 				WHERE scan.run_id = r.id AND scan.name = ? AND checked.status = 'succeeded'
 					AND json_extract(m.summary, '$.PreparedUpdates') = 1
-					AND json_extract(m.summary, '$.PreparedCommit') = bundle.staging_base
+					AND json_extract(m.summary, '$.PreparedCommit') = COALESCE(
+						NULLIF(plugin.prepared_commit, ''), NULLIF(theme.prepared_commit, ''),
+						NULLIF(core.prepared_commit, ''), NULLIF(staging.prepared_commit, ''), bundle.staging_base)
 				ORDER BY checked.id DESC LIMIT 1), ''), COALESCE(r.scheduled_date, '')
 		FROM runs r JOIN sites site ON site.id = r.site_id JOIN clients client ON client.id = site.client_id
 		JOIN run_steps step ON step.run_id = r.id AND step.position = 0 AND step.name IN (?, ?)
 		JOIN run_attempts a ON a.run_id = r.id AND a.step = 0 AND a.status IN ('succeeded', 'failed')
 		JOIN staging_inspections i ON i.attempt_id = a.id AND i.core_version <> ''
 		LEFT JOIN assembled_updates bundle ON bundle.run_id = r.id AND r.status = 'completed' AND bundle.changed_paths = 0
+		LEFT JOIN staging_preparations staging ON staging.run_id = bundle.run_id AND staging.staging_base = bundle.staging_base
+		LEFT JOIN core_preparations core ON core.run_id = staging.run_id
+		LEFT JOIN component_preparations theme ON theme.run_id = staging.run_id AND theme.kind = 'theme'
+		LEFT JOIN component_preparations plugin ON plugin.run_id = staging.run_id AND plugin.kind = 'plugin'
 		WHERE r.id = ? AND r.site_id = ? AND r.status IN ('paused', 'cancelled', 'failed', 'completed') AND a.ended_at IS NOT NULL
 		ORDER BY a.id DESC LIMIT 1
 		ON CONFLICT(run_id) DO NOTHING`, PostUpdateScan, StagingInspection, MaintenancePreflight, runID, siteID)
