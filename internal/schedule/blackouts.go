@@ -102,6 +102,26 @@ func Blocked(ctx context.Context, q blackoutQuerier, siteID int64, now time.Time
 	return false, rows.Err()
 }
 
+// UpcomingBlackouts evaluates the blackout policy at each displayed site occurrence.
+func (s *Service) UpcomingBlackouts(ctx context.Context, actorID, siteID int64, occurrences []Occurrence) ([]bool, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if err := inventory.RequireSiteManager(ctx, tx, actorID, siteID); err != nil {
+		return nil, err
+	}
+	blocked := make([]bool, len(occurrences))
+	for i, occurrence := range occurrences {
+		blocked[i], err = Blocked(ctx, tx, siteID, occurrence.Due)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return blocked, tx.Commit()
+}
+
 // Blackouts lists the windows configured directly at an authorized scope.
 func (s *Service) Blackouts(ctx context.Context, actorID int64, scope BlackoutScope) ([]Blackout, error) {
 	tx, err := s.db.BeginTx(ctx, nil)

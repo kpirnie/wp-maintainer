@@ -43,6 +43,7 @@ type schedulePage struct {
 	Site              bool
 	Spec              schedule.Spec
 	Upcoming          []schedule.Occurrence
+	UpcomingBlackouts []bool
 	ScheduleZone      string
 	Message           string
 	Archived          bool
@@ -215,6 +216,17 @@ func (s *server) calendar(w http.ResponseWriter, r *http.Request) {
 				page.Upcoming = append(page.Upcoming, next)
 				after = next.Due
 			}
+		}
+	}
+	if isSite && len(page.Upcoming) != 0 {
+		page.UpcomingBlackouts, err = s.schedules.UpcomingBlackouts(r.Context(), actor.ID, id, page.Upcoming)
+		if errors.Is(err, inventory.ErrForbidden) {
+			http.NotFound(w, r)
+			return
+		}
+		if err != nil {
+			s.internalError(w, err)
+			return
 		}
 	}
 	if r.Method == http.MethodGet {

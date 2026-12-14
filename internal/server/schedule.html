@@ -53,10 +53,11 @@
 {{with .Upcoming}}
 <table>
 <caption>Upcoming maintenance</caption>
-<thead><tr><th scope="col">Scheduled date ({{$.ScheduleZone}})</th><th scope="col">Due time (UTC)</th></tr></thead>
-<tbody>{{range .}}<tr>
+<thead><tr><th scope="col">Scheduled date ({{$.ScheduleZone}})</th><th scope="col">Due time (UTC)</th>{{if $.Site}}<th scope="col">Blackout at due time</th>{{end}}</tr></thead>
+<tbody>{{range $index, $occurrence := .}}<tr>
 <td><time datetime="{{.Date}}">{{.Date}}</time></td>
 <td><time datetime="{{.Due.Format "2006-01-02T15:04:05Z07:00"}}">{{.Due.Format "Jan 2, 2006 15:04"}}</time></td>
+{{if $.Site}}<td>{{if index $.UpcomingBlackouts $index}}Yes{{else}}—{{end}}</td>{{end}}
 </tr>{{end}}</tbody>
 </table>
 {{end}}
