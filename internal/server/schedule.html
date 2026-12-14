@@ -419,7 +419,7 @@
  · {{.StagingCheckedAt.Format "Jan 2, 2006 15:04:05 MST"}}
 </dd>
 {{end}}
-{{with .AssembledPaths}}<dt>Final update bundle</dt><dd>Net changed paths · {{.}}</dd>{{end}}
+{{with .AssembledPaths}}<dt>Final update bundle</dt><dd>{{if $.HasAssembledBundle}}Net changed paths · {{.}}{{else}}No net managed file changes{{end}}</dd>{{end}}
 {{if not .DeploymentCheckedAt.IsZero}}
 <dt>Public staging deployment observation</dt><dd>
 {{if .DeploymentHTTPStatus}}HTTP {{.DeploymentHTTPStatus}} · {{end}}
