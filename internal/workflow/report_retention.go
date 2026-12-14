@@ -25,7 +25,9 @@ const retentionSelection = `
 	SELECT 'completed' AS kind, report.run_id,
 		octet_length(report.site_name) + octet_length(report.client_name) + octet_length(report.core_version)
 		+ octet_length(report.themes) + octet_length(report.plugins) + octet_length(report.filesystem_security)
-		+ octet_length(report.preflight_core_version) AS text_bytes
+		+ octet_length(report.preflight_core_version) AS text_bytes,
+		COALESCE((SELECT max(e.id) FROM run_events e
+			WHERE e.run_id = report.run_id AND e.event = 'report.completion_generated'), 0) AS generation_event
 		FROM completion_reports report
 		JOIN runs r ON r.id = report.run_id JOIN sites site ON site.id = report.site_id
 		WHERE r.status = 'completed' AND (?1 IS NULL OR report.verified_at < ?1) AND (?2 = 0 OR site.client_id = ?2) AND (?3 = '' OR ?3 = 'completed')
@@ -33,7 +35,9 @@ const retentionSelection = `
 	SELECT 'audit', report.run_id,
 		octet_length(report.site_name) + octet_length(report.client_name) + octet_length(report.core_version)
 		+ octet_length(report.production_core_version) + octet_length(report.saved_run_status)
-		+ octet_length(report.no_change_scan_coverage)
+		+ octet_length(report.no_change_scan_coverage),
+		COALESCE((SELECT max(e.id) FROM run_events e
+			WHERE e.run_id = report.run_id AND e.event = 'report.audit_generated'), 0)
 		FROM audit_reports report
 		JOIN runs r ON r.id = report.run_id JOIN sites site ON site.id = report.site_id
 		WHERE r.status IN ('cancelled', 'failed', 'completed') AND (?1 IS NULL OR report.inspected_at < ?1) AND (?2 = 0 OR site.client_id = ?2) AND (?3 = '' OR ?3 = 'audit')
@@ -67,11 +71,11 @@ func readRetentionSelection(ctx context.Context, tx *sql.Tx, actorID, clientID i
 	fmt.Fprintf(digest, "%d:%d:%t:%s\n", clientID, before.Int64, before.Valid, reportKind)
 	for rows.Next() {
 		var kind string
-		var runID, textBytes int64
-		if err := rows.Scan(&kind, &runID, &textBytes); err != nil {
+		var runID, textBytes, generationEvent int64
+		if err := rows.Scan(&kind, &runID, &textBytes, &generationEvent); err != nil {
 			return ReportRetentionPreview{}, err
 		}
-		fmt.Fprintf(digest, "%s:%d\n", kind, runID)
+		fmt.Fprintf(digest, "%s:%d:%d\n", kind, runID, generationEvent)
 		preview.TextBytes += textBytes
 		if kind == "completed" {
 			preview.Completed++
