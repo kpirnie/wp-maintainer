@@ -19,6 +19,7 @@ type ReportVersion struct {
 	Slug             string `json:"slug"`
 	Version          string `json:"version"`
 	PreflightVersion string `json:"preflight_version,omitempty"`
+	ChangedPaths     *int   `json:"changed_paths,omitempty"`
 }
 
 // CompletionReport is a client-facing snapshot for a verified production release.
@@ -72,12 +73,16 @@ func (q *Queue) generateCompletionReport(ctx context.Context, actorID, siteID, r
 		INSERT INTO completion_reports (run_id, site_id, site_name, client_name, verified_at, core_version, themes, plugins, filesystem_security, visual_comparisons, production_http_status, preflight_core_version, theme_changed_paths, plugin_changed_paths, core_changed_paths, staging_approval_http_status, scheduled_date)
 		SELECT v.run_id, site.id, site.name, client.name, v.verified_at, COALESCE(core.package_version, ''),
 			(SELECT json_group_array(json_object('slug', json_extract(pkg.value, '$.slug'),
-				'version', json_extract(pkg.value, '$.version'), 'preflight_version', COALESCE((
+				'version', json_extract(pkg.value, '$.version'), 'changed_paths', (
+					SELECT value FROM json_each(theme.component_changes) WHERE key = json_extract(pkg.value, '$.slug')),
+				'preflight_version', COALESCE((
 					SELECT json_extract(installed.value, '$.version') FROM json_each(preflight.theme_versions) installed
 					WHERE json_extract(installed.value, '$.entry') = json_extract(pkg.value, '$.slug')), '')))
 				FROM json_each(theme.releases) pkg),
 			(SELECT json_group_array(json_object('slug', json_extract(pkg.value, '$.slug'),
-				'version', json_extract(pkg.value, '$.version'), 'preflight_version', COALESCE((
+				'version', json_extract(pkg.value, '$.version'), 'changed_paths', (
+					SELECT value FROM json_each(plugin.component_changes) WHERE key = json_extract(pkg.value, '$.slug')),
+				'preflight_version', COALESCE((
 					SELECT json_extract(installed.value, '$.version') FROM json_each(preflight.plugin_versions) installed
 					WHERE json_extract(installed.value, '$.entry') =
 						json_extract(pkg.value, '$.slug') || '/' || json_extract(pkg.value, '$.entry')), '')))

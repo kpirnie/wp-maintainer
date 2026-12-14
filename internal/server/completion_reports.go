@@ -240,6 +240,9 @@ func writePlainCompletion(body *bytes.Buffer, report workflow.CompletionReport) 
 			if item.PreflightVersion != "" {
 				fmt.Fprintf(body, " (preflight staging: %s)", item.PreflightVersion)
 			}
+			if item.ChangedPaths != nil {
+				fmt.Fprintf(body, " · Changed paths: %d", *item.ChangedPaths)
+			}
 			fmt.Fprintln(body)
 		}
 	}

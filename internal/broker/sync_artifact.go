@@ -64,6 +64,21 @@ func readNamedSyncArtifact(parent, key string, siteID int64, base, bundleName st
 		(saved.Changed == 0 && saved.Commit != "") || (saved.Changed > 0 && !validObjectID(saved.Commit)) {
 		return SyncPreview{}, errors.New("sync artifact does not match requested site and base")
 	}
+	if saved.ComponentChanges != nil {
+		if (bundleName != "theme.bundle" && bundleName != "plugin.bundle") || len(saved.ComponentChanges) == 0 || len(saved.ComponentChanges) > 16 {
+			return SyncPreview{}, errors.New("invalid component changes in sync artifact")
+		}
+		remaining := saved.Changed
+		for slug, count := range saved.ComponentChanges {
+			if !componentSlug.MatchString(slug) || count < 0 || count > remaining {
+				return SyncPreview{}, errors.New("invalid component change count in sync artifact")
+			}
+			remaining -= count
+		}
+		if remaining != 0 {
+			return SyncPreview{}, errors.New("component changes do not match sync artifact total")
+		}
+	}
 	if saved.Changed > 0 {
 		if err := checkBundle(filepath.Join(dir, bundleName)); err != nil {
 			return SyncPreview{}, err

@@ -78,13 +78,34 @@ func ComponentPreparationExecutor(queue *workflow.Queue, execution *broker.Clien
 				log.Printf("%s preparation returned a different base for site %d", kind, attempt.SiteID)
 				return workflow.Unknown
 			}
-			if err := queue.SaveComponentPreparation(ctx, attempt.ID, kind, result.Key, result.Commit, result.Changed); err != nil {
+			if !matchesComponentChanges(releases, result.ComponentChanges, result.Changed) {
+				log.Printf("%s preparation returned inconsistent component change counts for site %d", kind, attempt.SiteID)
+				return workflow.Unknown
+			}
+			if err := queue.SaveComponentPreparation(ctx, attempt.ID, kind, result.Key, result.Commit, result.Changed, result.ComponentChanges); err != nil {
 				log.Printf("save %s preparation for site %d: %v", kind, attempt.SiteID, err)
 				return workflow.Unknown
 			}
 			return workflow.Succeeded
 		},
 	}
+}
+
+func matchesComponentChanges(releases []broker.ComponentRelease, counts map[string]int, total int) bool {
+	if counts == nil {
+		return true
+	}
+	if len(counts) != len(releases) {
+		return false
+	}
+	for _, release := range releases {
+		count, ok := counts[release.Slug]
+		if !ok || count < 0 || count > total {
+			return false
+		}
+		total -= count
+	}
+	return total == 0
 }
 
 // AssemblyExecutor combines the ordered update artifacts into a single staging-based bundle.

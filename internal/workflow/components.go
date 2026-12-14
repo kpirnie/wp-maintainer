@@ -97,19 +97,27 @@ func (q *Queue) PinComponentPackages(ctx context.Context, attemptID int64, kind 
 }
 
 // SaveComponentPreparation records the prepared bundle or verified no-change result.
-func (q *Queue) SaveComponentPreparation(ctx context.Context, attemptID int64, kind, key, head string, changed int) error {
+func (q *Queue) SaveComponentPreparation(ctx context.Context, attemptID int64, kind, key, head string, changed int, byComponent map[string]int) error {
 	step := componentStep(kind)
 	if _, err := hex.DecodeString(key); err != nil || len(key) != 48 || step == "" || changed < 0 ||
 		(changed == 0 && head != "") || (changed > 0 && len(head) != 40 && len(head) != 64) {
 		return ErrTransition
 	}
+	var counts sql.NullString
+	if byComponent != nil {
+		data, err := json.Marshal(byComponent)
+		if err != nil {
+			return err
+		}
+		counts = sql.NullString{String: string(data), Valid: true}
+	}
 	return requireAttemptUpdate(q.db.ExecContext(ctx, `
-		UPDATE component_preparations SET artifact_key = ?, prepared_commit = ?, changed_paths = ?
-		WHERE kind = ? AND (changed_paths IS NULL OR (artifact_key = ? AND prepared_commit = ? AND changed_paths = ?))
+		UPDATE component_preparations SET artifact_key = ?, prepared_commit = ?, changed_paths = ?, component_changes = ?
+		WHERE kind = ? AND (changed_paths IS NULL OR (artifact_key = ? AND prepared_commit = ? AND changed_paths = ? AND component_changes IS ?))
 		AND run_id = (
 			SELECT a.run_id FROM run_attempts a JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
 			WHERE a.id = ? AND a.status = 'running' AND s.name = ?)`,
-		key, head, changed, kind, key, head, changed, attemptID, step))
+		key, head, changed, counts, kind, key, head, changed, counts, attemptID, step))
 }
 
 func (q *Queue) recoverComponentPreparations(ctx context.Context) error {

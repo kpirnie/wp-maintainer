@@ -174,12 +174,14 @@ func (e Engine) prepareComponents(ctx context.Context, site Site, input componen
 	if err := e.applyUpdateLayers(ctx, site.ID, checkout, input.scannerRequest, input.Layers, git); err != nil {
 		return ComponentPreparation{}, err
 	}
-	planned := make(map[string]bool)
+	planned := make(map[string]string)
+	componentChanges := make(map[string]int, len(input.Releases))
 	budget := managedfiles.Budget{Entries: 50000, Bytes: 128 << 20}
 	for _, pkg := range site.Components {
 		if pkg.Kind != input.Kind {
 			continue
 		}
+		componentChanges[pkg.Slug] = 0
 		changes, err := managedfiles.ApplyComponentPackage(ctx, pkg.Path, managedfiles.ComponentPackage{
 			Kind: pkg.Kind, Slug: pkg.Slug, Entry: pkg.Entry, Version: pkg.Version, SHA256: pkg.SHA256,
 		}, checkout, e.SyncArtifacts, budget)
@@ -188,11 +190,11 @@ func (e Engine) prepareComponents(ctx context.Context, site Site, input componen
 		}
 		for _, change := range changes {
 			if (change.Before != nil && !change.Before.Directory) || (change.After != nil && !change.After.Directory) {
-				planned[change.Path] = true
+				planned[change.Path] = pkg.Slug
 			}
 		}
 	}
-	preview, bundle, err := commitComponents(git, checkout, base, input.Kind, planned)
+	preview, bundle, err := commitComponents(git, checkout, base, input.Kind, planned, componentChanges)
 	if err != nil {
 		return ComponentPreparation{}, err
 	}
@@ -246,8 +248,8 @@ func (e Engine) applyUpdateLayers(ctx context.Context, siteID int64, checkout st
 	return nil
 }
 
-func commitComponents(git func(...string) ([]byte, error), checkout, base, kind string, planned map[string]bool) (SyncPreview, string, error) {
-	preview := SyncPreview{Base: base}
+func commitComponents(git func(...string) ([]byte, error), checkout, base, kind string, planned map[string]string, componentChanges map[string]int) (SyncPreview, string, error) {
+	preview := SyncPreview{Base: base, ComponentChanges: componentChanges}
 	if len(planned) == 0 {
 		return preview, "", nil
 	}
@@ -262,9 +264,11 @@ func commitComponents(git func(...string) ([]byte, error), checkout, base, kind 
 		if name == "" {
 			continue
 		}
-		if !planned[name] {
+		slug, ok := planned[name]
+		if !ok {
 			return SyncPreview{}, "", errors.New("component update would change an unplanned path")
 		}
+		preview.ComponentChanges[slug]++
 		preview.Changed++
 	}
 	if preview.Changed == 0 {
