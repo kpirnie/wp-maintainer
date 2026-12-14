@@ -118,9 +118,10 @@ func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot, broke
 	calendars := schedule.NewService(db)
 	accounts := auth.New(db, vault)
 	requireReviewVisual := os.Getenv("WPM_REQUIRE_REVIEW_VISUAL") == "1"
+	requireLocalApproval := os.Getenv("WPM_REQUIRE_LOCAL_STAGING_APPROVAL") == "1"
 	autoCompletionReports := os.Getenv("WPM_AUTOMATIC_COMPLETION_REPORTS") == "1"
 	scheduledReview := os.Getenv("WPM_SCHEDULED_REVIEW") == "1"
-	handler, err := server.New(accounts, inventory.New(db), calendars, execution, origin, sitesRoot, proxyIP, capacity, inspections, visual, requireReviewVisual, autoCompletionReports, scheduledReview)
+	handler, err := server.New(accounts, inventory.New(db), calendars, execution, origin, sitesRoot, proxyIP, capacity, inspections, visual, requireReviewVisual, autoCompletionReports, scheduledReview, requireLocalApproval)
 	if err != nil {
 		return err
 	}
@@ -172,7 +173,7 @@ func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot, broke
 		var planner workflow.ScheduledPlanner
 		if scheduledReview {
 			planner = func(ctx context.Context, candidate schedule.Candidate) ([]workflow.Step, error) {
-				steps, err := wordpress.PreparationPlan(ctx, execution, candidate.SiteID, candidate.Workspace, candidate.UpdatesPrefix, "prepare-review")
+				steps, err := wordpress.PreparationPlan(ctx, execution, candidate.SiteID, candidate.Workspace, candidate.UpdatesPrefix, "prepare-review", requireLocalApproval)
 				if errors.Is(err, wordpress.ErrPreparationUnconfigured) {
 					return nil, nil
 				}

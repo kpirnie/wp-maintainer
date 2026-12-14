@@ -109,7 +109,7 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 			err = workflow.ErrConfigurationChanged
 			break
 		}
-		steps, planErr := wordpress.PreparationPlan(r.Context(), s.broker, site.ID, config.Workspace, config.UpdatesPrefix, r.PostForm.Get("action"))
+		steps, planErr := wordpress.PreparationPlan(r.Context(), s.broker, site.ID, config.Workspace, config.UpdatesPrefix, r.PostForm.Get("action"), s.requireLocalApproval)
 		if errors.Is(planErr, wordpress.ErrPreparationUnconfigured) {
 			http.Error(w, planErr.Error(), http.StatusConflict)
 			return
@@ -145,6 +145,29 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 			SiteID: site.ID, Workspace: config.Workspace, ConfigurationRevision: config.Revision,
 			ReviewVisualSource: reviewRunID, Steps: []workflow.Step{{Name: workflow.VerifyUpdates}},
 		})
+	case "approve-local-staging":
+		runID, parseErr := strconv.ParseInt(r.PostForm.Get("run"), 10, 64)
+		if s.broker == nil || parseErr != nil || runID <= 0 {
+			err = workflow.ErrTransition
+			break
+		}
+		attemptID, workspace, url, lookupErr := s.inspections.LocalStagingApprovalInput(r.Context(), actor.ID, site.ID, runID)
+		if lookupErr != nil {
+			err = lookupErr
+			break
+		}
+		probe, cancel := context.WithTimeout(r.Context(), 12*time.Second)
+		result, probeErr := s.broker.CheckHealth(probe, site.ID, workspace, "local", url)
+		cancel()
+		if probeErr != nil {
+			http.Error(w, "Local staging availability could not be rechecked", http.StatusBadGateway)
+			return
+		}
+		if !result.Configured || !result.Healthy || result.Status < http.StatusOK || result.Status >= http.StatusMultipleChoices {
+			http.Error(w, "Local staging must return a successful HTTP response before approval", http.StatusConflict)
+			return
+		}
+		err = s.inspections.ApproveVerified(r.Context(), actor.ID, runID, attemptID)
 	case "approve-review":
 		runID, parseErr := strconv.ParseInt(r.PostForm.Get("run"), 10, 64)
 		if s.broker == nil || parseErr != nil || runID <= 0 {

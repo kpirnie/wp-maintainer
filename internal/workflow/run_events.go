@@ -87,6 +87,9 @@ func (q *Queue) RunEvents(ctx context.Context, actorID, siteID, runID, before in
 			return nil, err
 		}
 		item.Name = runEventLabels[name]
+		if name == "run.approve" && stage == StagingHealth {
+			item.Name = "Local staging approved"
+		}
 		if item.Name == "" {
 			item.Name = "Maintenance event recorded"
 		}

@@ -18,7 +18,7 @@ import (
 var ErrPreparationUnconfigured = errors.New("maintenance preparation is unconfigured")
 
 // PreparationPlan builds the same staged plan for manual and scheduled preparation.
-func PreparationPlan(ctx context.Context, execution *broker.Client, siteID int64, workspace, prefix, action string) ([]workflow.Step, error) {
+func PreparationPlan(ctx context.Context, execution *broker.Client, siteID int64, workspace, prefix, action string, requireLocalApproval bool) ([]workflow.Step, error) {
 	steps := []workflow.Step{
 		{Name: workflow.MaintenancePreflight},
 		{Name: workflow.PrepareProductionSync},
@@ -48,6 +48,9 @@ func PreparationPlan(ctx context.Context, execution *broker.Client, siteID int64
 		}
 		if !allowed {
 			return nil, fmt.Errorf("enable review publishing for the site's updates prefix: %w", ErrPreparationUnconfigured)
+		}
+		if requireLocalApproval {
+			steps = append(steps, workflow.Step{Name: workflow.StagingHealth, ApprovalRequired: true})
 		}
 		steps = append(steps, workflow.Step{Name: workflow.PreUpdateScan})
 	case "prepare-core", "prepare-packages", "prepare-packages-scan":

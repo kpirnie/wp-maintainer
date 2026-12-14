@@ -135,6 +135,7 @@ func (i Inspection) MaintenanceBlockers() []string {
 // InspectionRun is the last queued staging inspection visible to a site manager.
 type InspectionRun struct {
 	ReviewApproval                bool
+	LocalStagingApproval          bool
 	ReviewReconciliation          bool
 	PublishedBranch               string
 	PublishedCommit               string
@@ -366,6 +367,7 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 				WHERE ma.run_id = r.id AND ms.name = ? ORDER BY ma.id DESC LIMIT 1), ''),
 			s.name, COALESCE(r.scheduled_date, ''), COALESCE(h.state, ''), COALESCE(h.http_status, 0), COALESCE(h.deployment_revision, ''),
 			COALESCE(r.pause_reason, ''), COALESCE(current.name, ''),
+			COALESCE(r.status = 'paused' AND r.pause_reason = 'approval' AND current.name = 'staging_health' AND current.approval_required = 1, 0),
 			COALESCE(r.status = 'paused' AND r.pause_reason = 'reconciliation' AND current.name = ?
 				AND v.project_id <> '' AND v.remote_run_id = '' AND v.outcome = '', 0),
 			COALESCE(r.status = 'paused' AND r.pause_reason = 'reconciliation' AND current.name = ?
@@ -380,8 +382,9 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 			 JOIN staging_inspections i ON i.attempt_id = a.id WHERE a.run_id = r.id)
 		FROM runs r JOIN run_steps s ON s.run_id = r.id AND s.position = 0
 		LEFT JOIN visual_checks v ON v.run_id = r.id
+		LEFT JOIN run_steps local_health ON local_health.run_id = r.id AND local_health.name = 'staging_health'
 		LEFT JOIN health_checks h ON h.attempt_id = (SELECT max(ha.id) FROM run_attempts ha
-			WHERE ha.run_id = r.id AND ha.step = s.position)
+			WHERE ha.run_id = r.id AND ha.step = COALESCE(local_health.position, s.position))
 		LEFT JOIN sync_preparations p ON p.run_id = r.id
 		LEFT JOIN staging_preparations st ON st.run_id = r.id
 		LEFT JOIN core_preparations cp ON cp.run_id = r.id
@@ -407,7 +410,7 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 		AND NOT EXISTS (SELECT 1 FROM run_steps later WHERE later.run_id = r.id
 			AND later.position > 0 AND NOT ((later.position = 1 AND later.name = 'prepare_production_sync')
 			OR (later.position = 2 AND later.name = 'prepare_staging_sync')
-			OR (later.position >= 3 AND later.name IN ('pre_update_scan', 'update_core', 'update_themes', 'update_plugins', 'post_update_scan', 'assemble_updates', 'publish_review'))))
+			OR (later.position >= 3 AND later.name IN ('staging_health', 'pre_update_scan', 'update_core', 'update_themes', 'update_plugins', 'post_update_scan', 'assemble_updates', 'publish_review'))))
 		ORDER BY r.id DESC LIMIT ?`, MaintenancePreflight, VerifyUpdates, MalwareInspection, MalwareInspection, PreUpdateScan, PostUpdateScan, VerifyUpdates, VerifyUpdates, StagingInspection, MaintenancePreflight,
 		siteID, StagingInspection, MaintenancePreflight, VerifyUpdates, MalwareInspection, StagingHealth, PublicStagingHealth, ProductionHealth, MaintenancePreflight, before, before, limit)
 	if err != nil {
@@ -422,7 +425,7 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 		var created int64
 		var summary, malware, preUpdateMalware, postUpdateMalware, firstStage string
 		var syncChanged, stagingChanged, coreChanged, stagingCheckedAt, deploymentCheckedAt, stagingApprovedAt, productionVerifiedAt sql.NullInt64
-		if err := rows.Scan(&run.ID, &run.State, &run.Blackout, &created, &run.Preflight, &run.Visual, &run.Malware, &summary, &run.SyncPreparation, &syncChanged, &run.StagingConflict, &stagingChanged, &run.CoreVersion, &coreChanged, &run.ThemesChanged, &run.PluginsChanged, &run.AssembledPaths, &run.ReviewApproval, &run.ReviewReconciliation, &run.PublishedBranch, &run.PublishedCommit, &stagingCheckedAt, &run.StagingCheckedHead, &deploymentCheckedAt, &run.DeploymentHTTPStatus, &run.DeploymentRevision, &stagingApprovedAt, &run.StagingApprovalHTTPStatus, &run.ReviewVisualRequired, &run.ReviewVisualRun, &run.ReviewVisualState, &run.ReviewVisualPassed, &run.ReviewVisualSource, &run.ProductionTarget, &run.ProductionTargetHead, &run.ProductionRequestRepository, &run.ProductionRequestNumber, &run.ProductionReleasedCommit, &productionVerifiedAt, &run.ProductionHTTPStatus, &run.CompletionReportQueued, &run.HasVisualReport, &malware, &preUpdateMalware, &postUpdateMalware, &firstStage, &run.ScheduledDate, &run.HealthResult.State, &run.HealthResult.HTTPStatus, &run.HealthResult.Revision, &run.PauseReason, &run.CurrentStage, &run.VisualBookingUncertain, &run.VisualPollingResumable, &run.CanGenerateAudit, &run.HasAuditReport, &run.HasCompletionReport, &attempt); err != nil {
+		if err := rows.Scan(&run.ID, &run.State, &run.Blackout, &created, &run.Preflight, &run.Visual, &run.Malware, &summary, &run.SyncPreparation, &syncChanged, &run.StagingConflict, &stagingChanged, &run.CoreVersion, &coreChanged, &run.ThemesChanged, &run.PluginsChanged, &run.AssembledPaths, &run.ReviewApproval, &run.ReviewReconciliation, &run.PublishedBranch, &run.PublishedCommit, &stagingCheckedAt, &run.StagingCheckedHead, &deploymentCheckedAt, &run.DeploymentHTTPStatus, &run.DeploymentRevision, &stagingApprovedAt, &run.StagingApprovalHTTPStatus, &run.ReviewVisualRequired, &run.ReviewVisualRun, &run.ReviewVisualState, &run.ReviewVisualPassed, &run.ReviewVisualSource, &run.ProductionTarget, &run.ProductionTargetHead, &run.ProductionRequestRepository, &run.ProductionRequestNumber, &run.ProductionReleasedCommit, &productionVerifiedAt, &run.ProductionHTTPStatus, &run.CompletionReportQueued, &run.HasVisualReport, &malware, &preUpdateMalware, &postUpdateMalware, &firstStage, &run.ScheduledDate, &run.HealthResult.State, &run.HealthResult.HTTPStatus, &run.HealthResult.Revision, &run.PauseReason, &run.CurrentStage, &run.LocalStagingApproval, &run.VisualBookingUncertain, &run.VisualPollingResumable, &run.CanGenerateAudit, &run.HasAuditReport, &run.HasCompletionReport, &attempt); err != nil {
 			return nil, err
 		}
 		if stagingCheckedAt.Valid {
@@ -530,7 +533,7 @@ func (q *Queue) InspectionFileReport(ctx context.Context, actorID, siteID, runID
 		AND NOT EXISTS (SELECT 1 FROM run_steps later WHERE later.run_id = r.id
 			AND later.position > 0 AND NOT ((later.position = 1 AND later.name = 'prepare_production_sync')
 			OR (later.position = 2 AND later.name = 'prepare_staging_sync')
-			OR (later.position >= 3 AND later.name IN ('pre_update_scan', 'update_core', 'update_themes', 'update_plugins', 'post_update_scan', 'assemble_updates', 'publish_review'))))
+			OR (later.position >= 3 AND later.name IN ('staging_health', 'pre_update_scan', 'update_core', 'update_themes', 'update_plugins', 'post_update_scan', 'assemble_updates', 'publish_review'))))
 		ORDER BY a.id DESC LIMIT 1`, runID, siteID, StagingInspection, MaintenancePreflight).Scan(&report)
 	if err != nil {
 		return nil, err

@@ -6,6 +6,8 @@ package workflow
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"net/http"
 )
 
@@ -20,6 +22,36 @@ func (q *Queue) HealthURL(ctx context.Context, attemptID int64, stage string) (s
 		WHERE a.id = ? AND a.status = 'running' AND s.name = ? AND s.name IN (?, ?, ?)`,
 		StagingHealth, PublicStagingHealth, attemptID, stage, StagingHealth, PublicStagingHealth, ProductionHealth).Scan(&url)
 	return url, err
+}
+
+// LocalStagingApprovalInput reads the successful local health attempt and its pinned URL for rechecking.
+func (q *Queue) LocalStagingApprovalInput(ctx context.Context, actorID, siteID, runID int64) (int64, string, string, error) {
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, "", "", err
+	}
+	defer tx.Rollback()
+	if err := authorize(ctx, tx, actorID, siteID); err != nil {
+		return 0, "", "", err
+	}
+	var attemptID int64
+	var workspace, url string
+	err = tx.QueryRowContext(ctx, `
+		SELECT a.id, r.workspace, c.local_url FROM runs r
+		JOIN site_configurations c ON c.site_id = r.site_id AND c.revision = r.configuration_revision
+		JOIN run_steps step ON step.run_id = r.id AND step.position = r.current_step
+		JOIN run_attempts a ON a.run_id = r.id AND a.step = step.position AND a.status = 'succeeded'
+		JOIN health_checks h ON h.attempt_id = a.id AND h.state = 'response' AND h.http_status BETWEEN 200 AND 299
+		WHERE r.id = ? AND r.site_id = ? AND r.status = 'paused' AND r.pause_reason = 'approval'
+			AND step.name = ? AND step.approval_required = 1
+		ORDER BY a.id DESC LIMIT 1`, runID, siteID, StagingHealth).Scan(&attemptID, &workspace, &url)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, "", "", ErrTransition
+	}
+	if err != nil {
+		return 0, "", "", err
+	}
+	return attemptID, workspace, url, tx.Commit()
 }
 
 // HealthCheck records the broker's HTTP observation without storing the URL or response body.

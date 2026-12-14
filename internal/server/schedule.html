@@ -173,6 +173,13 @@
 <a class="button secondary" href="/sites/{{.SiteInfo.ID}}#staging-inspection">{{template "icon" "check"}}Refresh status</a>
 {{if .Inspection.ReviewReconciliation}}<button type="button" data-dialog="reconcile-review">{{template "icon" "check"}}Verify review branch</button>{{end}}
 {{if .Inspection.VisualBookingUncertain}}<button class="secondary" type="button" data-dialog="abandon-visual-booking">Abandon visual check</button>{{end}}
+{{if and .Inspection.LocalStagingApproval .InspectionBroker}}
+<form method="post" action="/sites/{{.SiteInfo.ID}}/inspection">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="run" value="{{.Inspection.ID}}">
+<button name="action" value="approve-local-staging" type="submit">Approve local staging</button>
+</form>
+{{end}}
 {{if .Inspection.ReviewApproval}}<button type="button" data-dialog="approve-review">{{template "icon" "check"}}Approve review branch</button>{{end}}
 {{if or (eq .Inspection.State "queued") (eq .Inspection.State "running") (eq .Inspection.PauseReason "operator") (and .VisualEnabled .Inspection.VisualPollingResumable)}}
 <form method="post" action="/sites/{{.SiteInfo.ID}}/inspection">
@@ -471,8 +478,8 @@
  · {{.DeploymentCheckedAt.Format "Jan 2, 2006 15:04:05 MST"}}
 </dd>
 {{end}}
-{{if .HealthEnvironment}}
-<dt>HTTP result</dt><dd>
+{{if or .HealthEnvironment .HealthResult.State}}
+<dt>{{if .HealthEnvironment}}HTTP result{{else}}Local staging HTTP result{{end}}</dt><dd>
 {{if eq .HealthResult.State "response"}}HTTP {{.HealthResult.HTTPStatus}}{{if .HealthResult.Passed}} · Available{{end}}{{with .HealthResult.Revision}} · Reported commit <code>{{.}}</code>{{end}}
 {{else if eq .HealthResult.State "no_response"}}No HTTP response
 {{else if eq .HealthResult.State "unconfigured"}}Broker endpoint is unconfigured
