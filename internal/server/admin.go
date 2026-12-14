@@ -29,6 +29,7 @@ type adminPage struct {
 	Sites      []inventory.Site
 	Clients    []inventory.Client
 	Enrollment *auth.Enrollment
+	Draft      inventory.RequestTemplate
 	Sidebar    sidebarView
 	Selected   *auth.Profile
 	Message    string
@@ -88,7 +89,30 @@ func (s *server) accountOverview(w http.ResponseWriter, r *http.Request, actor a
 			return
 		}
 	}
+	page.Draft, err = s.inventory.ProductionRequestTemplate(r.Context())
+	if err != nil {
+		s.internalError(w, err)
+		return
+	}
 	s.renderAdmin(w, r, page)
+}
+
+func (s *server) saveProductionRequestTemplate(w http.ResponseWriter, r *http.Request) {
+	actor, ok := s.requireAdmin(w, r)
+	if !ok {
+		return
+	}
+	value := inventory.RequestTemplate{Title: r.PostForm.Get("title"), Description: r.PostForm.Get("description")}
+	err := s.inventory.SaveProductionRequestTemplate(r.Context(), actor.ID, value)
+	if errors.Is(err, inventory.ErrRequestTemplate) {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err != nil {
+		s.adminError(w, err)
+		return
+	}
+	http.Redirect(w, r, "/accounts#production-request-template", http.StatusSeeOther)
 }
 
 func (s *server) createAccount(w http.ResponseWriter, r *http.Request) {

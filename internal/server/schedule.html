@@ -419,13 +419,8 @@
 <dt>Production pull request</dt><dd>Open a pull request from <code>{{.PublishedBranch}}</code> into <code>{{.ProductionTarget}}</code>. The target was at <code>{{.ProductionTargetHead}}</code> when checked.{{if and $.ProductionVerifiedAt.IsZero (not $.ProductionRequestNumber)}}{{with $.ProductionPullRequestURL}} <a href="{{.}}" rel="noreferrer">Open request form on Git host</a>{{end}}{{end}}</dd>
 {{if and .ProductionVerifiedAt.IsZero (not .ProductionRequestNumber)}}
 <dt>Pull request draft</dt><dd><details><summary>Show title and description</summary>
-<label>Title <input readonly value="WordPress maintenance updates for {{.ProductionTarget}}"></label>
-<label>Description <textarea readonly rows="6">Promote the WordPress updates approved on public staging.
-
-Source branch: {{.PublishedBranch}}
-Approved commit: {{.PublishedCommit}}
-Target branch: {{.ProductionTarget}}
-Target commit at handoff: {{.ProductionTargetHead}}</textarea></label>
+<label>Title <input readonly value="{{.ProductionRequestTitle}}"></label>
+<label>Description <textarea readonly rows="6">{{.ProductionRequestDescription}}</textarea></label>
 </details></dd>
 {{end}}
 {{if .ProductionRequestNumber}}<dt>Recorded production request</dt><dd>{{if .ProductionPullRequestURL}}<a href="{{.ProductionPullRequestURL}}" rel="noreferrer">#{{.ProductionRequestNumber}}</a>{{else}}#{{.ProductionRequestNumber}}{{end}}</dd>{{end}}

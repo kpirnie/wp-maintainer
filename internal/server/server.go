@@ -136,6 +136,7 @@ func New(service *auth.Service, sites *inventory.Service, schedules *schedule.Se
 	mux.HandleFunc("POST /sites", s.createSite)
 	mux.HandleFunc("GET /accounts", s.accounts)
 	mux.HandleFunc("GET /accounts/audit", s.auditHistory)
+	mux.HandleFunc("POST /accounts/production-request-template", s.saveProductionRequestTemplate)
 	mux.HandleFunc("GET /reports/retention", s.reportRetention)
 	mux.HandleFunc("POST /reports/retention", s.purgeReports)
 	mux.HandleFunc("POST /reports/retention/policy", s.saveReportRetentionPolicy)

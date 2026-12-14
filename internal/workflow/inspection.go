@@ -142,6 +142,8 @@ type InspectionRun struct {
 	ProductionTargetHead          string
 	ProductionRequestRepository   string
 	ProductionRequestNumber       int64
+	ProductionRequestTitle        string
+	ProductionRequestDescription  string
 	ProductionReleasedCommit      string
 	ProductionVerifiedAt          time.Time
 	ProductionHTTPStatus          int

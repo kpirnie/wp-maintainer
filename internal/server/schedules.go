@@ -11,6 +11,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/kpirnie/wp-maintainer/internal/inventory"
@@ -125,6 +126,16 @@ func (s *server) calendar(w http.ResponseWriter, r *http.Request) {
 							page.InspectionHistory = page.InspectionHistory[:9]
 							page.EarlierChecks = page.InspectionHistory[8].ID
 						}
+						if err == nil {
+							var draft inventory.RequestTemplate
+							draft, err = s.inventory.ProductionRequestTemplate(r.Context())
+							if err == nil {
+								fillProductionRequestDraft(page.Inspection, site.Name, draft)
+								for i := range page.InspectionHistory {
+									fillProductionRequestDraft(&page.InspectionHistory[i], site.Name, draft)
+								}
+							}
+						}
 					}
 				}
 			} else if r.Method != http.MethodGet {
@@ -233,4 +244,19 @@ func (s *server) renderSchedule(w http.ResponseWriter, r *http.Request, status i
 	if err := s.view.ExecuteTemplate(w, "schedule", page); err != nil {
 		log.Printf("schedule page: %v", err)
 	}
+}
+
+func fillProductionRequestDraft(run *workflow.InspectionRun, site string, draft inventory.RequestTemplate) {
+	if run == nil || run.ProductionTarget == "" || !run.ProductionVerifiedAt.IsZero() || run.ProductionRequestNumber != 0 {
+		return
+	}
+	values := strings.NewReplacer(
+		"{site}", site,
+		"{source_branch}", run.PublishedBranch,
+		"{target_branch}", run.ProductionTarget,
+		"{approved_commit}", run.PublishedCommit,
+		"{target_commit}", run.ProductionTargetHead,
+	)
+	run.ProductionRequestTitle = values.Replace(draft.Title)
+	run.ProductionRequestDescription = values.Replace(draft.Description)
 }
