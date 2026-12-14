@@ -142,3 +142,7 @@ dialog .panel-heading { margin-top:0; }
   .report-sheet .profile dt, .report-sheet a { color: #111; }
   .report-sheet h1, .report-sheet h2, .report-sheet h3, .report-sheet h4 { break-after: avoid; }
 }
+
+.calendar-grid { table-layout: fixed; min-width: 36rem; }
+.calendar-grid td { vertical-align: top; height: 4.5rem; }
+.calendar-grid td > * { display: block; margin-bottom: .25rem; }

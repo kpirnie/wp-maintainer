@@ -10,16 +10,29 @@
 {{template "masthead" (printf "calendar-%s" .Role)}}
 <main class="stack">
 <section class="panel">
-<header class="panel-heading"><h1>Maintenance calendar</h1></header>
+<header class="panel-heading">
+<h1>Maintenance calendar</h1>
+<nav class="actions" aria-label="Calendar views">
+<a href="?site={{.SiteID}}&amp;from={{.From}}&amp;through={{.Through}}"{{if eq .View "list"}} aria-current="page"{{end}}>List</a>
+<a href="?site={{.SiteID}}&amp;view=week&amp;date={{.Date}}"{{if eq .View "week"}} aria-current="page"{{end}}>Week</a>
+<a href="?site={{.SiteID}}&amp;view=month&amp;date={{.Date}}"{{if eq .View "month"}} aria-current="page"{{end}}>Month</a>
+</nav>
+</header>
 <form method="get" action="/calendar">
 <label>Site <select name="site">
 <option value="0">All accessible sites</option>
 {{range .Sites}}<option value="{{.ID}}"{{if eq .ID $.SiteID}} selected{{end}}>{{.ClientName}} · {{.Name}}</option>{{end}}
 </select></label>
+{{if eq .View "list"}}
 <label>From scheduled date <input type="date" name="from" value="{{.From}}" required></label>
 <label>Through scheduled date <input type="date" name="through" value="{{.Through}}" required></label>
+{{else}}
+<input type="hidden" name="view" value="{{.View}}">
+<label>Date <input type="date" name="date" value="{{.Date}}" required></label>
+{{end}}
 <button type="submit">Apply filters</button>
 </form>
+{{if eq .View "list"}}
 {{if .Runs}}
 <div class="table-scroll"><table>
 <thead><tr><th scope="col">Scheduled date</th><th scope="col">Site</th><th scope="col">Client</th><th scope="col">Run status</th></tr></thead>
@@ -36,6 +49,25 @@
 {{if .HasCursor}}<a href="?site={{.SiteID}}&amp;from={{.From}}&amp;through={{.Through}}">First page</a>{{end}}
 {{with .Next}}<a href="?site={{$.SiteID}}&amp;from={{$.From}}&amp;through={{$.Through}}&amp;before_date={{.Date}}&amp;before_run={{.RunID}}">Older occurrences</a>{{end}}
 </nav>
+{{end}}
+{{else}}
+<nav class="actions" aria-label="Calendar periods">
+{{if .Previous}}<a href="?site={{.SiteID}}&amp;view={{.View}}&amp;date={{.Previous}}">Previous {{.View}}</a>{{end}}
+{{if .Following}}<a href="?site={{.SiteID}}&amp;view={{.View}}&amp;date={{.Following}}">Next {{.View}}</a>{{end}}
+</nav>
+<div class="table-scroll"><table class="calendar-grid">
+<caption>{{.Period}}</caption>
+<thead><tr><th scope="col">Mon</th><th scope="col">Tue</th><th scope="col">Wed</th><th scope="col">Thu</th><th scope="col">Fri</th><th scope="col">Sat</th><th scope="col">Sun</th></tr></thead>
+<tbody>{{range .Weeks}}<tr>{{range .}}
+<td{{if .Outside}} class="muted"{{end}}>
+<time datetime="{{.Date}}">{{.Number}}</time>
+{{if .Count.Booked}}
+<a href="?site={{$.SiteID}}&amp;from={{.Date}}&amp;through={{.Date}}">{{.Count.Booked}} booked</a>
+{{if .Count.Failed}}<span class="badge calendar-status" data-state="failed">{{.Count.Failed}} failed</span>{{end}}
+{{if .Count.Held}}<span>{{.Count.Held}} held by blackout</span>{{end}}
+{{end}}
+</td>{{end}}</tr>{{end}}</tbody>
+</table></div>
 {{end}}
 </section>
 </main>
