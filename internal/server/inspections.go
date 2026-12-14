@@ -73,7 +73,7 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 			stage = workflow.MalwareInspection
 		case "visual":
 			stage = workflow.VerifyUpdates
-			if !s.visualChecks {
+			if s.visual == nil {
 				http.Error(w, "Configure Visual Regressor first", http.StatusServiceUnavailable)
 				return
 			}
@@ -128,7 +128,7 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 			err = workflow.ErrTransition
 			break
 		}
-		if !s.visualChecks || s.broker == nil {
+		if s.visual == nil || s.broker == nil {
 			http.Error(w, "Configure Visual Regressor and the Git execution broker first", http.StatusServiceUnavailable)
 			return
 		}
@@ -328,7 +328,7 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			if run == nil || parseErr != nil || run.ID != id {
 				err = workflow.ErrTransition
-			} else if r.PostForm.Get("action") == "resume" && run.VisualPollingResumable && !s.visualChecks {
+			} else if r.PostForm.Get("action") == "resume" && run.VisualPollingResumable && s.visual == nil {
 				http.Error(w, "Configure Visual Regressor first", http.StatusServiceUnavailable)
 				return
 			} else {

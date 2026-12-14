@@ -81,6 +81,9 @@ func New(endpoint, token string, roots *x509.CertPool) (*Client, error) {
 	}}, nil
 }
 
+// Endpoint identifies the configured API for saved run receipts.
+func (c *Client) Endpoint() string { return c.base }
+
 // Project identifies a saved association the token can access.
 type Project struct {
 	ID         uint64  `json:"id"`

@@ -119,7 +119,7 @@ func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot, broke
 	accounts := auth.New(db, vault)
 	requireReviewVisual := os.Getenv("WPM_REQUIRE_REVIEW_VISUAL") == "1"
 	autoCompletionReports := os.Getenv("WPM_AUTOMATIC_COMPLETION_REPORTS") == "1"
-	handler, err := server.New(accounts, inventory.New(db), calendars, execution, origin, sitesRoot, proxyIP, capacity, inspections, visual != nil, requireReviewVisual, autoCompletionReports)
+	handler, err := server.New(accounts, inventory.New(db), calendars, execution, origin, sitesRoot, proxyIP, capacity, inspections, visual, requireReviewVisual, autoCompletionReports)
 	if err != nil {
 		return err
 	}

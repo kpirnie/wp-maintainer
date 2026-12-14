@@ -33,7 +33,7 @@ func (c *Client) Executor(queue *workflow.Queue, execution *broker.Client) workf
 
 func (c *Client) execute(ctx context.Context, queue *workflow.Queue, execution *broker.Client, attempt workflow.Attempt) (workflow.Outcome, error) {
 	attemptID := attempt.ID
-	check, err := queue.PrepareVisualCheck(ctx, attemptID, c.base)
+	check, err := queue.PrepareVisualCheck(ctx, attemptID, c.Endpoint())
 	if err != nil {
 		return workflow.Unknown, err
 	}

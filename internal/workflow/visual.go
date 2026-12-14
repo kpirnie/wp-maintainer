@@ -77,6 +77,33 @@ func (q *Queue) PrepareVisualCheck(ctx context.Context, attemptID int64, endpoin
 	return check, tx.Commit()
 }
 
+// VisualReportReceipt resolves an authorized saved visual run for the original provider endpoint.
+func (q *Queue) VisualReportReceipt(ctx context.Context, actorID, siteID, runID int64, endpoint string) (uint64, uint64, error) {
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer tx.Rollback()
+	if err := authorize(ctx, tx, actorID, siteID); err != nil {
+		return 0, 0, err
+	}
+	var project, remote string
+	err = tx.QueryRowContext(ctx, `
+		SELECT v.project_id, v.remote_run_id FROM visual_checks v JOIN runs r ON r.id = v.run_id
+		WHERE r.id = ? AND r.site_id = ? AND v.endpoint = ?
+			AND r.status IN ('completed', 'failed') AND v.outcome IN ('succeeded', 'failed')
+			AND v.project_id <> '' AND v.remote_run_id <> ''`, runID, siteID, endpoint).Scan(&project, &remote)
+	if err != nil {
+		return 0, 0, err
+	}
+	projectID, projectErr := strconv.ParseUint(project, 10, 64)
+	remoteID, remoteErr := strconv.ParseUint(remote, 10, 64)
+	if projectErr != nil || remoteErr != nil || projectID == 0 || remoteID == 0 {
+		return 0, 0, ErrTransition
+	}
+	return projectID, remoteID, tx.Commit()
+}
+
 func bindReviewVisualCheck(ctx context.Context, tx *sql.Tx, checkRunID, reviewRunID int64) error {
 	return requireAttemptUpdate(tx.ExecContext(ctx, `
 		INSERT INTO review_visual_checks (check_run_id, review_run_id, reviewed_commit)

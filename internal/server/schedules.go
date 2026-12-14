@@ -24,6 +24,7 @@ var scheduleHTML string
 
 type schedulePage struct {
 	VisualEnabled     bool
+	VisualReports     bool
 	Draft             *inventory.RequestTemplate
 	Inspection        *workflow.InspectionRun
 	InspectionHistory []workflow.InspectionRun
@@ -103,7 +104,8 @@ func (s *server) calendar(w http.ResponseWriter, r *http.Request) {
 					page.Controls = page.SiteSettings.Controls
 					if err == nil && s.inspections != nil && r.Method == http.MethodGet {
 						page.InspectionBroker = s.broker != nil
-						page.VisualEnabled = s.visualChecks && maintenanceEnabled && settings.Revision != 0
+						page.VisualReports = s.visual != nil
+						page.VisualEnabled = page.VisualReports && maintenanceEnabled && settings.Revision != 0
 						page.InspectionEnabled = page.InspectionBroker && maintenanceEnabled && settings.Revision != 0
 						var runs []workflow.InspectionRun
 						runs, err = s.inspections.RecentInspections(r.Context(), actor.ID, id)
