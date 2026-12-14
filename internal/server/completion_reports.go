@@ -35,6 +35,7 @@ type completionReportPage struct {
 	PlainText     bool
 	EmailDraft    bool
 	From, Through string
+	BySchedule    bool
 	Message       string
 }
 
@@ -113,6 +114,11 @@ func (s *server) clientCompletionReports(w http.ResponseWriter, r *http.Request)
 		http.NotFound(w, r)
 		return
 	}
+	basis := r.URL.Query().Get("basis")
+	if basis != "" && basis != "scheduled" {
+		http.Error(w, "Choose a valid report date type", http.StatusBadRequest)
+		return
+	}
 	today := time.Now().UTC()
 	from, through := r.URL.Query().Get("from"), r.URL.Query().Get("through")
 	if from == "" && through == "" {
@@ -121,11 +127,11 @@ func (s *server) clientCompletionReports(w http.ResponseWriter, r *http.Request)
 	start, startErr := time.Parse(time.DateOnly, from)
 	end, endErr := time.Parse(time.DateOnly, through)
 	if startErr != nil || endErr != nil || end.Before(start) || !end.Before(start.AddDate(0, 0, 366)) {
-		http.Error(w, "Choose an inclusive UTC date range of up to 366 days", http.StatusBadRequest)
+		http.Error(w, "Choose an inclusive date range of up to 366 days", http.StatusBadRequest)
 		return
 	}
-	page := completionReportPage{ClientID: clientID, From: from, Through: through}
-	summary, err := s.inspections.ClientReports(r.Context(), actor.ID, clientID, start, end.AddDate(0, 0, 1))
+	page := completionReportPage{ClientID: clientID, From: from, Through: through, BySchedule: basis == "scheduled"}
+	summary, err := s.inspections.ClientReports(r.Context(), actor.ID, clientID, start, end.AddDate(0, 0, 1), page.BySchedule)
 	page.Name, page.Reports, page.Audits = summary.Name, summary.Completed, summary.Audits
 	if errors.Is(err, workflow.ErrCompletionReportLimit) {
 		page.Message = err.Error()
@@ -181,7 +187,11 @@ func writePlainReports(body *bytes.Buffer, page completionReportPage) {
 		fmt.Fprintf(body, "Updates completed\n%s · %s\n", page.Report.SiteName, page.Report.ClientName)
 		writePlainCompletion(body, *page.Report)
 	default:
-		fmt.Fprintf(body, "Client maintenance summary\n%s · %s through %s (UTC)\n", page.Name, page.From, page.Through)
+		dateLabel := "UTC activity dates"
+		if page.BySchedule {
+			dateLabel = "site-local scheduled dates"
+		}
+		fmt.Fprintf(body, "Client maintenance summary\n%s · %s through %s (%s)\n", page.Name, page.From, page.Through, dateLabel)
 		for _, report := range page.Reports {
 			fmt.Fprintf(body, "\nUpdates completed · %s\n", report.SiteName)
 			writePlainCompletion(body, report)

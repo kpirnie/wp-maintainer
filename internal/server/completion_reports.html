@@ -12,9 +12,9 @@
 {{if not .Download}}
 <nav class="actions" aria-label="Report navigation">
 {{if .ClientID}}<a class="button secondary" href="/clients/{{.ClientID}}">Back to client</a>
-{{if and (or .Reports .Audits) (not .Message)}}<a class="button secondary" href="?from={{.From}}&amp;through={{.Through}}&amp;download=text">Download text</a>{{end}}
-{{if and (or .Reports .Audits) (not .Message)}}<a class="button secondary" href="?from={{.From}}&amp;through={{.Through}}&amp;download=email">Download email draft</a>{{end}}
-{{if and (or .Reports .Audits) (not .Message)}}<a class="button secondary" href="?from={{.From}}&amp;through={{.Through}}&amp;download=1">Download HTML</a>{{end}}
+{{if and (or .Reports .Audits) (not .Message)}}<a class="button secondary" href="?from={{.From}}&amp;through={{.Through}}{{if .BySchedule}}&amp;basis=scheduled{{end}}&amp;download=text">Download text</a>{{end}}
+{{if and (or .Reports .Audits) (not .Message)}}<a class="button secondary" href="?from={{.From}}&amp;through={{.Through}}{{if .BySchedule}}&amp;basis=scheduled{{end}}&amp;download=email">Download email draft</a>{{end}}
+{{if and (or .Reports .Audits) (not .Message)}}<a class="button secondary" href="?from={{.From}}&amp;through={{.Through}}{{if .BySchedule}}&amp;basis=scheduled{{end}}&amp;download=1">Download HTML</a>{{end}}
 {{else if or .Report .Audit}}<a class="button secondary" href="/sites/{{.SiteID}}/reports">All maintenance reports</a>
 <a class="button secondary" href="?download=1">Download HTML</a>
 <a class="button secondary" href="?download=text">Download text</a>
@@ -33,11 +33,15 @@
 {{template "completed-release" .Report}}
 {{else if .ClientID}}
 <h1>Client maintenance summary</h1>
-<p>{{.Name}} · {{.From}} through {{.Through}} (UTC)</p>
+<p>{{.Name}} · {{.From}} through {{.Through}} ({{if .BySchedule}}site-local scheduled dates{{else}}UTC activity dates{{end}})</p>
 {{if not .Download}}
 <form method="get" action="/clients/{{.ClientID}}/reports">
-<label>From (UTC)<input type="date" name="from" value="{{.From}}" required></label>
-<label>Through (UTC)<input type="date" name="through" value="{{.Through}}" required></label>
+<label>Report dates <select name="basis">
+<option value="">Activity dates (UTC)</option>
+<option value="scheduled"{{if .BySchedule}} selected{{end}}>Scheduled dates (site local)</option>
+</select></label>
+<label>From<input type="date" name="from" value="{{.From}}" required></label>
+<label>Through<input type="date" name="through" value="{{.Through}}" required></label>
 <button type="submit">Apply dates</button>
 </form>
 {{end}}

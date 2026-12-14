@@ -230,7 +230,7 @@ type ClientReportSummary struct {
 }
 
 // ClientReports reads saved reports in a date range for an actor with client-level access.
-func (q *Queue) ClientReports(ctx context.Context, actorID, clientID int64, from, until time.Time) (ClientReportSummary, error) {
+func (q *Queue) ClientReports(ctx context.Context, actorID, clientID int64, from, until time.Time, bySchedule bool) (ClientReportSummary, error) {
 	tx, err := q.db.BeginTx(ctx, nil)
 	if err != nil {
 		return ClientReportSummary{}, err
@@ -241,12 +241,19 @@ func (q *Queue) ClientReports(ctx context.Context, actorID, clientID int64, from
 		return ClientReportSummary{}, err
 	}
 	const limit = 200
+	var rangeFrom, rangeEnd any = from.Unix(), until.Unix()
+	completionRange := "r.verified_at >= ? AND r.verified_at < ? ORDER BY r.verified_at DESC, r.run_id DESC"
+	auditRange := "r.inspected_at >= ? AND r.inspected_at < ? ORDER BY r.inspected_at DESC, r.run_id DESC"
+	if bySchedule {
+		rangeFrom, rangeEnd = from.Format(time.DateOnly), until.AddDate(0, 0, -1).Format(time.DateOnly)
+		completionRange = "r.scheduled_date >= ? AND r.scheduled_date <= ? ORDER BY r.scheduled_date DESC, r.verified_at DESC, r.run_id DESC"
+		auditRange = "r.scheduled_date >= ? AND r.scheduled_date <= ? ORDER BY r.scheduled_date DESC, r.inspected_at DESC, r.run_id DESC"
+	}
 	summary := ClientReportSummary{Name: client.Name}
 	rows, err := tx.QueryContext(ctx, `
 		SELECT r.run_id, r.site_name, r.client_name, r.verified_at, r.core_version, r.themes, r.plugins, r.filesystem_security, r.visual_comparisons, COALESCE(r.production_http_status, 0), r.preflight_core_version, r.theme_changed_paths, r.plugin_changed_paths, r.core_changed_paths, COALESCE(r.staging_approval_http_status, 0), r.scheduled_date
 		FROM completion_reports r JOIN sites s ON s.id = r.site_id
-		WHERE s.client_id = ? AND r.verified_at >= ? AND r.verified_at < ?
-		ORDER BY r.verified_at DESC, r.run_id DESC LIMIT ?`, clientID, from.Unix(), until.Unix(), limit+1)
+		WHERE s.client_id = ? AND `+completionRange+` LIMIT ?`, clientID, rangeFrom, rangeEnd, limit+1)
 	if err != nil {
 		return ClientReportSummary{}, err
 	}
@@ -271,8 +278,7 @@ func (q *Queue) ClientReports(ctx context.Context, actorID, clientID int64, from
 		SELECT r.run_id, r.site_name, r.client_name, r.inspected_at, r.core_version, r.plugin_count, r.theme_count,
 			r.comparison_recorded, r.files_added, r.files_modified, r.files_removed, r.files_replaced, r.production_core_version, r.no_managed_changes, r.saved_run_status, r.no_change_scan_coverage, r.scheduled_date
 		FROM audit_reports r JOIN sites s ON s.id = r.site_id
-		WHERE s.client_id = ? AND r.inspected_at >= ? AND r.inspected_at < ?
-		ORDER BY r.inspected_at DESC, r.run_id DESC LIMIT ?`, clientID, from.Unix(), until.Unix(), limit-len(summary.Completed)+1)
+		WHERE s.client_id = ? AND `+auditRange+` LIMIT ?`, clientID, rangeFrom, rangeEnd, limit-len(summary.Completed)+1)
 	if err != nil {
 		return ClientReportSummary{}, err
 	}
