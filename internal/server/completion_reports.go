@@ -205,13 +205,17 @@ func writePlainCompletion(body *bytes.Buffer, report workflow.CompletionReport) 
 		fmt.Fprintf(body, "WordPress %s\n", report.CoreVersion)
 	}
 	for _, group := range []struct {
-		name     string
-		versions []workflow.ReportVersion
-	}{{"Themes", report.Themes}, {"Plugins", report.Plugins}} {
+		name         string
+		versions     []workflow.ReportVersion
+		changedPaths *int
+	}{{"Themes", report.Themes, report.ThemeChangedPaths}, {"Plugins", report.Plugins, report.PluginChangedPaths}} {
 		if len(group.versions) == 0 {
 			continue
 		}
 		fmt.Fprintln(body, group.name)
+		if group.changedPaths != nil {
+			fmt.Fprintf(body, "Changed paths in bundle: %d\n", *group.changedPaths)
+		}
 		for _, item := range group.versions {
 			fmt.Fprintf(body, "- %s %s\n", item.Slug, item.Version)
 		}
