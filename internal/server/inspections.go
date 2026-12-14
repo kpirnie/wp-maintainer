@@ -160,6 +160,10 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 		probe, cancel := context.WithTimeout(r.Context(), 12*time.Second)
 		result, probeErr := s.broker.CheckHealth(probe, site.ID, workspace, "local", url)
 		cancel()
+		if errors.Is(probeErr, broker.ErrHealthURLMismatch) {
+			http.Error(w, probeErr.Error(), http.StatusConflict)
+			return
+		}
 		if probeErr != nil {
 			http.Error(w, "Local staging availability could not be rechecked", http.StatusBadGateway)
 			return
@@ -225,6 +229,10 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 			probe, cancel := context.WithTimeout(r.Context(), 12*time.Second)
 			result, probeErr := s.broker.CheckHealth(probe, site.ID, input.Workspace, "public", input.PublicStagingURL)
 			cancel()
+			if errors.Is(probeErr, broker.ErrHealthURLMismatch) {
+				http.Error(w, probeErr.Error(), http.StatusConflict)
+				return
+			}
 			if probeErr != nil {
 				http.Error(w, "The public staging deployment could not be checked", http.StatusBadGateway)
 				return
@@ -245,6 +253,10 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 				break
 			}
 			result, probeErr := s.broker.CheckHealth(probe, site.ID, input.Workspace, "public", input.PublicStagingURL)
+			if errors.Is(probeErr, broker.ErrHealthURLMismatch) {
+				http.Error(w, probeErr.Error(), http.StatusConflict)
+				return
+			}
 			if probeErr != nil {
 				http.Error(w, "The public staging deployment could not be checked", http.StatusBadGateway)
 				return
@@ -293,6 +305,10 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 		if approvingStaging {
 			var probeErr error
 			result, probeErr = s.broker.CheckHealth(probe, site.ID, input.Workspace, "public", input.PublicStagingURL)
+			if errors.Is(probeErr, broker.ErrHealthURLMismatch) {
+				http.Error(w, probeErr.Error(), http.StatusConflict)
+				return
+			}
 			if probeErr != nil {
 				http.Error(w, "The public staging deployment could not be checked", http.StatusBadGateway)
 				return
@@ -407,6 +423,9 @@ func (s *server) verifyProductionRelease(ctx context.Context, actorID, siteID, r
 		return http.StatusConflict, errors.New(message)
 	}
 	result, err := s.broker.CheckHealth(ctx, siteID, input.Workspace, "production", input.ProductionURL)
+	if errors.Is(err, broker.ErrHealthURLMismatch) {
+		return http.StatusConflict, err
+	}
 	if err != nil {
 		return http.StatusBadGateway, errors.New("The production HTTPS deployment could not be checked")
 	}

@@ -558,7 +558,7 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 			return
 		}
 		result, err := probe.check(r.Context(), input.URL)
-		if errors.Is(err, errHealthURLMismatch) {
+		if errors.Is(err, ErrHealthURLMismatch) {
 			http.Error(w, "Health check did not match the registered endpoint", http.StatusConflict)
 			return
 		}
@@ -650,6 +650,12 @@ func (c *Client) RemoteRefs(ctx context.Context, siteID int64, path, remote, pro
 	return state, err
 }
 
+type responseStatusError int
+
+func (e responseStatusError) Error() string {
+	return fmt.Sprintf("broker returned HTTP %d", e)
+}
+
 func (c *Client) call(ctx context.Context, route string, input, output any) error {
 	response, err := c.request(ctx, route, input)
 	if err != nil {
@@ -657,7 +663,7 @@ func (c *Client) call(ctx context.Context, route string, input, output any) erro
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("broker returned HTTP %d", response.StatusCode)
+		return responseStatusError(response.StatusCode)
 	}
 	var limit int64 = 96 * 1024
 	if route == comparisonRoute {

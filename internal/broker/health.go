@@ -23,7 +23,8 @@ import (
 const healthRoute = "/v1/sites/health"
 const deploymentRevisionHeader = "X-WP-Maintainer-Revision"
 
-var errHealthURLMismatch = errors.New("saved site URL differs from the registered health endpoint")
+// ErrHealthURLMismatch indicates that a saved URL does not match the broker registration.
+var ErrHealthURLMismatch = errors.New("saved site URL differs from the registered health endpoint")
 
 // HealthEndpoint registers one exact URL and pinned address for a site health probe.
 type HealthEndpoint struct {
@@ -153,7 +154,7 @@ func newHealthProbe(scope string, endpoint HealthEndpoint) (*healthProbe, error)
 
 func (p *healthProbe) check(ctx context.Context, configured string) (HealthResult, error) {
 	if !p.matches(configured) {
-		return HealthResult{}, errHealthURLMismatch
+		return HealthResult{}, ErrHealthURLMismatch
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.url, nil)
 	if err != nil {
@@ -204,5 +205,8 @@ func (c *Client) HealthRegistered(ctx context.Context, siteID int64, workspace, 
 func (c *Client) CheckHealth(ctx context.Context, siteID int64, workspace, scope, siteURL string) (HealthResult, error) {
 	var result HealthResult
 	err := c.call(ctx, healthRoute, healthRequest{request: request{SiteID: siteID, Path: workspace}, Scope: scope, URL: siteURL}, &result)
+	if err == responseStatusError(http.StatusConflict) {
+		return result, ErrHealthURLMismatch
+	}
 	return result, err
 }

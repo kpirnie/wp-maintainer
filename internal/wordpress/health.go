@@ -6,6 +6,7 @@ package wordpress
 
 import (
 	"context"
+	"errors"
 	"log"
 
 	"github.com/kpirnie/wp-maintainer/internal/broker"
@@ -29,6 +30,8 @@ func HealthExecutor(queue *workflow.Queue, execution *broker.Client, scope strin
 			}
 			var check workflow.HealthCheck
 			switch {
+			case errors.Is(err, broker.ErrHealthURLMismatch):
+				check.State = "unconfigured"
 			case err != nil:
 				log.Printf("HTTP health check for site %d (%s): %v", attempt.SiteID, scope, err)
 				check.State = "broker_error"
