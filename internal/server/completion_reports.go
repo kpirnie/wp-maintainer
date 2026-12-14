@@ -281,6 +281,9 @@ func writePlainAudit(body *bytes.Buffer, audit workflow.AuditReport) {
 		versions []workflow.InstalledVersion
 	}{{"Plugin versions", audit.Plugins, audit.PluginVersions}, {"Theme versions", audit.Themes, audit.ThemeVersions}} {
 		if len(group.versions) == 0 {
+			if group.total > 0 {
+				fmt.Fprintf(body, "%s were not recorded in this audit.\n", group.name)
+			}
 			continue
 		}
 		fmt.Fprintln(body, group.name)
