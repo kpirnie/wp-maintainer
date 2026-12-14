@@ -55,6 +55,9 @@ func InspectionExecutor(queue *workflow.Queue, execution *broker.Client, siteRoo
 				result.FilesAdded, result.FilesModified = files.Added, files.Modified
 				result.FilesRemoved, result.FilesReplaced = files.Removed, files.Replaced
 			}
+			if result.CoreVersion != "" {
+				observeRegisteredPackages(stageCtx, execution, attempt, &result)
+			}
 			if ctx.Err() != nil {
 				return workflow.Unknown
 			}
@@ -77,6 +80,37 @@ func installedVersions(components []Component) []workflow.InstalledVersion {
 		versions = append(versions, workflow.InstalledVersion{Name: component.Name, Version: component.Version, Entry: component.Entry})
 	}
 	return versions
+}
+
+func observeRegisteredPackages(ctx context.Context, execution *broker.Client, attempt workflow.Attempt, result *workflow.Inspection) {
+	probe, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	if core, err := execution.CorePackageInfo(probe, attempt.SiteID, attempt.Workspace); err == nil {
+		result.RegisteredCoreVersion = core.Version
+	}
+	for _, group := range []struct {
+		kind      string
+		installed []workflow.InstalledVersion
+	}{{"plugin", result.PluginVersions}, {"theme", result.ThemeVersions}} {
+		if len(group.installed) == 0 {
+			continue
+		}
+		packages, err := execution.ComponentPackages(probe, attempt.SiteID, attempt.Workspace, group.kind)
+		if err != nil {
+			continue
+		}
+		versions := make(map[string]string, len(packages))
+		for _, pkg := range packages {
+			entry := pkg.Slug
+			if group.kind == "plugin" {
+				entry += "/" + pkg.Entry
+			}
+			versions[entry] = pkg.Version
+		}
+		for i := range group.installed {
+			group.installed[i].RegisteredVersion = versions[group.installed[i].Entry]
+		}
+	}
 }
 
 func checkRemoteRefs(ctx context.Context, queue *workflow.Queue, execution *broker.Client, attempt workflow.Attempt, result *workflow.Inspection) {

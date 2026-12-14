@@ -266,6 +266,9 @@ func writePlainCompletion(body *bytes.Buffer, report workflow.CompletionReport) 
 func writePlainAudit(body *bytes.Buffer, audit workflow.AuditReport) {
 	fmt.Fprintf(body, "Staging inventory observed %s\nWordPress %s\nInstalled plugins: %d\nInstalled themes: %d\n",
 		audit.InspectedAt.Format("Jan 2, 2006 15:04 MST"), audit.CoreVersion, audit.Plugins, audit.Themes)
+	if audit.RegisteredCoreVersion != "" {
+		fmt.Fprintf(body, "Registered WordPress package: %s\n", audit.RegisteredCoreVersion)
+	}
 	if audit.ScheduledDate != "" {
 		fmt.Fprintf(body, "Scheduled maintenance date: %s\n", audit.ScheduledDate)
 	}
@@ -283,7 +286,11 @@ func writePlainAudit(body *bytes.Buffer, audit workflow.AuditReport) {
 			if version == "" {
 				version = "version unavailable"
 			}
-			fmt.Fprintf(body, "- %s · %s\n", component.Name, version)
+			fmt.Fprintf(body, "- %s · %s", component.Name, version)
+			if component.RegisteredVersion != "" {
+				fmt.Fprintf(body, " (registered package: %s)", component.RegisteredVersion)
+			}
+			fmt.Fprintln(body)
 		}
 		if omitted := group.total - len(group.versions); omitted > 0 {
 			fmt.Fprintf(body, "%d entries omitted from the saved version list.\n", omitted)

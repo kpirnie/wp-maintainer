@@ -106,13 +106,13 @@
 {{if .NoChangeScanCoverage}}<p>The filesystem malware scan found no issues requiring review in the checks that ran.{{if eq .NoChangeScanCoverage "limited"}} Scan coverage was limited.{{end}}</p>{{end}}
 <p><strong>Staging inventory</strong></p>
 <dl class="profile">
-<dt>WordPress</dt><dd>{{.CoreVersion}}</dd>
+<dt>WordPress</dt><dd>{{.CoreVersion}}{{with .RegisteredCoreVersion}} · registered package {{.}}{{end}}</dd>
 <dt>Installed plugins</dt><dd>{{.Plugins}}</dd>
 <dt>Installed themes</dt><dd>{{.Themes}}</dd>
 </dl>
-{{with .PluginVersions}}<h4>Plugin versions</h4><ul>{{range .}}<li>{{.Name}} · {{if .Version}}{{.Version}}{{else}}version unavailable{{end}}</li>{{end}}</ul>
+{{with .PluginVersions}}<h4>Plugin versions</h4><ul>{{range .}}<li>{{.Name}} · {{if .Version}}{{.Version}}{{else}}version unavailable{{end}}{{with .RegisteredVersion}} (registered package: {{.}}){{end}}</li>{{end}}</ul>
 {{if lt (len .) $.Plugins}}<p>Showing {{len .}} of {{$.Plugins}} plugin entries.</p>{{end}}{{end}}
-{{with .ThemeVersions}}<h4>Theme versions</h4><ul>{{range .}}<li>{{.Name}} · {{if .Version}}{{.Version}}{{else}}version unavailable{{end}}</li>{{end}}</ul>
+{{with .ThemeVersions}}<h4>Theme versions</h4><ul>{{range .}}<li>{{.Name}} · {{if .Version}}{{.Version}}{{else}}version unavailable{{end}}{{with .RegisteredVersion}} (registered package: {{.}}){{end}}</li>{{end}}</ul>
 {{if lt (len .) $.Themes}}<p>Showing {{len .}} of {{$.Themes}} theme entries.</p>{{end}}{{end}}
 {{if .HasComparison}}
 <p><strong>Managed files compared with the production snapshot</strong></p>

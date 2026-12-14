@@ -15,9 +15,10 @@ import (
 
 // InstalledVersion is the public name and declared version of one installed component.
 type InstalledVersion struct {
-	Name    string `json:"name"`
-	Version string `json:"version"`
-	Entry   string `json:"entry,omitempty"`
+	Name              string `json:"name"`
+	Version           string `json:"version"`
+	Entry             string `json:"entry,omitempty"`
+	RegisteredVersion string `json:"registered_version,omitempty"`
 }
 
 func encodeInstalledVersions(versions []InstalledVersion) (sql.NullString, error) {
@@ -47,6 +48,7 @@ type AuditReport struct {
 	RunID                                                  int64
 	SiteName, ClientName, CoreVersion                      string
 	ProductionCoreVersion, SavedRunStatus                  string
+	RegisteredCoreVersion                                  string
 	ScheduledDate                                          string
 	NoChangeScanCoverage                                   string
 	InspectedAt                                            time.Time
@@ -68,7 +70,7 @@ func (q *Queue) GenerateAuditReport(ctx context.Context, actorID, siteID, runID 
 	}
 	result, err := tx.ExecContext(ctx, `
 		INSERT INTO audit_reports (run_id, site_id, site_name, client_name, inspected_at, core_version,
-			plugin_count, theme_count, comparison_recorded, files_added, files_modified, files_removed, files_replaced, production_core_version, no_managed_changes, saved_run_status, no_change_scan_coverage, scheduled_date, plugin_versions, theme_versions)
+			plugin_count, theme_count, comparison_recorded, files_added, files_modified, files_removed, files_replaced, production_core_version, no_managed_changes, saved_run_status, no_change_scan_coverage, scheduled_date, plugin_versions, theme_versions, registered_core_version)
 		SELECT r.id, site.id, site.name, client.name, a.ended_at, i.core_version, i.plugin_count, i.theme_count,
 			i.comparison_state = 'compared', i.files_added, i.files_modified, i.files_removed, i.files_replaced,
 			CASE WHEN i.comparison_state = 'compared' THEN i.compared_production_core ELSE '' END,
@@ -84,11 +86,15 @@ func (q *Queue) GenerateAuditReport(ctx context.Context, actorID, siteID, runID 
 						NULLIF(core.prepared_commit, ''), NULLIF(staging.prepared_commit, ''), bundle.staging_base)
 				ORDER BY checked.id DESC LIMIT 1), ''), COALESCE(r.scheduled_date, ''),
 			CASE WHEN i.plugin_versions IS NOT NULL THEN (
-				SELECT json_group_array(json_object('name', json_extract(value, '$.name'), 'version', json_extract(value, '$.version')))
+				SELECT json_group_array(json_patch(json_object('name', json_extract(value, '$.name'), 'version', json_extract(value, '$.version')),
+					CASE WHEN json_type(value, '$.registered_version') = 'text'
+					THEN json_object('registered_version', json_extract(value, '$.registered_version')) ELSE '{}' END))
 				FROM json_each(i.plugin_versions)) END,
 			CASE WHEN i.theme_versions IS NOT NULL THEN (
-				SELECT json_group_array(json_object('name', json_extract(value, '$.name'), 'version', json_extract(value, '$.version')))
-				FROM json_each(i.theme_versions)) END
+				SELECT json_group_array(json_patch(json_object('name', json_extract(value, '$.name'), 'version', json_extract(value, '$.version')),
+					CASE WHEN json_type(value, '$.registered_version') = 'text'
+					THEN json_object('registered_version', json_extract(value, '$.registered_version')) ELSE '{}' END))
+				FROM json_each(i.theme_versions)) END, i.registered_core_version
 		FROM runs r JOIN sites site ON site.id = r.site_id JOIN clients client ON client.id = site.client_id
 		JOIN run_steps step ON step.run_id = r.id AND step.position = 0 AND step.name IN (?, ?)
 		JOIN run_attempts a ON a.run_id = r.id AND a.step = 0 AND a.status IN ('succeeded', 'failed')
@@ -136,7 +142,7 @@ func (q *Queue) AuditReport(ctx context.Context, actorID, siteID, runID int64) (
 	}
 	report, err := readAuditReport(tx.QueryRowContext(ctx, `
 		SELECT run_id, site_name, client_name, inspected_at, core_version, plugin_count, theme_count,
-			comparison_recorded, files_added, files_modified, files_removed, files_replaced, production_core_version, no_managed_changes, saved_run_status, no_change_scan_coverage, scheduled_date, plugin_versions, theme_versions
+			comparison_recorded, files_added, files_modified, files_removed, files_replaced, production_core_version, no_managed_changes, saved_run_status, no_change_scan_coverage, scheduled_date, plugin_versions, theme_versions, registered_core_version
 		FROM audit_reports WHERE run_id = ? AND site_id = ?`, runID, siteID))
 	if err != nil {
 		return AuditReport{}, err
@@ -149,7 +155,7 @@ func readAuditReport(row interface{ Scan(...any) error }) (AuditReport, error) {
 	var inspected int64
 	var plugins, themes sql.NullString
 	err := row.Scan(&report.RunID, &report.SiteName, &report.ClientName, &inspected, &report.CoreVersion,
-		&report.Plugins, &report.Themes, &report.HasComparison, &report.FilesAdded, &report.FilesModified, &report.FilesRemoved, &report.FilesReplaced, &report.ProductionCoreVersion, &report.NoManagedChanges, &report.SavedRunStatus, &report.NoChangeScanCoverage, &report.ScheduledDate, &plugins, &themes)
+		&report.Plugins, &report.Themes, &report.HasComparison, &report.FilesAdded, &report.FilesModified, &report.FilesRemoved, &report.FilesReplaced, &report.ProductionCoreVersion, &report.NoManagedChanges, &report.SavedRunStatus, &report.NoChangeScanCoverage, &report.ScheduledDate, &plugins, &themes, &report.RegisteredCoreVersion)
 	if err != nil {
 		return AuditReport{}, err
 	}
