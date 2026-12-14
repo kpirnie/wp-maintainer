@@ -30,6 +30,8 @@ type calendarListPage struct {
 	Runs                []inventory.CalendarRun
 	Forecasts           []calendarForecast
 	MoreForecasts       bool
+	Unbooked            []calendarBookingIssue
+	MoreUnbooked        bool
 	Next                *inventory.CalendarRun
 	HasCursor           bool
 }

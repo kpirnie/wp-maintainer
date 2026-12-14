@@ -13,6 +13,7 @@ import (
 
 	"github.com/kpirnie/wp-maintainer/internal/inventory"
 	"github.com/kpirnie/wp-maintainer/internal/schedule"
+	"github.com/kpirnie/wp-maintainer/internal/workflow"
 )
 
 type calendarForecast struct {
@@ -22,8 +23,14 @@ type calendarForecast struct {
 	Blackout     bool
 }
 
+type calendarBookingIssue struct {
+	workflow.ScheduledPlanningIssue
+	SiteID       int64
+	Site, Client string
+}
+
 func (s *server) calendarForecasts(ctx context.Context, actorID int64, page *calendarListPage, now, from, through time.Time) ([]calendarForecast, error) {
-	if page.Role == "user" || through.Before(now.Add(-36*time.Hour)) {
+	if page.Role == "user" {
 		return nil, nil
 	}
 	rules, err := s.inventory.CalendarRules(ctx, actorID, page.SiteID, page.ClientID)
@@ -41,6 +48,22 @@ func (s *server) calendarForecasts(ctx context.Context, actorID int64, page *cal
 		})
 		if err != nil {
 			return nil, fmt.Errorf("load calendar schedule for site %d: %w", saved.SiteID, err)
+		}
+		due, pending, err := rule.LatestDue(now, saved.LastBookedDate)
+		if err != nil {
+			return nil, err
+		}
+		if pending && due.Date >= page.From && due.Date <= page.Through && s.inspections != nil {
+			issue, err := s.inspections.ScheduledPlanningIssue(ctx, actorID, saved.SiteID, now)
+			if err != nil && !errors.Is(err, workflow.ErrForbidden) {
+				return nil, err
+			}
+			if issue.Date == due.Date {
+				page.Unbooked = append(page.Unbooked, calendarBookingIssue{issue, saved.SiteID, saved.Site, saved.Client})
+			}
+		}
+		if through.Before(now.Add(-36 * time.Hour)) {
+			continue
 		}
 		// The query range is civil dates. Start early enough to include sites east of UTC.
 		after := now
@@ -66,6 +89,11 @@ func (s *server) calendarForecasts(ctx context.Context, actorID int64, page *cal
 		for i, occurrence := range occurrences {
 			forecasts = append(forecasts, calendarForecast{occurrence, saved.SiteID, saved.Site, saved.Client, blocked[i]})
 		}
+	}
+	sort.SliceStable(page.Unbooked, func(i, j int) bool { return page.Unbooked[i].Date < page.Unbooked[j].Date })
+	if len(page.Unbooked) > 100 {
+		page.MoreUnbooked = true
+		page.Unbooked = page.Unbooked[:100]
 	}
 	return forecasts, nil
 }

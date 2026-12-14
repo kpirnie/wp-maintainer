@@ -88,6 +88,18 @@
 </td>{{end}}</tr>{{end}}</tbody>
 </table></div>
 {{end}}
+{{if .Unbooked}}
+<h2>Due reviews awaiting booking</h2>
+<div class="table-scroll"><table>
+<thead><tr><th scope="col">Scheduled date</th><th scope="col">Site</th><th scope="col">Client</th><th scope="col">Booking issue</th></tr></thead>
+<tbody>{{range .Unbooked}}<tr>
+<td><time datetime="{{.Date}}">{{.Date}}</time></td>
+<td><a href="/sites/{{.SiteID}}/schedule">{{.Site}}</a></td><td>{{.Client}}</td>
+<td>{{if eq .State "unconfigured"}}{{.Reason.Error}}{{else}}The execution broker could not plan the review{{end}}</td>
+</tr>{{end}}</tbody>
+</table></div>
+{{if .MoreUnbooked}}<p>Showing the first 100 unbooked reviews. Narrow the filters to see more.</p>{{end}}
+{{end}}
 </section>
 </main>
 </body>
