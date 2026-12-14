@@ -113,7 +113,11 @@ func PurgeReports(ctx context.Context, tx *sql.Tx, actorID, clientID int64, befo
 	if before.Valid {
 		cutoff = time.Unix(before.Int64, 0).UTC().Format(time.DateOnly)
 	}
-	subject := fmt.Sprintf("client=%d before=%s completed=%d audit=%d", clientID, cutoff, preview.Completed, preview.Audits)
+	if reportKind == "" {
+		reportKind = "all"
+	}
+	subject := fmt.Sprintf("client=%d before=%s kind=%s completed=%d audit=%d text_bytes=%d",
+		clientID, cutoff, reportKind, preview.Completed, preview.Audits, preview.TextBytes)
 	_, err = tx.ExecContext(ctx, `
 		INSERT INTO audit_events (actor_id, action, subject, occurred_at) VALUES (?, 'reports.purge', ?, ?)`,
 		actorID, subject, time.Now().Unix())
