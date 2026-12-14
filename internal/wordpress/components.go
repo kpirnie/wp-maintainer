@@ -41,7 +41,7 @@ func ComponentPreparationExecutor(queue *workflow.Queue, execution *broker.Clien
 					return workflow.Unknown
 				}
 				if len(releases) == 0 {
-					if err := queue.RecordMissingUpdatePackages(ctx, attempt.ID); err != nil {
+					if err := queue.RecordUpdatePackageIssue(ctx, attempt.ID, false); err != nil {
 						log.Printf("save missing %s packages for site %d: %v", kind, attempt.SiteID, err)
 						return workflow.Unknown
 					}
@@ -70,6 +70,13 @@ func ComponentPreparationExecutor(queue *workflow.Queue, execution *broker.Clien
 				}
 			}
 			result, err := execution.PrepareComponents(ctx, attempt.SiteID, input.Workspace, input.Base, input.Commit, input.Key, kind, layers, releases)
+			if errors.Is(err, broker.ErrUpdatePackagesChanged) {
+				if err := queue.RecordUpdatePackageIssue(ctx, attempt.ID, true); err != nil {
+					log.Printf("save changed package registration for site %d: %v", attempt.SiteID, err)
+					return workflow.Unknown
+				}
+				return workflow.Failed
+			}
 			if err != nil {
 				log.Printf("prepare %s packages for site %d: %v", kind, attempt.SiteID, err)
 				return workflow.Unknown

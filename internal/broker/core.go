@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -21,6 +22,9 @@ import (
 
 const corePreparationRoute = "/v1/files/core-preparation"
 const corePackageRoute = "/v1/files/core-package"
+
+// ErrUpdatePackagesChanged indicates that a broker registration no longer matches the pinned package request.
+var ErrUpdatePackagesChanged = errors.New("registered packages differ from the pinned update request")
 
 // CoreRelease identifies the broker's current pinned package without exposing a host path.
 type CoreRelease struct {
@@ -179,5 +183,8 @@ func (c *Client) PrepareCore(ctx context.Context, siteID int64, path, base, comm
 	err := c.call(ctx, corePreparationRoute, corePreparationRequest{
 		scannerRequest: scannerRequest{request: request{SiteID: siteID, Path: path}, Base: base, Commit: commit, Key: key}, Release: &release,
 	}, &result)
+	if err == responseStatusError(http.StatusConflict) {
+		return result, ErrUpdatePackagesChanged
+	}
 	return result, err
 }

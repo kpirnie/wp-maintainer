@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -311,5 +312,8 @@ func (c *Client) PrepareComponents(ctx context.Context, siteID int64, path, base
 		scannerRequest: scannerRequest{request: request{SiteID: siteID, Path: path}, Base: base, Commit: commit, Key: key},
 		Kind:           kind, Layers: layers, Releases: releases,
 	}, &result)
+	if err == responseStatusError(http.StatusConflict) {
+		return result, ErrUpdatePackagesChanged
+	}
 	return result, err
 }

@@ -32,6 +32,7 @@ var runEventLabels = map[string]string{
 	"attempt.started":                    "Stage started",
 	"attempt.succeeded":                  "Stage succeeded",
 	"attempt.failed":                     "Stage failed",
+	"attempt.update_packages_changed":    "Broker packages no longer match the releases pinned for this run",
 	"attempt.core_package_missing":       "No WordPress core package is registered with the broker",
 	"attempt.component_packages_missing": "No packages of this type are registered with the broker",
 	"attempt.unknown":                    "Stage needs reconciliation",
@@ -51,15 +52,16 @@ var runEventLabels = map[string]string{
 	"visual.booking_abandoned":           "Unconfirmed visual booking abandoned",
 }
 
-// RecordMissingUpdatePackages records an empty broker registration for an active update attempt.
-func (q *Queue) RecordMissingUpdatePackages(ctx context.Context, attemptID int64) error {
+// RecordUpdatePackageIssue records a missing or changed registration for an active update attempt.
+func (q *Queue) RecordUpdatePackageIssue(ctx context.Context, attemptID int64, changed bool) error {
 	return requireAttemptUpdate(q.db.ExecContext(ctx, `
 		INSERT INTO run_events (run_id, event, attempt_id, occurred_at)
-		SELECT a.run_id, CASE WHEN s.name = ? THEN 'attempt.core_package_missing'
+		SELECT a.run_id, CASE WHEN ? THEN 'attempt.update_packages_changed'
+			WHEN s.name = ? THEN 'attempt.core_package_missing'
 			ELSE 'attempt.component_packages_missing' END, a.id, ?
 		FROM run_attempts a JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
 		WHERE a.id = ? AND a.status = 'running' AND s.name IN (?, ?, ?)`,
-		UpdateCore, time.Now().Unix(), attemptID, UpdateCore, UpdateThemes, UpdatePlugins))
+		changed, UpdateCore, time.Now().Unix(), attemptID, UpdateCore, UpdateThemes, UpdatePlugins))
 }
 
 // RunEvents returns a page of events for a run the actor can manage.
