@@ -198,6 +198,9 @@ func writePlainReports(body *bytes.Buffer, page completionReportPage) {
 
 func writePlainCompletion(body *bytes.Buffer, report workflow.CompletionReport) {
 	fmt.Fprintf(body, "Production release verified %s\n", report.VerifiedAt.Format("Jan 2, 2006 15:04 MST"))
+	if report.ScheduledDate != "" {
+		fmt.Fprintf(body, "Scheduled maintenance date: %s\n", report.ScheduledDate)
+	}
 	if report.PreflightCoreVersion != "" {
 		fmt.Fprintf(body, "WordPress version in the preflight production snapshot: %s\n", report.PreflightCoreVersion)
 	}
@@ -249,6 +252,9 @@ func writePlainCompletion(body *bytes.Buffer, report workflow.CompletionReport) 
 func writePlainAudit(body *bytes.Buffer, audit workflow.AuditReport) {
 	fmt.Fprintf(body, "Staging inventory observed %s\nWordPress %s\nInstalled plugins: %d\nInstalled themes: %d\n",
 		audit.InspectedAt.Format("Jan 2, 2006 15:04 MST"), audit.CoreVersion, audit.Plugins, audit.Themes)
+	if audit.ScheduledDate != "" {
+		fmt.Fprintf(body, "Scheduled maintenance date: %s\n", audit.ScheduledDate)
+	}
 	if audit.SavedRunStatus != "" {
 		fmt.Fprintf(body, "Run status when audit was saved: %s\n", audit.SavedRunStatus)
 	}

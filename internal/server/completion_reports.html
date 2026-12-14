@@ -79,6 +79,7 @@
 </html>
 
 {{define "completed-release"}}
+{{with .ScheduledDate}}<p>Scheduled maintenance date: <time datetime="{{.}}">{{.}}</time></p>{{end}}
 <p>The production release was verified on <time datetime="{{.VerifiedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{.VerifiedAt.Format "Jan 2, 2006 15:04 MST"}}</time>.</p>
 {{if .StagingApprovalHTTPStatus}}<p>The public staging health endpoint returned HTTP {{.StagingApprovalHTTPStatus}} at approval.</p>{{end}}
 {{if .ProductionHTTPStatus}}<p>The production health endpoint returned HTTP {{.ProductionHTTPStatus}} during verification.</p>{{end}}
@@ -94,6 +95,7 @@
 {{end}}
 
 {{define "audit-observation"}}
+{{with .ScheduledDate}}<p>Scheduled maintenance date: <time datetime="{{.}}">{{.}}</time></p>{{end}}
 <p>Inventory observed on <time datetime="{{.InspectedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{.InspectedAt.Format "Jan 2, 2006 15:04 MST"}}</time>.</p>
 {{with .SavedRunStatus}}<p>Run status when audit was saved: {{.}}</p>{{end}}
 {{if .NoManagedChanges}}<p>The prepared updates had no net changes to managed files.</p>{{end}}

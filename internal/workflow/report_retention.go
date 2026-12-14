@@ -25,7 +25,7 @@ const retentionSelection = `
 	SELECT 'completed' AS kind, report.run_id,
 		octet_length(report.site_name) + octet_length(report.client_name) + octet_length(report.core_version)
 		+ octet_length(report.themes) + octet_length(report.plugins) + octet_length(report.filesystem_security)
-		+ octet_length(report.preflight_core_version) AS text_bytes,
+		+ octet_length(report.preflight_core_version) + octet_length(report.scheduled_date) AS text_bytes,
 		COALESCE((SELECT max(e.id) FROM run_events e
 			WHERE e.run_id = report.run_id AND e.event = 'report.completion_generated'), 0) AS generation_event
 		FROM completion_reports report
@@ -35,7 +35,7 @@ const retentionSelection = `
 	SELECT 'audit', report.run_id,
 		octet_length(report.site_name) + octet_length(report.client_name) + octet_length(report.core_version)
 		+ octet_length(report.production_core_version) + octet_length(report.saved_run_status)
-		+ octet_length(report.no_change_scan_coverage),
+		+ octet_length(report.no_change_scan_coverage) + octet_length(report.scheduled_date),
 		COALESCE((SELECT max(e.id) FROM run_events e
 			WHERE e.run_id = report.run_id AND e.event = 'report.audit_generated'), 0)
 		FROM audit_reports report
