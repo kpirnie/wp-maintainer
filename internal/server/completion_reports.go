@@ -198,6 +198,9 @@ func writePlainReports(body *bytes.Buffer, page completionReportPage) {
 
 func writePlainCompletion(body *bytes.Buffer, report workflow.CompletionReport) {
 	fmt.Fprintf(body, "Production release verified %s\n", report.VerifiedAt.Format("Jan 2, 2006 15:04 MST"))
+	if report.PreflightCoreVersion != "" {
+		fmt.Fprintf(body, "WordPress version in the preflight production snapshot: %s\n", report.PreflightCoreVersion)
+	}
 	if report.CoreVersion != "" {
 		fmt.Fprintf(body, "WordPress %s\n", report.CoreVersion)
 	}
