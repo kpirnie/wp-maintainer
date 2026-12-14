@@ -94,6 +94,7 @@
 
 {{define "audit-observation"}}
 <p>Inventory observed on <time datetime="{{.InspectedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{.InspectedAt.Format "Jan 2, 2006 15:04 MST"}}</time>.</p>
+{{with .SavedRunStatus}}<p>Run status when audit was saved: {{.}}</p>{{end}}
 {{if .NoManagedChanges}}<p>The prepared updates had no net changes to managed files.</p>{{end}}
 <p><strong>Staging inventory</strong></p>
 <dl class="profile">
