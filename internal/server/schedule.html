@@ -455,8 +455,12 @@
 {{else}}Bundle pending{{end}}
 </dd>
 {{end}}
-{{with .ThemesChanged}}<dt>Theme update bundle</dt><dd>Changed paths · {{.}}</dd>{{end}}
-{{with .PluginsChanged}}<dt>Plugin update bundle</dt><dd>Changed paths · {{.}}</dd>{{end}}
+{{with .ThemesChanged}}<dt>Theme update bundle</dt><dd>Changed paths · {{.}}
+{{with $.ThemeChanges}}<details><summary>Changed paths by package</summary><ul>{{range $slug, $count := .}}<li>{{$slug}} · {{$count}}</li>{{end}}</ul></details>{{end}}
+</dd>{{end}}
+{{with .PluginsChanged}}<dt>Plugin update bundle</dt><dd>Changed paths · {{.}}
+{{with $.PluginChanges}}<details><summary>Changed paths by package</summary><ul>{{range $slug, $count := .}}<li>{{$slug}} · {{$count}}</li>{{end}}</ul></details>{{end}}
+</dd>{{end}}
 {{if .PublishedBranch}}<dt>Published review branch</dt><dd><code>{{.PublishedBranch}}</code></dd>{{end}}
 {{if .PublishedCommit}}<dt>Published review commit</dt><dd><code>{{.PublishedCommit}}</code></dd>{{end}}
 {{if .ReviewVisualRun}}<dt>Review visual check</dt><dd>{{.ReviewVisualState}}{{if .ReviewVisualPassed}} · Passed{{end}}</dd>
