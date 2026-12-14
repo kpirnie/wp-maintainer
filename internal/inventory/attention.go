@@ -6,31 +6,32 @@ package inventory
 
 import "context"
 
-// MaintenanceAttention identifies a scoped run waiting for an operator decision.
+// MaintenanceAttention identifies a scoped run with an outstanding result or decision.
 type MaintenanceAttention struct {
 	RunID, SiteID int64
 	Site, Client  string
 	Reason        string
-	Completed     bool
+	InHistory     bool
 }
 
-// HistoryBefore includes the completed run at the top of its site's history page.
+// HistoryBefore includes the run at the top of its site's history page.
 func (a MaintenanceAttention) HistoryBefore() int64 { return a.RunID + 1 }
 
-// MaintenanceAttention returns the oldest pending decisions, release handoffs, and reports the actor can handle.
+// MaintenanceAttention returns the oldest outstanding maintenance items within the actor’s scope.
 func (s *Service) MaintenanceAttention(ctx context.Context, actorID, afterRun int64) ([]MaintenanceAttention, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT r.id, s.id, s.name, c.name,
 			CASE
 				WHEN r.pause_reason = 'approval' THEN 'Approval required'
 				WHEN r.pause_reason = 'reconciliation' THEN 'Reconciliation required'
+				WHEN r.status = 'failed' THEN 'Scheduled maintenance failed'
 				WHEN published.run_id IS NULL THEN 'No-change review audit pending'
 				WHEN staged.run_id IS NULL THEN 'Public staging approval pending'
 				WHEN handoff.run_id IS NULL THEN 'Production pull request handoff pending'
 				WHEN verified.run_id IS NULL THEN 'Production release verification pending'
 				WHEN verified.report_pending = 1 THEN 'Completion report queued'
 				ELSE 'Completion report pending'
-			END, r.status = 'completed'
+			END, r.status IN ('completed', 'failed')
 		FROM runs r JOIN sites s ON s.id = r.site_id JOIN clients c ON c.id = s.client_id
 		JOIN accounts a ON a.id = ? AND a.disabled_at IS NULL AND a.role IN ('admin', 'manager')
 		LEFT JOIN review_publications published ON published.run_id = r.id
@@ -39,6 +40,11 @@ func (s *Service) MaintenanceAttention(ctx context.Context, actorID, afterRun in
 		LEFT JOIN review_production_verifications verified ON verified.run_id = handoff.run_id
 		WHERE r.id > ? AND (
 			(r.status = 'paused' AND r.pause_reason IN ('approval', 'reconciliation'))
+			OR (r.status = 'failed' AND r.scheduled_date IS NOT NULL
+				AND s.status = 'active' AND c.status = 'active'
+				AND NOT EXISTS (
+					SELECT 1 FROM runs newer WHERE newer.site_id = r.site_id
+						AND newer.scheduled_date > r.scheduled_date))
 			OR (r.status = 'completed' AND published.run_id IS NOT NULL
 				AND s.status = 'active' AND c.status = 'active'
 				AND (verified.run_id IS NULL OR NOT EXISTS (
@@ -70,7 +76,7 @@ func (s *Service) MaintenanceAttention(ctx context.Context, actorID, afterRun in
 	var pending []MaintenanceAttention
 	for rows.Next() {
 		var item MaintenanceAttention
-		if err := rows.Scan(&item.RunID, &item.SiteID, &item.Site, &item.Client, &item.Reason, &item.Completed); err != nil {
+		if err := rows.Scan(&item.RunID, &item.SiteID, &item.Site, &item.Client, &item.Reason, &item.InHistory); err != nil {
 			return nil, err
 		}
 		pending = append(pending, item)
