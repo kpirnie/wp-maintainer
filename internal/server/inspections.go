@@ -441,6 +441,10 @@ func (s *server) verifyProductionRelease(ctx context.Context, actorID, siteID, r
 		return http.StatusConflict, errors.New(issue)
 	}
 	if !result.Healthy || result.Revision != refs.ProductionHead {
+		if err := s.inspections.RecordBlockedProductionCheck(ctx, actorID, siteID, runID, input.Commit, input.ProductionBase,
+			refs.ProductionHead, result.Revision, result.Status); err != nil {
+			return 0, err
+		}
 		return http.StatusConflict, errors.New("Production must return a successful response reporting the verified production branch commit")
 	}
 	current, err := s.broker.RemoteRefs(ctx, siteID, input.Workspace, input.Remote, input.Production, input.Staging, "", "")

@@ -7,6 +7,7 @@ package workflow
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -394,6 +395,50 @@ func reviewRequestRepository(repository string) string {
 		return "https://" + u.Host + project
 	}
 	return ""
+}
+
+// ProductionObservation is the last HTTP observation that blocked production verification.
+type ProductionObservation struct {
+	Expected, Reported string
+	HTTPStatus         int
+	At                 time.Time
+}
+
+var productionObservationRevision = regexp.MustCompile(`^(?:[a-f0-9]{40}|[a-f0-9]{64})$`)
+
+// RecordBlockedProductionCheck saves a production observation without recording deployment success.
+func (q *Queue) RecordBlockedProductionCheck(ctx context.Context, actorID, siteID, runID int64, approvedCommit, targetBase, expected, reported string, status int) error {
+	if !productionObservationRevision.MatchString(expected) || expected == targetBase ||
+		(reported != "" && !productionObservationRevision.MatchString(reported)) ||
+		(status != 0 && (status < 100 || status > 599)) ||
+		(status >= http.StatusOK && status < http.StatusMultipleChoices && reported == expected) {
+		return ErrTransition
+	}
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := authorize(ctx, tx, actorID, siteID); err != nil {
+		return err
+	}
+	now := time.Now().UTC()
+	observation, err := json.Marshal(ProductionObservation{Expected: expected, Reported: reported, HTTPStatus: status, At: now})
+	if err != nil {
+		return err
+	}
+	if err := requireAttemptUpdate(tx.ExecContext(ctx, `
+		UPDATE review_production_handoffs SET blocked_observation = ?
+		WHERE run_id = ? AND target_head = ? AND EXISTS (
+			SELECT 1 FROM runs r JOIN review_staging_approvals a ON a.run_id = r.id
+			WHERE r.id = review_production_handoffs.run_id AND r.site_id = ? AND r.status = 'completed' AND a.commit_hash = ?)`,
+		string(observation), runID, targetBase, siteID, approvedCommit)); err != nil {
+		return err
+	}
+	if err := event(ctx, tx, runID, actorID, 0, "review.production_deployment_blocked", now.Unix()); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // RecordProductionVerification records the deployed production commit observed after the handoff.

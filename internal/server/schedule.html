@@ -485,6 +485,9 @@
 {{end}}
 {{if .ProductionRequestNumber}}<dt>Recorded production request</dt><dd>{{if .ProductionPullRequestURL}}<a href="{{.ProductionPullRequestURL}}" rel="noreferrer">#{{.ProductionRequestNumber}}</a>{{else}}#{{.ProductionRequestNumber}}{{end}}</dd>{{end}}
 {{end}}
+{{with .BlockedProductionCheck}}
+<dt>Last blocked production verification</dt><dd>{{if .HTTPStatus}}HTTP {{.HTTPStatus}}{{else}}No HTTP response{{end}} · Expected <code>{{.Expected}}</code>{{with .Reported}} · Reported <code>{{.}}</code>{{end}} · {{.At.Format "Jan 2, 2006 15:04:05 MST"}}</dd>
+{{end}}
 {{if .ProductionReleasedCommit}}<dt>Verified production release</dt><dd><code>{{.ProductionReleasedCommit}}</code> · {{.ProductionVerifiedAt.Format "Jan 2, 2006 15:04:05 MST"}}{{if .ProductionHTTPStatus}} · HTTP {{.ProductionHTTPStatus}}{{end}}</dd>{{end}}
 {{if .AuditReportQueued}}<dt>Updates audit</dt><dd>Queued for automatic generation</dd>{{end}}
 {{if .CompletionReportQueued}}<dt>Completion report</dt><dd>Queued for automatic generation</dd>{{end}}
