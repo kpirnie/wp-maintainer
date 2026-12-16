@@ -192,7 +192,7 @@ type InspectionRun struct {
 	ID                               int64
 	State                            string
 	PauseReason                      string
-	CurrentStage                     string
+	CurrentStage, PackageFailure     string
 	Blackout                         bool
 	QueuedAt                         time.Time
 	ScheduledDate                    string
@@ -391,6 +391,12 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 				WHERE ma.run_id = r.id AND ms.name = ? ORDER BY ma.id DESC LIMIT 1), ''),
 			s.name, COALESCE(r.scheduled_date, ''), COALESCE(h.state, ''), COALESCE(h.http_status, 0), COALESCE(h.deployment_revision, ''), COALESCE(h.url_mismatch, 0),
 			COALESCE(r.pause_reason, ''), COALESCE(current.name, ''),
+			COALESCE((SELECT e.event FROM run_events e
+				WHERE e.run_id = r.id AND e.event IN ('attempt.update_packages_changed', 'attempt.core_package_missing', 'attempt.component_packages_missing')
+					AND e.attempt_id = (SELECT max(a.id) FROM run_attempts a
+						WHERE a.run_id = r.id AND a.step = r.current_step AND a.status = 'failed')
+					AND r.status = 'failed'
+				ORDER BY e.id DESC LIMIT 1), ''),
 			COALESCE(r.status = 'paused' AND r.pause_reason = 'approval' AND current.name = 'staging_health' AND current.approval_required = 1, 0),
 			COALESCE(r.status = 'paused' AND r.pause_reason = 'reconciliation' AND current.name = ?
 				AND v.project_id <> '' AND v.remote_run_id = '' AND v.outcome = '', 0),
@@ -447,9 +453,9 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 		var run InspectionRun
 		var attempt sql.NullInt64
 		var created int64
-		var summary, malware, preUpdateMalware, postUpdateMalware, firstStage, themeChanges, pluginChanges string
+		var summary, malware, preUpdateMalware, postUpdateMalware, firstStage, themeChanges, pluginChanges, packageFailure string
 		var syncChanged, stagingChanged, coreChanged, stagingCheckedAt, deploymentCheckedAt, stagingApprovedAt, productionVerifiedAt sql.NullInt64
-		if err := rows.Scan(&run.ID, &run.State, &run.Blackout, &created, &run.Preflight, &run.Visual, &run.Malware, &summary, &run.SyncPreparation, &syncChanged, &run.StagingConflict, &stagingChanged, &run.CoreVersion, &run.PreviousCoreVersion, &coreChanged, &run.ThemesChanged, &run.PluginsChanged, &themeChanges, &pluginChanges, &run.AssembledPaths, &run.AssembledVerifiedHead, &run.AuditReportQueued, &run.ReviewApproval, &run.ReviewReconciliation, &run.PublishedBranch, &run.PublishedCommit, &stagingCheckedAt, &run.StagingCheckedHead, &deploymentCheckedAt, &run.DeploymentHTTPStatus, &run.DeploymentRevision, &stagingApprovedAt, &run.StagingApprovalHTTPStatus, &run.ReviewVisualRequired, &run.ReviewVisualRun, &run.ReviewVisualState, &run.ReviewVisualPassed, &run.ReviewVisualSource, &run.ProductionTarget, &run.ProductionTargetHead, &run.ProductionRequestRepository, &run.ProductionRequestNumber, &run.ProductionReleasedCommit, &productionVerifiedAt, &run.ProductionHTTPStatus, &run.CompletionReportQueued, &run.HasVisualReport, &malware, &preUpdateMalware, &postUpdateMalware, &firstStage, &run.ScheduledDate, &run.HealthResult.State, &run.HealthResult.HTTPStatus, &run.HealthResult.Revision, &run.HealthResult.URLMismatch, &run.PauseReason, &run.CurrentStage, &run.LocalStagingApproval, &run.VisualBookingUncertain, &run.VisualPollingResumable, &run.CanGenerateAudit, &run.HasAuditReport, &run.HasCompletionReport, &attempt); err != nil {
+		if err := rows.Scan(&run.ID, &run.State, &run.Blackout, &created, &run.Preflight, &run.Visual, &run.Malware, &summary, &run.SyncPreparation, &syncChanged, &run.StagingConflict, &stagingChanged, &run.CoreVersion, &run.PreviousCoreVersion, &coreChanged, &run.ThemesChanged, &run.PluginsChanged, &themeChanges, &pluginChanges, &run.AssembledPaths, &run.AssembledVerifiedHead, &run.AuditReportQueued, &run.ReviewApproval, &run.ReviewReconciliation, &run.PublishedBranch, &run.PublishedCommit, &stagingCheckedAt, &run.StagingCheckedHead, &deploymentCheckedAt, &run.DeploymentHTTPStatus, &run.DeploymentRevision, &stagingApprovedAt, &run.StagingApprovalHTTPStatus, &run.ReviewVisualRequired, &run.ReviewVisualRun, &run.ReviewVisualState, &run.ReviewVisualPassed, &run.ReviewVisualSource, &run.ProductionTarget, &run.ProductionTargetHead, &run.ProductionRequestRepository, &run.ProductionRequestNumber, &run.ProductionReleasedCommit, &productionVerifiedAt, &run.ProductionHTTPStatus, &run.CompletionReportQueued, &run.HasVisualReport, &malware, &preUpdateMalware, &postUpdateMalware, &firstStage, &run.ScheduledDate, &run.HealthResult.State, &run.HealthResult.HTTPStatus, &run.HealthResult.Revision, &run.HealthResult.URLMismatch, &run.PauseReason, &run.CurrentStage, &packageFailure, &run.LocalStagingApproval, &run.VisualBookingUncertain, &run.VisualPollingResumable, &run.CanGenerateAudit, &run.HasAuditReport, &run.HasCompletionReport, &attempt); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(themeChanges), &run.ThemeChanges); err != nil {
@@ -470,6 +476,7 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 		if productionVerifiedAt.Valid {
 			run.ProductionVerifiedAt = time.Unix(productionVerifiedAt.Int64, 0).UTC()
 		}
+		run.PackageFailure = runEventLabels[packageFailure]
 		run.QueuedAt = time.Unix(created, 0).UTC()
 		switch firstStage {
 		case StagingHealth:
