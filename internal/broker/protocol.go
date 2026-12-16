@@ -18,7 +18,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -420,7 +419,7 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		if !ok {
 			return
 		}
-		if !slices.Equal(componentReleases(site, input.Kind), input.Releases) || len(input.Releases) == 0 {
+		if !matchesComponentReleases(componentReleases(site, input.Kind), input.Releases) {
 			http.Error(w, "Registered component packages changed or are missing", http.StatusConflict)
 			return
 		}

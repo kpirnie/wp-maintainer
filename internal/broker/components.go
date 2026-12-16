@@ -111,6 +111,23 @@ func componentReleases(site Site, kind string) []ComponentRelease {
 	return releases
 }
 
+func matchesComponentReleases(registered, pinned []ComponentRelease) bool {
+	if len(pinned) == 0 || len(registered) != len(pinned) {
+		return false
+	}
+	bySlug := make(map[string]ComponentRelease, len(registered))
+	for _, release := range registered {
+		bySlug[release.Slug] = release
+	}
+	for _, release := range pinned {
+		if expected, ok := bySlug[release.Slug]; !ok || expected != release {
+			return false
+		}
+		delete(bySlug, release.Slug)
+	}
+	return true
+}
+
 func validComponentLayers(kind string, layers []UpdateLayer) bool {
 	position := 0
 	for _, layer := range layers {
