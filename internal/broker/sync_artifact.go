@@ -71,6 +71,10 @@ func readNamedSyncArtifact(parent, key string, siteID int64, base, bundleName st
 		(saved.Changed == 0 && saved.Commit != "") || (saved.Changed > 0 && !validObjectID(saved.Commit)) {
 		return SyncPreview{}, errors.New("sync artifact does not match requested site and base")
 	}
+	if saved.VerifiedHead != "" && (bundleName != assembledBundleName || !validObjectID(saved.VerifiedHead) ||
+		(saved.Changed > 0 && saved.VerifiedHead != saved.Commit)) {
+		return SyncPreview{}, errors.New("invalid verified head in assembled update artifact")
+	}
 	if saved.PreviousCoreVersion != "" && (bundleName != "core.bundle" || !coreRelease.MatchString(saved.PreviousCoreVersion)) {
 		return SyncPreview{}, errors.New("invalid previous core version in sync artifact")
 	}

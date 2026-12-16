@@ -50,6 +50,7 @@ type syncPreviewRequest struct {
 
 // SyncPreview describes a verified production sync preview from a pinned Git base.
 type SyncPreview struct {
+	VerifiedHead              string            `json:"verified_head,omitempty"`
 	Base                      string            `json:"base"`
 	Changed                   int               `json:"changed"`
 	Commit                    string            `json:"commit,omitempty"`

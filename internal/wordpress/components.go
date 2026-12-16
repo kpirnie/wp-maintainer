@@ -157,11 +157,12 @@ func AssemblyExecutor(queue *workflow.Queue, execution *broker.Client) workflow.
 				log.Printf("assemble updates for site %d: %v", attempt.SiteID, err)
 				return workflow.Unknown
 			}
-			if artifact.Base != staging.Base || (artifact.Changed > 0 && artifact.Commit != head) {
+			if artifact.Base != staging.Base || (artifact.Changed > 0 && artifact.Commit != head) ||
+				(artifact.VerifiedHead != "" && artifact.VerifiedHead != head) {
 				log.Printf("update assembly returned unexpected metadata for site %d", attempt.SiteID)
 				return workflow.Unknown
 			}
-			if err := queue.SaveAssembly(ctx, attempt.ID, artifact.Base, artifact.Key, artifact.Commit, artifact.Changed); err != nil {
+			if err := queue.SaveAssembly(ctx, attempt.ID, artifact.Base, artifact.Key, artifact.Commit, artifact.VerifiedHead, artifact.Changed); err != nil {
 				log.Printf("save update assembly for site %d: %v", attempt.SiteID, err)
 				return workflow.Unknown
 			}

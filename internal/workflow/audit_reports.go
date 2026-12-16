@@ -107,7 +107,7 @@ func (q *Queue) generateAuditReport(ctx context.Context, actorID, siteID, runID 
 				WHERE scan.run_id = r.id AND scan.name = ? AND checked.status = 'succeeded'
 					AND json_extract(m.summary, '$.PreparedUpdates') = 1
 					AND json_extract(m.summary, '$.PreparedCommit') = COALESCE(
-						NULLIF(plugin.prepared_commit, ''), NULLIF(theme.prepared_commit, ''),
+						NULLIF(bundle.verified_head, ''), NULLIF(plugin.prepared_commit, ''), NULLIF(theme.prepared_commit, ''),
 						NULLIF(core.prepared_commit, ''), NULLIF(staging.prepared_commit, ''), bundle.staging_base)
 				ORDER BY checked.id DESC LIMIT 1), ''), COALESCE(r.scheduled_date, ''),
 			CASE WHEN i.plugin_versions IS NOT NULL THEN (

@@ -10,18 +10,18 @@ import (
 )
 
 // SaveAssembly records an incremental bundle receipt based on the original staging commit.
-func (q *Queue) SaveAssembly(ctx context.Context, attemptID int64, base, key, commit string, paths int) error {
+func (q *Queue) SaveAssembly(ctx context.Context, attemptID int64, base, key, commit, verifiedHead string, paths int) error {
 	if _, err := hex.DecodeString(key); err != nil || len(key) != 48 || paths < 0 ||
 		(paths == 0 && commit != "") || (paths > 0 && (len(commit) != len(base) || commit == base)) {
 		return ErrTransition
 	}
 	return requireAttemptUpdate(q.db.ExecContext(ctx, `
-		INSERT INTO assembled_updates (run_id, staging_base, artifact_key, prepared_commit, changed_paths)
-		SELECT a.run_id, ?, ?, ?, ?
+		INSERT INTO assembled_updates (run_id, staging_base, artifact_key, prepared_commit, changed_paths, verified_head)
+		SELECT a.run_id, ?, ?, ?, ?, ?
 		FROM run_attempts a JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
 		JOIN staging_preparations st ON st.run_id = a.run_id AND st.staging_base = ? AND st.conflict = 0
 		WHERE a.id = ? AND a.status = 'running' AND s.name = ?`,
-		base, key, commit, paths, base, attemptID, AssembleUpdates))
+		base, key, commit, paths, verifiedHead, base, attemptID, AssembleUpdates))
 }
 
 // AssembledBundleForRun returns a downloadable final bundle from a completed authorized run.

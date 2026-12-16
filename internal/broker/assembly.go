@@ -60,7 +60,7 @@ func (e Engine) assembleUpdates(ctx context.Context, site Site, input scannerCha
 	if !validObjectID(head) {
 		return AssembledUpdates{}, errors.New("invalid assembled update commit")
 	}
-	preview := SyncPreview{Base: input.Base}
+	preview := SyncPreview{Base: input.Base, VerifiedHead: head}
 	if head == input.Base {
 		saved, err = saveNamedSyncArtifact(e.SyncArtifacts, checkout, key, site.ID, preview, "", assembledBundleName)
 		return AssembledUpdates{SyncPreview: saved, Key: key}, err
@@ -78,11 +78,6 @@ func (e Engine) assembleUpdates(ctx context.Context, site Site, input scannerCha
 		}
 		preview.Changed++
 	}
-	if preview.Changed == 0 {
-		saved, err = saveNamedSyncArtifact(e.SyncArtifacts, checkout, key, site.ID, preview, "", assembledBundleName)
-		return AssembledUpdates{SyncPreview: saved, Key: key}, err
-	}
-
 	if preview.Changed == 0 {
 		saved, err = saveNamedSyncArtifact(e.SyncArtifacts, checkout, key, site.ID, preview, "", assembledBundleName)
 		return AssembledUpdates{SyncPreview: saved, Key: key}, err
