@@ -527,7 +527,7 @@
 {{with .Summary}}
 {{if .PreparedCommit}}<p>Scanned commit <code>{{.PreparedCommit}}</code></p>{{end}}
 {{if .PreparedUpdates}}<p>Scanned the prepared commit with all queued updates applied.</p>{{else if .PreparedStaging}}<p>Scanned the prepared staging commit.</p>{{end}}
-{{if eq .Execution "unavailable"}}The scanner did not return a validated report.
+{{if eq .Execution "unavailable"}}{{if eq .UnavailableReason "image_missing"}}The pinned malware scanner image is missing from the broker's local Podman storage.{{else}}The scanner did not return a validated report.{{end}}
 {{else}}<p>Coverage {{.Execution}}{{if and .Incomplete (ne .Execution "incomplete")}} · Required coverage incomplete{{end}} · Findings {{.FindingStatus}}</p>
 <p>{{index .Counts "high"}} high · {{index .Counts "medium"}} medium · {{index .Counts "low"}} low · {{index .Counts "info"}} informational</p>
 {{if .Coverage}}<details><summary>Check coverage</summary><ul>

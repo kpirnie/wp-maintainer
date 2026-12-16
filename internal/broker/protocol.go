@@ -286,6 +286,10 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		result, err := engine.scanRequest(r.Context(), site, input)
 		if err != nil {
 			log.Printf("broker malware scan for site %d: %v", site.ID, err)
+			if errors.Is(err, ErrScannerImageMissing) {
+				http.Error(w, err.Error(), http.StatusFailedDependency)
+				return
+			}
 			http.Error(w, "Malware scanner execution failed", http.StatusBadGateway)
 			return
 		}
@@ -699,6 +703,9 @@ func (c *Client) call(ctx context.Context, route string, input, output any) erro
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
+		if route == scannerRoute && response.StatusCode == http.StatusFailedDependency {
+			return ErrScannerImageMissing
+		}
 		return responseStatusError(response.StatusCode)
 	}
 	var limit int64 = 96 * 1024

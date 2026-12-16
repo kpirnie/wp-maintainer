@@ -30,6 +30,9 @@ const scannerRoute = "/v1/files/malware-scan"
 const scannerReadinessRoute = "/v1/files/malware-scan-ready"
 const scanTimeout = 5 * time.Minute
 
+// ErrScannerImageMissing indicates that the pinned scanner image is absent from local storage.
+var ErrScannerImageMissing = errors.New("the pinned malware scanner image is missing from local Podman storage")
+
 var reportName = regexp.MustCompile("^wp-malware-scan-site-[0-9]{8}-[0-9]{6}-([a-f0-9]{32})[.]json$")
 
 // ScannerReady checks whether the pinned image is already in the broker's local image store.
@@ -101,6 +104,11 @@ func (e Engine) scanFiles(ctx context.Context, workspace string) (malwarescanner
 			defer stop()
 			if cleanupErr := e.remove(clean, name); cleanupErr != nil {
 				return malwarescanner.Result{}, fmt.Errorf("cleanup malware scanner workload: %w", cleanupErr)
+			}
+			if ctx.Err() == nil && exited != nil && exited.ExitCode() == 125 {
+				if ready, probeErr := e.scannerReady(ctx); probeErr == nil && !ready {
+					return malwarescanner.Result{}, ErrScannerImageMissing
+				}
 			}
 			return malwarescanner.Result{}, fmt.Errorf("malware scanner workload failed: %w", err)
 		}
