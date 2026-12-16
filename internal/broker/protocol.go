@@ -249,6 +249,22 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		}
 		writeBrokerJSON(w, result)
 	})
+	handle(scannerReadinessRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
+		var input request
+		if err := decode(bytes.NewReader(data), &input); err != nil {
+			http.Error(w, "Invalid scanner readiness request", http.StatusBadRequest)
+			return
+		}
+		if _, ok := siteFor(w, input); !ok {
+			return
+		}
+		ready, err := engine.scannerReady(r.Context())
+		if err != nil {
+			http.Error(w, "Scanner image storage could not be checked", http.StatusBadGateway)
+			return
+		}
+		writeBrokerJSON(w, map[string]bool{"ready": ready})
+	})
 	handle(scannerRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
 		var input scannerChainRequest
 		if err := decode(bytes.NewReader(data), &input); err != nil ||

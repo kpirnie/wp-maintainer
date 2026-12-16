@@ -27,9 +27,35 @@ import (
 const ScannerImage = "ghcr.io/kpirnie/wp-malware-scanner@sha256:47ccea989d133b7a3296838f3f7714e62f3e95e9a712f8df8ee3a84c0ea238d4"
 
 const scannerRoute = "/v1/files/malware-scan"
+const scannerReadinessRoute = "/v1/files/malware-scan-ready"
 const scanTimeout = 5 * time.Minute
 
 var reportName = regexp.MustCompile("^wp-malware-scan-site-[0-9]{8}-[0-9]{6}-([a-f0-9]{32})[.]json$")
+
+// ScannerReady checks whether the pinned image is already in the broker's local image store.
+func (c *Client) ScannerReady(ctx context.Context, siteID int64, workspace string) (bool, error) {
+	var result struct {
+		Ready bool `json:"ready"`
+	}
+	err := c.call(ctx, scannerReadinessRoute, request{SiteID: siteID, Path: workspace}, &result)
+	return result.Ready, err
+}
+
+func (e Engine) scannerReady(ctx context.Context) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, e.Binary, "image", "exists", ScannerImage)
+	cmd.WaitDelay = time.Second
+	err := cmd.Run()
+	if err == nil {
+		return true, nil
+	}
+	var exited *exec.ExitError
+	if ctx.Err() == nil && errors.As(err, &exited) && exited.ExitCode() == 1 {
+		return false, nil
+	}
+	return false, err
+}
 
 func (e Engine) scanFiles(ctx context.Context, workspace string) (malwarescanner.Result, error) {
 	if err := safeDirectory(workspace); err != nil {

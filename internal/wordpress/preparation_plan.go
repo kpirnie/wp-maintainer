@@ -34,6 +34,9 @@ func PreparationPlan(ctx context.Context, execution *broker.Client, siteID int64
 	case "prepare-sync":
 		return steps, nil
 	case "prepare-and-scan":
+		if err := requireScannerReady(ctx, execution, siteID, workspace); err != nil {
+			return nil, err
+		}
 		return append(steps, workflow.Step{Name: workflow.PreUpdateScan}), nil
 	case "prepare-review":
 		if prefix == "" || readiness.ReviewPrefix != prefix {
@@ -90,6 +93,9 @@ func PreparationPlan(ctx context.Context, execution *broker.Client, siteID int64
 	}
 	review := action == "prepare-review"
 	if review || action == "prepare-packages-scan" {
+		if err := requireScannerReady(ctx, execution, siteID, workspace); err != nil {
+			return nil, err
+		}
 		steps = append(steps, workflow.Step{Name: workflow.PostUpdateScan})
 	}
 	steps = append(steps, workflow.Step{Name: workflow.AssembleUpdates, ApprovalRequired: review})
@@ -97,4 +103,17 @@ func PreparationPlan(ctx context.Context, execution *broker.Client, siteID int64
 		steps = append(steps, workflow.Step{Name: workflow.PublishReview})
 	}
 	return steps, nil
+}
+
+func requireScannerReady(ctx context.Context, execution *broker.Client, siteID int64, workspace string) error {
+	probe, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	ready, err := execution.ScannerReady(probe, siteID, workspace)
+	if err != nil {
+		return fmt.Errorf("could not check the pinned malware scanner image: %w", err)
+	}
+	if !ready {
+		return workflow.MissingScannerImage
+	}
+	return nil
 }

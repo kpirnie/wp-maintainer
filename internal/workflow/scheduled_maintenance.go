@@ -24,6 +24,7 @@ const (
 	MissingSyncSetup      MissingPreparation = "sync_setup"
 	MissingReviewSetup    MissingPreparation = "review_setup"
 	MissingLocalHealth    MissingPreparation = "local_health"
+	MissingScannerImage   MissingPreparation = "scanner_image"
 	MissingCorePackage    MissingPreparation = "core_package"
 	MissingUpdatePackages MissingPreparation = "update_packages"
 )
@@ -36,6 +37,8 @@ func (reason MissingPreparation) Error() string {
 		return "Enable review publishing for the site's updates prefix in the execution broker."
 	case MissingLocalHealth:
 		return "Register a health endpoint matching the saved local staging URL in the execution broker."
+	case MissingScannerImage:
+		return "Install the pinned malware scanner image in the execution broker's local Podman storage."
 	case MissingCorePackage:
 		return "Register a WordPress core package in the execution broker."
 	case MissingUpdatePackages:
