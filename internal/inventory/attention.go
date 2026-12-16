@@ -27,6 +27,10 @@ func (s *Service) MaintenanceAttention(ctx context.Context, actorID, afterRun in
 				WHEN r.status = 'failed' THEN 'Scheduled maintenance failed'
 				WHEN published.run_id IS NULL AND bundle.audit_pending = 1 THEN 'No-change review audit queued'
 				WHEN published.run_id IS NULL THEN 'No-change review audit pending'
+				WHEN handoff.run_id IS NULL AND published.deployment_checked_at IS NOT NULL
+					AND (COALESCE(published.deployment_http_status, 0) NOT BETWEEN 200 AND 299
+						OR COALESCE(published.deployment_revision, '') <> published.commit_hash)
+					THEN 'Public staging deployment check did not pass'
 				WHEN staged.run_id IS NULL THEN 'Public staging approval pending'
 				WHEN handoff.run_id IS NULL THEN 'Production pull request handoff pending'
 				WHEN verified.run_id IS NULL AND json_type(handoff.blocked_observation, '$.BranchAfter') = 'text'
