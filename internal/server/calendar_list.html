@@ -44,7 +44,7 @@
 <td><time datetime="{{.Date}}">{{.Date}}</time></td>
 <td><a href="/sites/{{.SiteID}}{{if .CanManage}}?before_check={{.HistoryBefore}}#inspection-run-{{.RunID}}{{end}}">{{.Site}}</a></td>
 <td>{{.Client}}</td>
-<td><span class="badge calendar-status" data-state="{{.State}}">{{.State}}</span>{{if .BlackoutHeld}} · Held by a blackout{{end}}{{if .NoChanges}} · No net managed file changes{{end}}</td>
+<td><span class="badge calendar-status" data-state="{{.State}}">{{.State}}</span>{{if .BlackoutHeld}} · Held by a blackout{{end}}{{if .NoChanges}} · No net managed file changes{{else if .ProductionVerified}} · Production release verified{{else if .ReviewPublished}} · Review branch published{{end}}</td>
 </tr>{{end}}</tbody>
 </table></div>
 {{else}}<p>No booked occurrences match these filters.</p>{{end}}

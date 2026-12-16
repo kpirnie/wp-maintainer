@@ -8,10 +8,11 @@ import "context"
 
 // CalendarRun is the scoped status of a booked maintenance occurrence.
 type CalendarRun struct {
-	RunID, SiteID             int64
-	Site, Client, Date, State string
-	BlackoutHeld, NoChanges   bool
-	CanManage                 bool
+	RunID, SiteID                       int64
+	Site, Client, Date, State           string
+	BlackoutHeld, NoChanges             bool
+	CanManage                           bool
+	ReviewPublished, ProductionVerified bool
 }
 
 // HistoryBefore includes this run at the top of its site's history page.
@@ -29,7 +30,9 @@ const calendarScope = `
 func (s *Service) CalendarRuns(ctx context.Context, actorID, siteID, clientID int64, from, through, beforeDate string, beforeRun int64) ([]CalendarRun, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT r.id, s.id, s.name, c.name, r.scheduled_date, r.status,
-			r.blackout_held_at IS NOT NULL, bundle.run_id IS NOT NULL, a.role IN ('admin', 'manager')
+			r.blackout_held_at IS NOT NULL, bundle.run_id IS NOT NULL, a.role IN ('admin', 'manager'),
+			EXISTS (SELECT 1 FROM review_publications p WHERE p.run_id = r.id),
+			EXISTS (SELECT 1 FROM review_production_verifications v WHERE v.run_id = r.id)
 		`+calendarScope+`
 			AND (?6 = '' OR r.scheduled_date < ?6 OR (r.scheduled_date = ?6 AND r.id < ?7))
 		ORDER BY r.scheduled_date DESC, r.id DESC LIMIT 101`, actorID, siteID, clientID, from, through, beforeDate, beforeRun)
@@ -40,7 +43,7 @@ func (s *Service) CalendarRuns(ctx context.Context, actorID, siteID, clientID in
 	var runs []CalendarRun
 	for rows.Next() {
 		var run CalendarRun
-		if err := rows.Scan(&run.RunID, &run.SiteID, &run.Site, &run.Client, &run.Date, &run.State, &run.BlackoutHeld, &run.NoChanges, &run.CanManage); err != nil {
+		if err := rows.Scan(&run.RunID, &run.SiteID, &run.Site, &run.Client, &run.Date, &run.State, &run.BlackoutHeld, &run.NoChanges, &run.CanManage, &run.ReviewPublished, &run.ProductionVerified); err != nil {
 			return nil, err
 		}
 		runs = append(runs, run)
