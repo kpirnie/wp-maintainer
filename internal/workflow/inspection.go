@@ -167,7 +167,7 @@ type InspectionRun struct {
 	DeploymentRevision               string
 	AssembledPaths                   *int
 	ThemesChanged, PluginsChanged    *int
-	ThemeChanges, PluginChanges      map[string]int
+	ThemeChanges, PluginChanges      []ReportVersion
 	CorePrepared                     bool
 	CoreVersion, PreviousCoreVersion string
 	CoreChanged                      int
@@ -355,7 +355,19 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 		return nil, err
 	}
 	rows, err := tx.QueryContext(ctx, `
-		SELECT r.id, r.status, r.blackout_held_at IS NOT NULL, r.created_at, s.name = ?, s.name = ?, s.name = ?, COALESCE(v.summary, ''), next.run_id IS NOT NULL, p.changed_paths, COALESCE(st.conflict, 0), st.changed_paths, COALESCE(cp.package_version, ''), COALESCE(cp.previous_core_version, ''), cp.changed_paths, th.changed_paths, pl.changed_paths, COALESCE(th.component_changes, 'null'), COALESCE(pl.component_changes, 'null'), assembled.changed_paths, COALESCE(r.status = 'paused' AND r.pause_reason = 'approval' AND current.name = 'assemble_updates' AND review.name IS NOT NULL, 0), COALESCE(r.status = 'paused' AND r.pause_reason = 'reconciliation' AND current.name = 'publish_review', 0), COALESCE(publication.branch, ''),
+		SELECT r.id, r.status, r.blackout_held_at IS NOT NULL, r.created_at, s.name = ?, s.name = ?, s.name = ?, COALESCE(v.summary, ''), next.run_id IS NOT NULL, p.changed_paths, COALESCE(st.conflict, 0), st.changed_paths, COALESCE(cp.package_version, ''), COALESCE(cp.previous_core_version, ''), cp.changed_paths, th.changed_paths, pl.changed_paths,
+			CASE WHEN th.changed_paths IS NULL THEN '[]' ELSE (
+				SELECT json_group_array(json_object('slug', json_extract(pkg.value, '$.slug'),
+					'version', json_extract(pkg.value, '$.version'),
+					'changed_paths', (SELECT value FROM json_each(th.component_changes) WHERE key = json_extract(pkg.value, '$.slug')),
+					'previous_version', (SELECT value FROM json_each(th.previous_component_versions) WHERE key = json_extract(pkg.value, '$.slug'))))
+				FROM json_each(th.releases) pkg) END,
+			CASE WHEN pl.changed_paths IS NULL THEN '[]' ELSE (
+				SELECT json_group_array(json_object('slug', json_extract(pkg.value, '$.slug'),
+					'version', json_extract(pkg.value, '$.version'),
+					'changed_paths', (SELECT value FROM json_each(pl.component_changes) WHERE key = json_extract(pkg.value, '$.slug')),
+					'previous_version', (SELECT value FROM json_each(pl.previous_component_versions) WHERE key = json_extract(pkg.value, '$.slug'))))
+				FROM json_each(pl.releases) pkg) END, assembled.changed_paths, COALESCE(r.status = 'paused' AND r.pause_reason = 'approval' AND current.name = 'assemble_updates' AND review.name IS NOT NULL, 0), COALESCE(r.status = 'paused' AND r.pause_reason = 'reconciliation' AND current.name = 'publish_review', 0), COALESCE(publication.branch, ''),
 			COALESCE(publication.commit_hash, ''), publication.staging_checked_at, COALESCE(publication.staging_checked_head, ''),
 			publication.deployment_checked_at, COALESCE(publication.deployment_http_status, 0), COALESCE(publication.deployment_revision, ''),
 			staging_approval.approved_at, COALESCE(staging_approval.deployment_http_status, 0),
