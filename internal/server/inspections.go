@@ -266,6 +266,10 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if !result.Healthy || result.Revision != input.Commit {
+				err = s.inspections.RecordReviewDeployment(r.Context(), actor.ID, site.ID, runID, input.Commit, result.Status, result.Revision)
+				if err != nil {
+					break
+				}
 				http.Error(w, "Public staging must still serve the approved commit before production handoff", http.StatusConflict)
 				return
 			}
@@ -318,6 +322,10 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if !result.Healthy || result.Revision != input.Commit {
+				err = s.inspections.RecordReviewDeployment(r.Context(), actor.ID, site.ID, runID, input.Commit, result.Status, result.Revision)
+				if err != nil {
+					break
+				}
 				http.Error(w, "Public staging must report the published review commit before approval", http.StatusConflict)
 				return
 			}
