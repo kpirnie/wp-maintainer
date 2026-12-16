@@ -18,6 +18,7 @@ import (
 type ReportVersion struct {
 	Slug             string `json:"slug"`
 	Version          string `json:"version"`
+	PreviousVersion  string `json:"previous_version,omitempty"`
 	PreflightVersion string `json:"preflight_version,omitempty"`
 	ChangedPaths     *int   `json:"changed_paths,omitempty"`
 }
@@ -75,6 +76,8 @@ func (q *Queue) generateCompletionReport(ctx context.Context, actorID, siteID, r
 			(SELECT json_group_array(json_object('slug', json_extract(pkg.value, '$.slug'),
 				'version', json_extract(pkg.value, '$.version'), 'changed_paths', (
 					SELECT value FROM json_each(theme.component_changes) WHERE key = json_extract(pkg.value, '$.slug')),
+				'previous_version', (SELECT value FROM json_each(theme.previous_component_versions)
+					WHERE key = json_extract(pkg.value, '$.slug')),
 				'preflight_version', COALESCE((
 					SELECT json_extract(installed.value, '$.version') FROM json_each(preflight.theme_versions) installed
 					WHERE json_extract(installed.value, '$.entry') = json_extract(pkg.value, '$.slug')), '')))
@@ -82,6 +85,8 @@ func (q *Queue) generateCompletionReport(ctx context.Context, actorID, siteID, r
 			(SELECT json_group_array(json_object('slug', json_extract(pkg.value, '$.slug'),
 				'version', json_extract(pkg.value, '$.version'), 'changed_paths', (
 					SELECT value FROM json_each(plugin.component_changes) WHERE key = json_extract(pkg.value, '$.slug')),
+				'previous_version', (SELECT value FROM json_each(plugin.previous_component_versions)
+					WHERE key = json_extract(pkg.value, '$.slug')),
 				'preflight_version', COALESCE((
 					SELECT json_extract(installed.value, '$.version') FROM json_each(preflight.plugin_versions) installed
 					WHERE json_extract(installed.value, '$.entry') =

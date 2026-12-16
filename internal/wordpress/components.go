@@ -10,6 +10,8 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"strings"
+	"unicode"
 
 	"github.com/kpirnie/wp-maintainer/internal/broker"
 	"github.com/kpirnie/wp-maintainer/internal/resources"
@@ -85,11 +87,12 @@ func ComponentPreparationExecutor(queue *workflow.Queue, execution *broker.Clien
 				log.Printf("%s preparation returned a different base for site %d", kind, attempt.SiteID)
 				return workflow.Unknown
 			}
-			if !matchesComponentChanges(releases, result.ComponentChanges, result.Changed) {
+			if !matchesComponentChanges(releases, result.ComponentChanges, result.Changed) ||
+				!validPreviousComponentVersions(result.ComponentChanges, result.PreviousComponentVersions) {
 				log.Printf("%s preparation returned inconsistent component change counts for site %d", kind, attempt.SiteID)
 				return workflow.Unknown
 			}
-			if err := queue.SaveComponentPreparation(ctx, attempt.ID, kind, result.Key, result.Commit, result.Changed, result.ComponentChanges); err != nil {
+			if err := queue.SaveComponentPreparation(ctx, attempt.ID, kind, result.Key, result.Commit, result.Changed, result.ComponentChanges, result.PreviousComponentVersions); err != nil {
 				log.Printf("save %s preparation for site %d: %v", kind, attempt.SiteID, err)
 				return workflow.Unknown
 			}
@@ -113,6 +116,15 @@ func matchesComponentChanges(releases []broker.ComponentRelease, counts map[stri
 		total -= count
 	}
 	return total == 0
+}
+
+func validPreviousComponentVersions(counts map[string]int, versions map[string]string) bool {
+	for slug, version := range versions {
+		if _, ok := counts[slug]; !ok || version == "" || len(version) > 256 || strings.ContainsFunc(version, unicode.IsControl) {
+			return false
+		}
+	}
+	return true
 }
 
 // AssemblyExecutor combines the ordered update artifacts into a single staging-based bundle.

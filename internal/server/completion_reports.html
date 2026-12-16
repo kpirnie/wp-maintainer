@@ -93,8 +93,8 @@
 {{if or .CoreVersion .Themes .Plugins}}
 <h3>Release packages</h3>
 {{if .CoreVersion}}<p>WordPress {{.CoreVersion}}</p>{{with .PreviousCoreVersion}}<p>WordPress version before applying the core package: {{.}}</p>{{end}}{{with .CoreChangedPaths}}<p>Changed paths in core bundle: {{.}}</p>{{end}}{{end}}
-{{with .Themes}}<h4>Themes</h4>{{with $.ThemeChangedPaths}}<p>Changed paths in theme bundle: {{.}}</p>{{end}}<ul>{{range .}}<li>{{.Slug}} {{.Version}}{{with .PreflightVersion}} (preflight staging: {{.}}){{end}}{{with .ChangedPaths}} · Changed paths: {{.}}{{end}}</li>{{end}}</ul>{{end}}
-{{with .Plugins}}<h4>Plugins</h4>{{with $.PluginChangedPaths}}<p>Changed paths in plugin bundle: {{.}}</p>{{end}}<ul>{{range .}}<li>{{.Slug}} {{.Version}}{{with .PreflightVersion}} (preflight staging: {{.}}){{end}}{{with .ChangedPaths}} · Changed paths: {{.}}{{end}}</li>{{end}}</ul>{{end}}
+{{with .Themes}}<h4>Themes</h4>{{with $.ThemeChangedPaths}}<p>Changed paths in theme bundle: {{.}}</p>{{end}}<ul>{{range .}}<li>{{.Slug}} {{.Version}}{{if .PreviousVersion}} (before package: {{.PreviousVersion}}){{else}}{{with .PreflightVersion}} (preflight staging: {{.}}){{end}}{{end}}{{with .ChangedPaths}} · Changed paths: {{.}}{{end}}</li>{{end}}</ul>{{end}}
+{{with .Plugins}}<h4>Plugins</h4>{{with $.PluginChangedPaths}}<p>Changed paths in plugin bundle: {{.}}</p>{{end}}<ul>{{range .}}<li>{{.Slug}} {{.Version}}{{if .PreviousVersion}} (before package: {{.PreviousVersion}}){{else}}{{with .PreflightVersion}} (preflight staging: {{.}}){{end}}{{end}}{{with .ChangedPaths}} · Changed paths: {{.}}{{end}}</li>{{end}}</ul>{{end}}
 {{end}}
 {{end}}
 

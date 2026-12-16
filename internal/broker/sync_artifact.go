@@ -9,7 +9,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
+	"unicode"
 )
 
 const maxSyncBundleBytes = 512 << 20
@@ -53,8 +55,13 @@ func readNamedSyncArtifact(parent, key string, siteID int64, base, bundleName st
 		return SyncPreview{}, errors.New("could not open saved sync artifact manifest")
 	}
 	defer file.Close()
+	componentBundle := bundleName == "theme.bundle" || bundleName == "plugin.bundle"
+	maxManifestBytes := int64(4096)
+	if componentBundle {
+		maxManifestBytes = 32 << 10
+	}
 	info, err = file.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Size() > 4096 {
+	if err != nil || !info.Mode().IsRegular() || info.Size() > maxManifestBytes {
 		return SyncPreview{}, errors.New("invalid sync artifact manifest file")
 	}
 	if err := decode(file, &saved); err != nil {
@@ -68,7 +75,7 @@ func readNamedSyncArtifact(parent, key string, siteID int64, base, bundleName st
 		return SyncPreview{}, errors.New("invalid previous core version in sync artifact")
 	}
 	if saved.ComponentChanges != nil {
-		if (bundleName != "theme.bundle" && bundleName != "plugin.bundle") || len(saved.ComponentChanges) == 0 || len(saved.ComponentChanges) > 16 {
+		if !componentBundle || len(saved.ComponentChanges) == 0 || len(saved.ComponentChanges) > 16 {
 			return SyncPreview{}, errors.New("invalid component changes in sync artifact")
 		}
 		remaining := saved.Changed
@@ -80,6 +87,11 @@ func readNamedSyncArtifact(parent, key string, siteID int64, base, bundleName st
 		}
 		if remaining != 0 {
 			return SyncPreview{}, errors.New("component changes do not match sync artifact total")
+		}
+	}
+	for slug, version := range saved.PreviousComponentVersions {
+		if _, ok := saved.ComponentChanges[slug]; !ok || len(version) == 0 || len(version) > 256 || strings.ContainsFunc(version, unicode.IsControl) {
+			return SyncPreview{}, errors.New("invalid previous component version in sync artifact")
 		}
 	}
 	if saved.Changed > 0 {

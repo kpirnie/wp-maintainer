@@ -50,11 +50,12 @@ type syncPreviewRequest struct {
 
 // SyncPreview describes a verified production sync preview from a pinned Git base.
 type SyncPreview struct {
-	Base                string         `json:"base"`
-	Changed             int            `json:"changed"`
-	Commit              string         `json:"commit,omitempty"`
-	PreviousCoreVersion string         `json:"previous_core_version,omitempty"`
-	ComponentChanges    map[string]int `json:"component_changes,omitempty"`
+	Base                      string            `json:"base"`
+	Changed                   int               `json:"changed"`
+	Commit                    string            `json:"commit,omitempty"`
+	PreviousCoreVersion       string            `json:"previous_core_version,omitempty"`
+	PreviousComponentVersions map[string]string `json:"previous_component_versions,omitempty"`
+	ComponentChanges          map[string]int    `json:"component_changes,omitempty"`
 }
 
 func (e Engine) previewSync(ctx context.Context, site Site, base, key string) (SyncPreview, error) {

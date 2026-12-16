@@ -194,17 +194,21 @@ func (e Engine) prepareComponents(ctx context.Context, site Site, input componen
 	}
 	planned := make(map[string]string)
 	componentChanges := make(map[string]int, len(input.Releases))
+	previousVersions := make(map[string]string, len(input.Releases))
 	budget := managedfiles.Budget{Entries: 50000, Bytes: 128 << 20}
 	for _, pkg := range site.Components {
 		if pkg.Kind != input.Kind {
 			continue
 		}
 		componentChanges[pkg.Slug] = 0
-		changes, err := managedfiles.ApplyComponentPackage(ctx, pkg.Path, managedfiles.ComponentPackage{
+		changes, previousVersion, err := managedfiles.ApplyComponentPackage(ctx, pkg.Path, managedfiles.ComponentPackage{
 			Kind: pkg.Kind, Slug: pkg.Slug, Entry: pkg.Entry, Version: pkg.Version, SHA256: pkg.SHA256,
 		}, checkout, e.SyncArtifacts, budget)
 		if err != nil {
 			return ComponentPreparation{}, fmt.Errorf("prepare %s %s: %w", pkg.Kind, pkg.Slug, err)
+		}
+		if previousVersion != "" {
+			previousVersions[pkg.Slug] = previousVersion
 		}
 		for _, change := range changes {
 			if (change.Before != nil && !change.Before.Directory) || (change.After != nil && !change.After.Directory) {
@@ -216,6 +220,7 @@ func (e Engine) prepareComponents(ctx context.Context, site Site, input componen
 	if err != nil {
 		return ComponentPreparation{}, err
 	}
+	preview.PreviousComponentVersions = previousVersions
 	saved, err = saveNamedSyncArtifact(e.SyncArtifacts, checkout, key, site.ID, preview, bundle, filename)
 	return ComponentPreparation{SyncPreview: saved, Key: key}, err
 }

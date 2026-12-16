@@ -240,7 +240,9 @@ func writePlainCompletion(body *bytes.Buffer, report workflow.CompletionReport) 
 		}
 		for _, item := range group.versions {
 			fmt.Fprintf(body, "- %s %s", item.Slug, item.Version)
-			if item.PreflightVersion != "" {
+			if item.PreviousVersion != "" {
+				fmt.Fprintf(body, " (before package: %s)", item.PreviousVersion)
+			} else if item.PreflightVersion != "" {
 				fmt.Fprintf(body, " (preflight staging: %s)", item.PreflightVersion)
 			}
 			if item.ChangedPaths != nil {
