@@ -12,15 +12,27 @@ import (
 
 // SiteRunSummary is the public status of a site's active or most recent run.
 type SiteRunSummary struct {
-	State string `json:"state"`
-	Stage string `json:"stage,omitempty"`
+	State   string `json:"state"`
+	Stage   string `json:"stage,omitempty"`
+	Outcome string `json:"outcome,omitempty"`
 }
 
 // SiteRunStatus reads public run status within the actor's current site scope.
 func (q *Queue) SiteRunStatus(ctx context.Context, actorID, siteID int64) (*SiteRunSummary, error) {
-	state, stage, err := inventory.ReadSiteRunState(ctx, q.db, actorID, siteID)
+	state, stage, outcome, err := inventory.ReadSiteRunState(ctx, q.db, actorID, siteID)
 	if err != nil || state == "" {
 		return nil, err
 	}
-	return &SiteRunSummary{State: state, Stage: inspectionStageLabels[stage]}, nil
+	summary := &SiteRunSummary{State: state}
+	switch outcome {
+	case "verified":
+		summary.Outcome = "Production release verified"
+	case "published":
+		summary.Outcome = "Review branch published"
+	case "no_changes":
+		summary.Outcome = "No net managed file changes"
+	default:
+		summary.Stage = inspectionStageLabels[stage]
+	}
+	return summary, nil
 }

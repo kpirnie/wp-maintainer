@@ -72,6 +72,8 @@
 <dt>Status</dt><dd aria-live="polite"><span class="badge calendar-status" data-run-state{{with .RunStatus}} data-state="{{.State}}"{{end}}>{{with .RunStatus}}{{.State}}{{else}}No maintenance runs recorded{{end}}</span></dd>
 <dt data-run-stage-label{{if not (and .RunStatus .RunStatus.Stage)}} hidden{{end}}>Current stage</dt>
 <dd data-run-stage{{if not (and .RunStatus .RunStatus.Stage)}} hidden{{end}}>{{with .RunStatus}}{{.Stage}}{{end}}</dd>
+<dt data-run-outcome-label{{if not (and .RunStatus .RunStatus.Outcome)}} hidden{{end}}>Outcome</dt>
+<dd data-run-outcome{{if not (and .RunStatus .RunStatus.Outcome)}} hidden{{end}}>{{with .RunStatus}}{{.Outcome}}{{end}}</dd>
 </dl>
 <p data-run-status-message role="status" hidden></p>
 </section>

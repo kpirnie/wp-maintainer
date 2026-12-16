@@ -51,6 +51,8 @@ document.querySelectorAll("[data-run-status-url]").forEach((panel) => {
   const state = panel.querySelector("[data-run-state]");
   const stage = panel.querySelector("[data-run-stage]");
   const stageLabel = panel.querySelector("[data-run-stage-label]");
+  const outcome = panel.querySelector("[data-run-outcome]");
+  const outcomeLabel = panel.querySelector("[data-run-outcome-label]");
   const message = panel.querySelector("[data-run-status-message]");
   let timer;
   let loading = false;
@@ -61,6 +63,8 @@ document.querySelectorAll("[data-run-status-url]").forEach((panel) => {
     state.dataset.state = run?.state || "";
     stage.textContent = run?.stage || "";
     stage.hidden = stageLabel.hidden = !run?.stage;
+    outcome.textContent = run?.outcome || "";
+    outcome.hidden = outcomeLabel.hidden = !run?.outcome;
   };
   const showMessage = (text) => {
     if (message.textContent !== text) message.textContent = text;
