@@ -68,12 +68,29 @@ type AuditReport struct {
 
 // GenerateAuditReport saves the public inventory observations from a completed inspection attempt.
 func (q *Queue) GenerateAuditReport(ctx context.Context, actorID, siteID, runID int64) error {
+	return q.generateAuditReport(ctx, actorID, siteID, runID, false)
+}
+
+func (q *Queue) generateAuditReport(ctx context.Context, actorID, siteID, runID int64, pendingOnly bool) error {
 	tx, err := q.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if err := authorize(ctx, tx, actorID, siteID); err != nil {
+	if pendingOnly {
+		var pending bool
+		if err := tx.QueryRowContext(ctx, `
+			SELECT EXISTS (SELECT 1 FROM assembled_updates b JOIN runs r ON r.id = b.run_id
+				JOIN sites site ON site.id = r.site_id AND site.status = 'active'
+				JOIN clients client ON client.id = site.client_id AND client.status = 'active'
+				WHERE b.run_id = ? AND r.site_id = ? AND r.status = 'completed'
+					AND r.scheduled_date IS NOT NULL AND b.changed_paths = 0 AND b.audit_pending = 1)`, runID, siteID).Scan(&pending); err != nil {
+			return err
+		}
+		if !pending {
+			return nil
+		}
+	} else if err := authorize(ctx, tx, actorID, siteID); err != nil {
 		return err
 	}
 	result, err := tx.ExecContext(ctx, `
@@ -140,6 +157,9 @@ func (q *Queue) GenerateAuditReport(ctx context.Context, actorID, siteID, runID 
 		if !exists {
 			return ErrTransition
 		}
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE assembled_updates SET audit_pending = 0 WHERE run_id = ? AND audit_pending = 1", runID); err != nil {
+		return err
 	}
 	return tx.Commit()
 }

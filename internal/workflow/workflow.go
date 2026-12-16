@@ -34,10 +34,15 @@ var ErrTransition = errors.New("workflow state does not allow this operation")
 var ErrForbidden = errors.New("operation is outside your access scope")
 
 // Queue holds durable run and attempt state in the application store.
-type Queue struct{ db *sql.DB }
+type Queue struct {
+	db                      *sql.DB
+	automaticNoChangeAudits bool
+}
 
 // New builds a queue using the application store's immediate write transactions.
-func New(db *sql.DB) *Queue { return &Queue{db: db} }
+func New(db *sql.DB, automaticNoChangeAudits bool) *Queue {
+	return &Queue{db: db, automaticNoChangeAudits: automaticNoChangeAudits}
+}
 
 // Step records a stage and whether success requires explicit approval before advancement.
 type Step struct {

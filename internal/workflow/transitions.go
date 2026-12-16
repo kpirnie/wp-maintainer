@@ -100,6 +100,14 @@ func (q *Queue) finish(ctx context.Context, attemptID int64, outcome Outcome, re
 			if err := event(ctx, tx, runID, 0, attemptID, "review.no_changes", now); err != nil {
 				return err
 			}
+			if q.automaticNoChangeAudits {
+				if _, err := tx.ExecContext(ctx, `
+					UPDATE assembled_updates SET audit_pending = 1 WHERE run_id = ?
+					AND EXISTS (SELECT 1 FROM runs r WHERE r.id = assembled_updates.run_id AND r.scheduled_date IS NOT NULL)
+					AND NOT EXISTS (SELECT 1 FROM audit_reports report WHERE report.run_id = assembled_updates.run_id)`, runID); err != nil {
+					return err
+				}
+			}
 		}
 		if err := finishKnown(ctx, tx, runID, step, approval, runStatus, outcome, now); err != nil {
 			return err

@@ -11,13 +11,20 @@ import (
 	"time"
 )
 
-// RunCompletionReports processes persisted report requests on startup and once per minute.
-func (q *Queue) RunCompletionReports(ctx context.Context) {
+// RunReports processes persisted report requests on startup and once per minute.
+func (q *Queue) RunReports(ctx context.Context, completionEnabled bool) {
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
 	for {
-		if err := q.generateQueuedCompletionReports(ctx); err != nil && ctx.Err() == nil {
-			log.Printf("generate queued completion reports: %v", err)
+		if completionEnabled {
+			if err := q.generateQueuedCompletionReports(ctx); err != nil && ctx.Err() == nil {
+				log.Printf("generate queued completion reports: %v", err)
+			}
+		}
+		if q.automaticNoChangeAudits {
+			if err := q.generateQueuedNoChangeAudits(ctx); err != nil && ctx.Err() == nil {
+				log.Printf("generate queued no-change audits: %v", err)
+			}
 		}
 		select {
 		case <-ctx.Done():
@@ -68,6 +75,50 @@ func (q *Queue) generateQueuedCompletionReports(ctx context.Context) error {
 			}
 			if err != nil && !errors.Is(err, ErrForbidden) {
 				log.Printf("generate queued completion report for run %d: %v", item.runID, err)
+			}
+			after = item.runID
+		}
+	}
+}
+
+func (q *Queue) generateQueuedNoChangeAudits(ctx context.Context) error {
+	type pendingAudit struct{ runID, siteID int64 }
+	var after int64
+	for {
+		rows, err := q.db.QueryContext(ctx, `
+			SELECT b.run_id, r.site_id FROM assembled_updates b JOIN runs r ON r.id = b.run_id
+			JOIN sites site ON site.id = r.site_id AND site.status = 'active'
+			JOIN clients client ON client.id = site.client_id AND client.status = 'active'
+			WHERE b.audit_pending = 1 AND r.status = 'completed' AND b.run_id > ? ORDER BY b.run_id LIMIT 50`, after)
+		if err != nil {
+			return err
+		}
+		var pending []pendingAudit
+		for rows.Next() {
+			var item pendingAudit
+			if err := rows.Scan(&item.runID, &item.siteID); err != nil {
+				rows.Close()
+				return err
+			}
+			pending = append(pending, item)
+		}
+		err = rows.Err()
+		if closeErr := rows.Close(); err == nil {
+			err = closeErr
+		}
+		if err != nil {
+			return err
+		}
+		if len(pending) == 0 {
+			return nil
+		}
+		for _, item := range pending {
+			err := q.generateAuditReport(ctx, 0, item.siteID, item.runID, true)
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if err != nil {
+				log.Printf("generate queued no-change audit for run %d: %v", item.runID, err)
 			}
 			after = item.runID
 		}

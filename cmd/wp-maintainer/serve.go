@@ -80,7 +80,8 @@ func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot, broke
 	monitor := resources.NewMonitor(workDir)
 	go monitor.Run(ctx)
 	capacity := server.Capacity{Service: resources.NewService(db), Monitor: monitor}
-	inspections := workflow.New(db)
+	autoNoChangeAudits := os.Getenv("WPM_AUTOMATIC_NO_CHANGE_AUDITS") == "1"
+	inspections := workflow.New(db, autoNoChangeAudits)
 	var dispatcher *workflow.Dispatcher
 	stages := make(map[string]workflow.StageExecutor)
 	if execution != nil {
@@ -126,11 +127,11 @@ func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot, broke
 		return err
 	}
 
-	if autoCompletionReports {
+	if autoCompletionReports || autoNoChangeAudits {
 		reportWorkerStopped := make(chan struct{})
 		go func() {
 			defer close(reportWorkerStopped)
-			inspections.RunCompletionReports(ctx)
+			inspections.RunReports(ctx, autoCompletionReports)
 		}()
 		defer func() {
 			stop()
