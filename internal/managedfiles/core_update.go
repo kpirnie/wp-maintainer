@@ -24,6 +24,9 @@ import (
 
 const maxUpdateArchive = 256 << 20
 
+// ErrUpdateArchiveChecksum indicates that the archive bytes do not match the pinned checksum.
+var ErrUpdateArchiveChecksum = errors.New("WordPress package checksum mismatch")
+
 // ApplyCorePackage applies a checksum-pinned WordPress ZIP to a disposable checkout.
 // The caller must discard the checkout if the overlay fails after starting.
 func ApplyCorePackage(ctx context.Context, archive, digest, version, checkout, scratch string, budget Budget) ([]Change, error) {
@@ -101,7 +104,7 @@ func copyUpdateArchive(ctx context.Context, source, target, digest string) error
 		return err
 	}
 	if size != info.Size() || !strings.EqualFold(hex.EncodeToString(hash.Sum(nil)), digest) {
-		return errors.New("WordPress package checksum mismatch")
+		return ErrUpdateArchiveChecksum
 	}
 	return nil
 }

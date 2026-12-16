@@ -43,7 +43,7 @@ func ComponentPreparationExecutor(queue *workflow.Queue, execution *broker.Clien
 					return workflow.Unknown
 				}
 				if len(releases) == 0 {
-					if err := queue.RecordUpdatePackageIssue(ctx, attempt.ID, false); err != nil {
+					if err := queue.RecordUpdatePackageIssue(ctx, attempt.ID, workflow.UpdatePackagesMissing); err != nil {
 						log.Printf("save missing %s packages for site %d: %v", kind, attempt.SiteID, err)
 						return workflow.Unknown
 					}
@@ -72,9 +72,9 @@ func ComponentPreparationExecutor(queue *workflow.Queue, execution *broker.Clien
 				}
 			}
 			result, err := execution.PrepareComponents(ctx, attempt.SiteID, input.Workspace, input.Base, input.Commit, input.Key, kind, layers, releases)
-			if errors.Is(err, broker.ErrUpdatePackagesChanged) {
-				if err := queue.RecordUpdatePackageIssue(ctx, attempt.ID, true); err != nil {
-					log.Printf("save changed package registration for site %d: %v", attempt.SiteID, err)
+			if issue := packagePreparationIssue(err); issue != "" {
+				if err := queue.RecordUpdatePackageIssue(ctx, attempt.ID, issue); err != nil {
+					log.Printf("save package preparation failure for site %d: %v", attempt.SiteID, err)
 					return workflow.Unknown
 				}
 				return workflow.Failed
@@ -116,6 +116,17 @@ func matchesComponentChanges(releases []broker.ComponentRelease, counts map[stri
 		total -= count
 	}
 	return total == 0
+}
+
+func packagePreparationIssue(err error) workflow.UpdatePackageIssue {
+	switch {
+	case errors.Is(err, broker.ErrUpdatePackagesChanged):
+		return workflow.UpdatePackagesChanged
+	case errors.Is(err, broker.ErrUpdateArchiveChecksum):
+		return workflow.UpdateArchiveChecksum
+	default:
+		return ""
+	}
 }
 
 func validPreviousComponentVersions(counts map[string]int, versions map[string]string) bool {

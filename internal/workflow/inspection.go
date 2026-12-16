@@ -392,7 +392,7 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 			s.name, COALESCE(r.scheduled_date, ''), COALESCE(h.state, ''), COALESCE(h.http_status, 0), COALESCE(h.deployment_revision, ''), COALESCE(h.url_mismatch, 0),
 			COALESCE(r.pause_reason, ''), COALESCE(current.name, ''),
 			COALESCE((SELECT e.event FROM run_events e
-				WHERE e.run_id = r.id AND e.event IN ('attempt.update_packages_changed', 'attempt.core_package_missing', 'attempt.component_packages_missing')
+				WHERE e.run_id = r.id AND e.event IN ('attempt.update_archive_checksum', 'attempt.update_packages_changed', 'attempt.core_package_missing', 'attempt.component_packages_missing')
 					AND e.attempt_id = (SELECT max(a.id) FROM run_attempts a
 						WHERE a.run_id = r.id AND a.step = r.current_step AND a.status = 'failed')
 					AND r.status = 'failed'

@@ -113,7 +113,7 @@ func CorePreparationExecutor(queue *workflow.Queue, execution *broker.Client) wo
 					return workflow.Unknown
 				}
 				if release.Version == "" {
-					if err := queue.RecordUpdatePackageIssue(ctx, attempt.ID, false); err != nil {
+					if err := queue.RecordUpdatePackageIssue(ctx, attempt.ID, workflow.UpdatePackagesMissing); err != nil {
 						log.Printf("save missing core package for site %d: %v", attempt.SiteID, err)
 						return workflow.Unknown
 					}
@@ -126,9 +126,9 @@ func CorePreparationExecutor(queue *workflow.Queue, execution *broker.Client) wo
 				}
 			}
 			result, err := execution.PrepareCore(ctx, attempt.SiteID, input.Workspace, input.Base, input.Commit, input.Key, release)
-			if errors.Is(err, broker.ErrUpdatePackagesChanged) {
-				if err := queue.RecordUpdatePackageIssue(ctx, attempt.ID, true); err != nil {
-					log.Printf("save changed package registration for site %d: %v", attempt.SiteID, err)
+			if issue := packagePreparationIssue(err); issue != "" {
+				if err := queue.RecordUpdatePackageIssue(ctx, attempt.ID, issue); err != nil {
+					log.Printf("save package preparation failure for site %d: %v", attempt.SiteID, err)
 					return workflow.Unknown
 				}
 				return workflow.Failed

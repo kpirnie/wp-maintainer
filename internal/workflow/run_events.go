@@ -32,6 +32,7 @@ var runEventLabels = map[string]string{
 	"attempt.started":                    "Stage started",
 	"attempt.succeeded":                  "Stage succeeded",
 	"attempt.failed":                     "Stage failed",
+	"attempt.update_archive_checksum":    "An update archive did not match the checksum pinned for this run",
 	"attempt.update_packages_changed":    "Broker packages no longer match the releases pinned for this run",
 	"attempt.core_package_missing":       "No WordPress core package is registered with the broker",
 	"attempt.component_packages_missing": "No packages of this type are registered with the broker",
@@ -52,16 +53,29 @@ var runEventLabels = map[string]string{
 	"visual.booking_abandoned":           "Unconfirmed visual booking abandoned",
 }
 
-// RecordUpdatePackageIssue records a missing or changed registration for an active update attempt.
-func (q *Queue) RecordUpdatePackageIssue(ctx context.Context, attemptID int64, changed bool) error {
+// UpdatePackageIssue identifies a known failure before a package can be prepared.
+type UpdatePackageIssue string
+
+const (
+	UpdatePackagesMissing UpdatePackageIssue = "missing"
+	UpdatePackagesChanged UpdatePackageIssue = "attempt.update_packages_changed"
+	UpdateArchiveChecksum UpdatePackageIssue = "attempt.update_archive_checksum"
+)
+
+// RecordUpdatePackageIssue records a known package failure for an active update attempt.
+func (q *Queue) RecordUpdatePackageIssue(ctx context.Context, attemptID int64, issue UpdatePackageIssue) error {
+	switch issue {
+	case UpdatePackagesMissing, UpdatePackagesChanged, UpdateArchiveChecksum:
+	default:
+		return ErrTransition
+	}
 	return requireAttemptUpdate(q.db.ExecContext(ctx, `
 		INSERT INTO run_events (run_id, event, attempt_id, occurred_at)
-		SELECT a.run_id, CASE WHEN ? THEN 'attempt.update_packages_changed'
-			WHEN s.name = ? THEN 'attempt.core_package_missing'
-			ELSE 'attempt.component_packages_missing' END, a.id, ?
+		SELECT a.run_id, COALESCE(NULLIF(?, 'missing'), CASE WHEN s.name = ? THEN 'attempt.core_package_missing'
+			ELSE 'attempt.component_packages_missing' END), a.id, ?
 		FROM run_attempts a JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
 		WHERE a.id = ? AND a.status = 'running' AND s.name IN (?, ?, ?)`,
-		changed, UpdateCore, time.Now().Unix(), attemptID, UpdateCore, UpdateThemes, UpdatePlugins))
+		issue, UpdateCore, time.Now().Unix(), attemptID, UpdateCore, UpdateThemes, UpdatePlugins))
 }
 
 // RunEvents returns a page of events for a run the actor can manage.

@@ -27,6 +27,20 @@ const corePackageRoute = "/v1/files/core-package"
 // ErrUpdatePackagesChanged indicates that a broker registration no longer matches the pinned package request.
 var ErrUpdatePackagesChanged = errors.New("registered packages differ from the pinned update request")
 
+// ErrUpdateArchiveChecksum indicates that preparation rejected an archive that did not match its pinned checksum.
+var ErrUpdateArchiveChecksum = errors.New("update archive does not match its pinned checksum")
+
+func packagePreparationError(err error) error {
+	switch err {
+	case responseStatusError(http.StatusConflict):
+		return ErrUpdatePackagesChanged
+	case responseStatusError(http.StatusUnprocessableEntity):
+		return ErrUpdateArchiveChecksum
+	default:
+		return err
+	}
+}
+
 // CoreRelease identifies the broker's current pinned package without exposing a host path.
 type CoreRelease struct {
 	Version string `json:"version"`
@@ -188,8 +202,5 @@ func (c *Client) PrepareCore(ctx context.Context, siteID int64, path, base, comm
 	err := c.call(ctx, corePreparationRoute, corePreparationRequest{
 		scannerRequest: scannerRequest{request: request{SiteID: siteID, Path: path}, Base: base, Commit: commit, Key: key}, Release: &release,
 	}, &result)
-	if err == responseStatusError(http.StatusConflict) {
-		return result, ErrUpdatePackagesChanged
-	}
-	return result, err
+	return result, packagePreparationError(err)
 }
