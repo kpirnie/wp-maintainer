@@ -219,6 +219,9 @@ func writePlainCompletion(body *bytes.Buffer, report workflow.CompletionReport) 
 	}
 	if report.CoreVersion != "" {
 		fmt.Fprintf(body, "WordPress %s\n", report.CoreVersion)
+		if report.PreviousCoreVersion != "" {
+			fmt.Fprintf(body, "WordPress version before applying the core package: %s\n", report.PreviousCoreVersion)
+		}
 		if report.CoreChangedPaths != nil {
 			fmt.Fprintf(body, "Changed paths in core bundle: %d\n", *report.CoreChangedPaths)
 		}

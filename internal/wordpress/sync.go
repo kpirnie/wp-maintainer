@@ -145,7 +145,7 @@ func CorePreparationExecutor(queue *workflow.Queue, execution *broker.Client) wo
 				log.Printf("core preparation returned an unexpected receipt for site %d", attempt.SiteID)
 				return workflow.Unknown
 			}
-			if err := queue.SaveCorePreparation(ctx, attempt.ID, result.Version, result.Key, result.Commit, result.Changed); err != nil {
+			if err := queue.SaveCorePreparation(ctx, attempt.ID, result.Version, result.PreviousCoreVersion, result.Key, result.Commit, result.Changed); err != nil {
 				log.Printf("save core preparation receipt for site %d: %v", attempt.SiteID, err)
 				return workflow.Unknown
 			}

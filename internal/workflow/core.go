@@ -48,18 +48,18 @@ func (q *Queue) PinCorePackage(ctx context.Context, attemptID int64, version, sh
 }
 
 // SaveCorePreparation records the artifact after checking it against the pinned release.
-func (q *Queue) SaveCorePreparation(ctx context.Context, attemptID int64, version, key, commit string, changed int) error {
+func (q *Queue) SaveCorePreparation(ctx context.Context, attemptID int64, version, previousVersion, key, commit string, changed int) error {
 	if _, err := hex.DecodeString(key); err != nil || len(key) != 48 || changed < 0 ||
 		(changed == 0 && commit != "") || (changed > 0 && len(commit) != 40 && len(commit) != 64) {
 		return ErrTransition
 	}
 	return requireAttemptUpdate(q.db.ExecContext(ctx, `
-		UPDATE core_preparations SET artifact_key = ?, prepared_commit = ?, changed_paths = ?
-		WHERE package_version = ? AND (changed_paths IS NULL OR (artifact_key = ? AND prepared_commit = ? AND changed_paths = ?))
+		UPDATE core_preparations SET artifact_key = ?, prepared_commit = ?, changed_paths = ?, previous_core_version = ?
+		WHERE package_version = ? AND (changed_paths IS NULL OR (artifact_key = ? AND prepared_commit = ? AND changed_paths = ? AND previous_core_version = ?))
 		AND run_id = (
 			SELECT a.run_id FROM run_attempts a JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
 			WHERE a.id = ? AND a.status = 'running' AND s.name = ?)`,
-		key, commit, changed, version, key, commit, changed, attemptID, UpdateCore))
+		key, commit, changed, previousVersion, version, key, commit, changed, previousVersion, attemptID, UpdateCore))
 }
 
 func (q *Queue) recoverCorePreparations(ctx context.Context) error {

@@ -64,6 +64,9 @@ func readNamedSyncArtifact(parent, key string, siteID int64, base, bundleName st
 		(saved.Changed == 0 && saved.Commit != "") || (saved.Changed > 0 && !validObjectID(saved.Commit)) {
 		return SyncPreview{}, errors.New("sync artifact does not match requested site and base")
 	}
+	if saved.PreviousCoreVersion != "" && (bundleName != "core.bundle" || !coreRelease.MatchString(saved.PreviousCoreVersion)) {
+		return SyncPreview{}, errors.New("invalid previous core version in sync artifact")
+	}
 	if saved.ComponentChanges != nil {
 		if (bundleName != "theme.bundle" && bundleName != "plugin.bundle") || len(saved.ComponentChanges) == 0 || len(saved.ComponentChanges) > 16 {
 			return SyncPreview{}, errors.New("invalid component changes in sync artifact")

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/kpirnie/wp-maintainer/internal/managedfiles"
+	"github.com/kpirnie/wp-maintainer/internal/wpversion"
 )
 
 const corePreparationRoute = "/v1/files/core-preparation"
@@ -118,12 +119,16 @@ func (e Engine) prepareCore(ctx context.Context, site Site, input scannerRequest
 		}
 		return result, nil
 	}
+	var previousVersion string
+	if header, err := git("show", base+":wp-includes/version.php"); err == nil {
+		previousVersion = wpversion.Parse(header[:min(len(header), 8192)])
+	}
 	changes, err := managedfiles.ApplyCorePackage(ctx, site.Core.Path, site.Core.SHA256, site.Core.Version,
 		checkout, e.SyncArtifacts, managedfiles.Budget{Entries: 100000, Bytes: 2 << 30})
 	if err != nil {
 		return CorePreparation{}, err
 	}
-	preview := SyncPreview{Base: base}
+	preview := SyncPreview{Base: base, PreviousCoreVersion: previousVersion}
 	if len(changes) == 0 {
 		saved, err = saveNamedSyncArtifact(e.SyncArtifacts, checkout, key, site.ID, preview, "", filename)
 		return CorePreparation{SyncPreview: saved, Key: key, Version: site.Core.Version}, err
