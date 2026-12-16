@@ -450,7 +450,7 @@
 {{end}}
 {{end}}
 {{if .CoreVersion}}
-<dt>Core update bundle</dt><dd>WordPress <code>{{.CoreVersion}}</code> ·
+<dt>Core update bundle</dt><dd>WordPress {{with .PreviousCoreVersion}}<code>{{.}}</code> → {{end}}<code>{{.CoreVersion}}</code> ·
 {{if .CorePrepared}}{{if eq .CoreChanged 0}}No managed file changes{{else}}{{.CoreChanged}} changed {{if eq .CoreChanged 1}}path{{else}}paths{{end}}{{end}}
 {{else}}Bundle pending{{end}}
 </dd>

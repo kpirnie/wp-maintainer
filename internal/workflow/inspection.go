@@ -135,66 +135,66 @@ func (i Inspection) MaintenanceBlockers() []string {
 
 // InspectionRun is the last queued staging inspection visible to a site manager.
 type InspectionRun struct {
-	ReviewApproval                bool
-	LocalStagingApproval          bool
-	ReviewReconciliation          bool
-	PublishedBranch               string
-	PublishedCommit               string
-	ProductionTarget              string
-	ProductionTargetHead          string
-	ProductionRequestRepository   string
-	ProductionRequestNumber       int64
-	ProductionRequestTitle        string
-	ProductionRequestDescription  string
-	ProductionReleasedCommit      string
-	ProductionVerifiedAt          time.Time
-	ProductionHTTPStatus          int
-	CompletionReportQueued        bool
-	CanGenerateAudit              bool
-	HasAuditReport                bool
-	HasCompletionReport           bool
-	StagingCheckedAt              time.Time
-	StagingCheckedHead            string
-	DeploymentCheckedAt           time.Time
-	StagingApprovedAt             time.Time
-	StagingApprovalHTTPStatus     int
-	ReviewVisualRequired          bool
-	ReviewVisualRun               int64
-	ReviewVisualState             string
-	ReviewVisualPassed            bool
-	ReviewVisualSource            int64
-	DeploymentHTTPStatus          int
-	DeploymentRevision            string
-	AssembledPaths                *int
-	ThemesChanged, PluginsChanged *int
-	ThemeChanges, PluginChanges   map[string]int
-	CorePrepared                  bool
-	CoreVersion                   string
-	CoreChanged                   int
-	StagingPrepared               bool
-	StagingConflict               bool
-	StagingChanged                int
-	SyncPreparation               bool
-	SyncChanged                   int
-	SyncPrepared                  bool
-	Malware                       bool
-	MalwareChecks                 []InspectionMalwareCheck
-	HealthEnvironment             string
-	HealthResult                  HealthCheck
-	Visual                        bool
-	VisualSummary                 *VisualSummary
-	HasVisualReport               bool
-	VisualBookingUncertain        bool
-	VisualPollingResumable        bool
-	Preflight                     bool
-	ID                            int64
-	State                         string
-	PauseReason                   string
-	CurrentStage                  string
-	Blackout                      bool
-	QueuedAt                      time.Time
-	ScheduledDate                 string
-	Result                        *Inspection
+	ReviewApproval                   bool
+	LocalStagingApproval             bool
+	ReviewReconciliation             bool
+	PublishedBranch                  string
+	PublishedCommit                  string
+	ProductionTarget                 string
+	ProductionTargetHead             string
+	ProductionRequestRepository      string
+	ProductionRequestNumber          int64
+	ProductionRequestTitle           string
+	ProductionRequestDescription     string
+	ProductionReleasedCommit         string
+	ProductionVerifiedAt             time.Time
+	ProductionHTTPStatus             int
+	CompletionReportQueued           bool
+	CanGenerateAudit                 bool
+	HasAuditReport                   bool
+	HasCompletionReport              bool
+	StagingCheckedAt                 time.Time
+	StagingCheckedHead               string
+	DeploymentCheckedAt              time.Time
+	StagingApprovedAt                time.Time
+	StagingApprovalHTTPStatus        int
+	ReviewVisualRequired             bool
+	ReviewVisualRun                  int64
+	ReviewVisualState                string
+	ReviewVisualPassed               bool
+	ReviewVisualSource               int64
+	DeploymentHTTPStatus             int
+	DeploymentRevision               string
+	AssembledPaths                   *int
+	ThemesChanged, PluginsChanged    *int
+	ThemeChanges, PluginChanges      map[string]int
+	CorePrepared                     bool
+	CoreVersion, PreviousCoreVersion string
+	CoreChanged                      int
+	StagingPrepared                  bool
+	StagingConflict                  bool
+	StagingChanged                   int
+	SyncPreparation                  bool
+	SyncChanged                      int
+	SyncPrepared                     bool
+	Malware                          bool
+	MalwareChecks                    []InspectionMalwareCheck
+	HealthEnvironment                string
+	HealthResult                     HealthCheck
+	Visual                           bool
+	VisualSummary                    *VisualSummary
+	HasVisualReport                  bool
+	VisualBookingUncertain           bool
+	VisualPollingResumable           bool
+	Preflight                        bool
+	ID                               int64
+	State                            string
+	PauseReason                      string
+	CurrentStage                     string
+	Blackout                         bool
+	QueuedAt                         time.Time
+	ScheduledDate                    string
+	Result                           *Inspection
 }
 
 // InspectionMalwareCheck pairs a saved scan result with its workflow stage.
@@ -355,7 +355,7 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 		return nil, err
 	}
 	rows, err := tx.QueryContext(ctx, `
-		SELECT r.id, r.status, r.blackout_held_at IS NOT NULL, r.created_at, s.name = ?, s.name = ?, s.name = ?, COALESCE(v.summary, ''), next.run_id IS NOT NULL, p.changed_paths, COALESCE(st.conflict, 0), st.changed_paths, COALESCE(cp.package_version, ''), cp.changed_paths, th.changed_paths, pl.changed_paths, COALESCE(th.component_changes, 'null'), COALESCE(pl.component_changes, 'null'), assembled.changed_paths, COALESCE(r.status = 'paused' AND r.pause_reason = 'approval' AND current.name = 'assemble_updates' AND review.name IS NOT NULL, 0), COALESCE(r.status = 'paused' AND r.pause_reason = 'reconciliation' AND current.name = 'publish_review', 0), COALESCE(publication.branch, ''),
+		SELECT r.id, r.status, r.blackout_held_at IS NOT NULL, r.created_at, s.name = ?, s.name = ?, s.name = ?, COALESCE(v.summary, ''), next.run_id IS NOT NULL, p.changed_paths, COALESCE(st.conflict, 0), st.changed_paths, COALESCE(cp.package_version, ''), COALESCE(cp.previous_core_version, ''), cp.changed_paths, th.changed_paths, pl.changed_paths, COALESCE(th.component_changes, 'null'), COALESCE(pl.component_changes, 'null'), assembled.changed_paths, COALESCE(r.status = 'paused' AND r.pause_reason = 'approval' AND current.name = 'assemble_updates' AND review.name IS NOT NULL, 0), COALESCE(r.status = 'paused' AND r.pause_reason = 'reconciliation' AND current.name = 'publish_review', 0), COALESCE(publication.branch, ''),
 			COALESCE(publication.commit_hash, ''), publication.staging_checked_at, COALESCE(publication.staging_checked_head, ''),
 			publication.deployment_checked_at, COALESCE(publication.deployment_http_status, 0), COALESCE(publication.deployment_revision, ''),
 			staging_approval.approved_at, COALESCE(staging_approval.deployment_http_status, 0),
@@ -435,7 +435,7 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 		var created int64
 		var summary, malware, preUpdateMalware, postUpdateMalware, firstStage, themeChanges, pluginChanges string
 		var syncChanged, stagingChanged, coreChanged, stagingCheckedAt, deploymentCheckedAt, stagingApprovedAt, productionVerifiedAt sql.NullInt64
-		if err := rows.Scan(&run.ID, &run.State, &run.Blackout, &created, &run.Preflight, &run.Visual, &run.Malware, &summary, &run.SyncPreparation, &syncChanged, &run.StagingConflict, &stagingChanged, &run.CoreVersion, &coreChanged, &run.ThemesChanged, &run.PluginsChanged, &themeChanges, &pluginChanges, &run.AssembledPaths, &run.ReviewApproval, &run.ReviewReconciliation, &run.PublishedBranch, &run.PublishedCommit, &stagingCheckedAt, &run.StagingCheckedHead, &deploymentCheckedAt, &run.DeploymentHTTPStatus, &run.DeploymentRevision, &stagingApprovedAt, &run.StagingApprovalHTTPStatus, &run.ReviewVisualRequired, &run.ReviewVisualRun, &run.ReviewVisualState, &run.ReviewVisualPassed, &run.ReviewVisualSource, &run.ProductionTarget, &run.ProductionTargetHead, &run.ProductionRequestRepository, &run.ProductionRequestNumber, &run.ProductionReleasedCommit, &productionVerifiedAt, &run.ProductionHTTPStatus, &run.CompletionReportQueued, &run.HasVisualReport, &malware, &preUpdateMalware, &postUpdateMalware, &firstStage, &run.ScheduledDate, &run.HealthResult.State, &run.HealthResult.HTTPStatus, &run.HealthResult.Revision, &run.HealthResult.URLMismatch, &run.PauseReason, &run.CurrentStage, &run.LocalStagingApproval, &run.VisualBookingUncertain, &run.VisualPollingResumable, &run.CanGenerateAudit, &run.HasAuditReport, &run.HasCompletionReport, &attempt); err != nil {
+		if err := rows.Scan(&run.ID, &run.State, &run.Blackout, &created, &run.Preflight, &run.Visual, &run.Malware, &summary, &run.SyncPreparation, &syncChanged, &run.StagingConflict, &stagingChanged, &run.CoreVersion, &run.PreviousCoreVersion, &coreChanged, &run.ThemesChanged, &run.PluginsChanged, &themeChanges, &pluginChanges, &run.AssembledPaths, &run.ReviewApproval, &run.ReviewReconciliation, &run.PublishedBranch, &run.PublishedCommit, &stagingCheckedAt, &run.StagingCheckedHead, &deploymentCheckedAt, &run.DeploymentHTTPStatus, &run.DeploymentRevision, &stagingApprovedAt, &run.StagingApprovalHTTPStatus, &run.ReviewVisualRequired, &run.ReviewVisualRun, &run.ReviewVisualState, &run.ReviewVisualPassed, &run.ReviewVisualSource, &run.ProductionTarget, &run.ProductionTargetHead, &run.ProductionRequestRepository, &run.ProductionRequestNumber, &run.ProductionReleasedCommit, &productionVerifiedAt, &run.ProductionHTTPStatus, &run.CompletionReportQueued, &run.HasVisualReport, &malware, &preUpdateMalware, &postUpdateMalware, &firstStage, &run.ScheduledDate, &run.HealthResult.State, &run.HealthResult.HTTPStatus, &run.HealthResult.Revision, &run.HealthResult.URLMismatch, &run.PauseReason, &run.CurrentStage, &run.LocalStagingApproval, &run.VisualBookingUncertain, &run.VisualPollingResumable, &run.CanGenerateAudit, &run.HasAuditReport, &run.HasCompletionReport, &attempt); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(themeChanges), &run.ThemeChanges); err != nil {
