@@ -49,6 +49,7 @@ var runEventLabels = map[string]string{
 	"review.production_handoff":            "Production pull request handoff confirmed",
 	"review.request_link_refreshed":        "Production pull request link refreshed",
 	"review.production_request_recorded":   "Production request number recorded",
+	"review.production_ref_changed":        "Production branch changed during verification",
 	"review.production_deployment_blocked": "Production deployment did not confirm the expected revision",
 	"review.production_verified":           "Production release verified",
 	"report.audit_generated":               "Updates audit saved",

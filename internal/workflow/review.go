@@ -397,21 +397,38 @@ func reviewRequestRepository(repository string) string {
 	return ""
 }
 
-// ProductionObservation is the last HTTP observation that blocked production verification.
+// ProductionObservation is the last deployment observation that blocked production verification.
 type ProductionObservation struct {
 	Expected, Reported string
 	HTTPStatus         int
+	BranchAfter        *string `json:",omitempty"`
 	At                 time.Time
+}
+
+// BranchMissing reports whether the production ref disappeared during verification.
+func (o ProductionObservation) BranchMissing() bool {
+	return o.BranchAfter != nil && *o.BranchAfter == ""
 }
 
 var productionObservationRevision = regexp.MustCompile(`^(?:[a-f0-9]{40}|[a-f0-9]{64})$`)
 
 // RecordBlockedProductionCheck saves a production observation without recording deployment success.
-func (q *Queue) RecordBlockedProductionCheck(ctx context.Context, actorID, siteID, runID int64, approvedCommit, targetBase, expected, reported string, status int) error {
-	if !productionObservationRevision.MatchString(expected) || expected == targetBase ||
-		(reported != "" && !productionObservationRevision.MatchString(reported)) ||
-		(status != 0 && (status < 100 || status > 599)) ||
-		(status >= http.StatusOK && status < http.StatusMultipleChoices && reported == expected) {
+func (q *Queue) RecordBlockedProductionCheck(ctx context.Context, actorID, siteID, runID int64, approvedCommit, targetBase string, observation ProductionObservation) error {
+	if !productionObservationRevision.MatchString(observation.Expected) || observation.Expected == targetBase ||
+		(observation.Reported != "" && !productionObservationRevision.MatchString(observation.Reported)) ||
+		(observation.HTTPStatus != 0 && (observation.HTTPStatus < 100 || observation.HTTPStatus > 599)) {
+		return ErrTransition
+	}
+	eventName := "review.production_deployment_blocked"
+	matched := observation.HTTPStatus >= http.StatusOK && observation.HTTPStatus < http.StatusMultipleChoices &&
+		observation.Reported == observation.Expected
+	if observation.BranchAfter != nil {
+		after := *observation.BranchAfter
+		if !matched || after == observation.Expected || (after != "" && !productionObservationRevision.MatchString(after)) {
+			return ErrTransition
+		}
+		eventName = "review.production_ref_changed"
+	} else if matched {
 		return ErrTransition
 	}
 	tx, err := q.db.BeginTx(ctx, nil)
@@ -423,7 +440,8 @@ func (q *Queue) RecordBlockedProductionCheck(ctx context.Context, actorID, siteI
 		return err
 	}
 	now := time.Now().UTC()
-	observation, err := json.Marshal(ProductionObservation{Expected: expected, Reported: reported, HTTPStatus: status, At: now})
+	observation.At = now
+	payload, err := json.Marshal(observation)
 	if err != nil {
 		return err
 	}
@@ -432,10 +450,10 @@ func (q *Queue) RecordBlockedProductionCheck(ctx context.Context, actorID, siteI
 		WHERE run_id = ? AND target_head = ? AND EXISTS (
 			SELECT 1 FROM runs r JOIN review_staging_approvals a ON a.run_id = r.id
 			WHERE r.id = review_production_handoffs.run_id AND r.site_id = ? AND r.status = 'completed' AND a.commit_hash = ?)`,
-		string(observation), runID, targetBase, siteID, approvedCommit)); err != nil {
+		string(payload), runID, targetBase, siteID, approvedCommit)); err != nil {
 		return err
 	}
-	if err := event(ctx, tx, runID, actorID, 0, "review.production_deployment_blocked", now.Unix()); err != nil {
+	if err := event(ctx, tx, runID, actorID, 0, eventName, now.Unix()); err != nil {
 		return err
 	}
 	return tx.Commit()
