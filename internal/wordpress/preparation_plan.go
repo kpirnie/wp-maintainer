@@ -13,8 +13,18 @@ import (
 	"github.com/kpirnie/wp-maintainer/internal/workflow"
 )
 
+// PreparationOptions describes the approval checks configured by the application.
+type PreparationOptions struct {
+	RequireLocalApproval bool
+	RequireReviewVisual  bool
+	VisualConfigured     bool
+}
+
 // PreparationPlan builds the same staged plan for manual and scheduled preparation.
-func PreparationPlan(ctx context.Context, execution *broker.Client, siteID int64, workspace, prefix, localURL, action string, requireLocalApproval bool) ([]workflow.Step, error) {
+func PreparationPlan(ctx context.Context, execution *broker.Client, siteID int64, workspace, prefix, localURL, action string, options PreparationOptions) ([]workflow.Step, error) {
+	if action == "prepare-review" && options.RequireReviewVisual && !options.VisualConfigured {
+		return nil, workflow.MissingVisualProvider
+	}
 	steps := []workflow.Step{
 		{Name: workflow.MaintenancePreflight},
 		{Name: workflow.PrepareProductionSync},
@@ -42,7 +52,7 @@ func PreparationPlan(ctx context.Context, execution *broker.Client, siteID int64
 		if prefix == "" || readiness.ReviewPrefix != prefix {
 			return nil, workflow.MissingReviewSetup
 		}
-		if requireLocalApproval {
+		if options.RequireLocalApproval {
 			probe, cancel := context.WithTimeout(ctx, 3*time.Second)
 			registered, err := execution.HealthRegistered(probe, siteID, workspace, "local", localURL)
 			cancel()
