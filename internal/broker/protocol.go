@@ -286,7 +286,7 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		if !ok {
 			return
 		}
-		ready := syncReadiness{Ready: site.Source != "" && site.Remote != nil &&
+		ready := SyncReadiness{Ready: site.Source != "" && site.Remote != nil &&
 			engine.SyncArtifacts != "" && safeArtifactRoot(engine.SyncArtifacts) == nil && safeDirectory(site.Source) == nil}
 		if ready.Ready {
 			ready.ReviewPrefix = probes[site.ID].reviewPrefix

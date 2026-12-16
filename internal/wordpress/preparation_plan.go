@@ -21,12 +21,12 @@ func PreparationPlan(ctx context.Context, execution *broker.Client, siteID int64
 		{Name: workflow.PrepareStagingSync},
 	}
 	probe, cancel := context.WithTimeout(ctx, 3*time.Second)
-	ready, err := execution.SyncReady(probe, siteID, workspace)
+	readiness, err := execution.SyncReadiness(probe, siteID, workspace)
 	cancel()
 	if err != nil {
 		return nil, fmt.Errorf("could not check production sync configuration: %w", err)
 	}
-	if !ready {
+	if !readiness.Ready {
 		return nil, workflow.MissingSyncSetup
 	}
 
@@ -36,13 +36,7 @@ func PreparationPlan(ctx context.Context, execution *broker.Client, siteID int64
 	case "prepare-and-scan":
 		return append(steps, workflow.Step{Name: workflow.PreUpdateScan}), nil
 	case "prepare-review":
-		probe, cancel := context.WithTimeout(ctx, 3*time.Second)
-		allowed, err := execution.ReviewReady(probe, siteID, workspace, prefix)
-		cancel()
-		if err != nil {
-			return nil, fmt.Errorf("could not check review publishing configuration: %w", err)
-		}
-		if !allowed {
+		if prefix == "" || readiness.ReviewPrefix != prefix {
 			return nil, workflow.MissingReviewSetup
 		}
 		if requireLocalApproval {
