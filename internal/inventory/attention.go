@@ -29,6 +29,10 @@ func (s *Service) MaintenanceAttention(ctx context.Context, actorID, afterRun in
 				WHEN published.run_id IS NULL THEN 'No-change review audit pending'
 				WHEN staged.run_id IS NULL THEN 'Public staging approval pending'
 				WHEN handoff.run_id IS NULL THEN 'Production pull request handoff pending'
+				WHEN verified.run_id IS NULL AND json_type(handoff.blocked_observation, '$.BranchAfter') = 'text'
+					THEN 'Production branch changed during verification'
+				WHEN verified.run_id IS NULL AND handoff.blocked_observation IS NOT NULL
+					THEN 'Production deployment verification blocked'
 				WHEN verified.run_id IS NULL THEN 'Production release verification pending'
 				WHEN verified.report_pending = 1 THEN 'Completion report queued'
 				ELSE 'Completion report pending'
