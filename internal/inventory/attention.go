@@ -25,6 +25,7 @@ func (s *Service) MaintenanceAttention(ctx context.Context, actorID, afterRun in
 				WHEN r.pause_reason = 'approval' THEN 'Approval required'
 				WHEN r.pause_reason = 'reconciliation' THEN 'Reconciliation required'
 				WHEN r.status = 'failed' THEN 'Scheduled maintenance failed'
+				WHEN published.run_id IS NULL AND bundle.audit_pending = 1 THEN 'No-change review audit queued'
 				WHEN published.run_id IS NULL THEN 'No-change review audit pending'
 				WHEN staged.run_id IS NULL THEN 'Public staging approval pending'
 				WHEN handoff.run_id IS NULL THEN 'Production pull request handoff pending'
@@ -34,6 +35,7 @@ func (s *Service) MaintenanceAttention(ctx context.Context, actorID, afterRun in
 			END, r.status IN ('completed', 'failed')
 		FROM runs r JOIN sites s ON s.id = r.site_id JOIN clients c ON c.id = s.client_id
 		JOIN accounts a ON a.id = ? AND a.disabled_at IS NULL AND a.role IN ('admin', 'manager')
+		LEFT JOIN assembled_updates bundle ON bundle.run_id = r.id
 		LEFT JOIN review_publications published ON published.run_id = r.id
 		LEFT JOIN review_staging_approvals staged ON staged.run_id = published.run_id
 		LEFT JOIN review_production_handoffs handoff ON handoff.run_id = staged.run_id
@@ -56,9 +58,9 @@ func (s *Service) MaintenanceAttention(ctx context.Context, actorID, afterRun in
 				)))
 			OR (r.status = 'completed' AND published.run_id IS NULL
 				AND s.status = 'active' AND c.status = 'active'
+				AND bundle.changed_paths = 0
 				AND EXISTS (
-					SELECT 1 FROM assembled_updates bundle JOIN run_steps publish ON publish.run_id = bundle.run_id
-					WHERE bundle.run_id = r.id AND bundle.changed_paths = 0 AND publish.name = 'publish_review')
+					SELECT 1 FROM run_steps publish WHERE publish.run_id = r.id AND publish.name = 'publish_review')
 				AND EXISTS (
 					SELECT 1 FROM run_attempts pre JOIN staging_inspections i ON i.attempt_id = pre.id
 					JOIN run_steps step ON step.run_id = pre.run_id AND step.position = pre.step
