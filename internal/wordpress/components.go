@@ -126,6 +126,8 @@ func packagePreparationIssue(err error) workflow.UpdatePackageIssue {
 		return workflow.UpdateArchiveChecksum
 	case errors.Is(err, broker.ErrUpdateArchiveRelease):
 		return workflow.UpdateArchiveRelease
+	case errors.Is(err, broker.ErrUpdateTargetMissing):
+		return workflow.UpdateTargetMissing
 	default:
 		return ""
 	}

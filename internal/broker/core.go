@@ -33,6 +33,9 @@ var ErrUpdateArchiveChecksum = errors.New("update archive does not match its pin
 // ErrUpdateArchiveRelease indicates that a package header did not match the pinned release.
 var ErrUpdateArchiveRelease = errors.New("update archive version or entry does not match the pinned release")
 
+// ErrUpdateTargetMissing indicates that the prepared checkout lacks the pinned component entry.
+var ErrUpdateTargetMissing = errors.New("update target is missing from the prepared checkout")
+
 func packagePreparationError(err error) error {
 	switch err {
 	case responseStatusError(http.StatusConflict):
@@ -41,6 +44,8 @@ func packagePreparationError(err error) error {
 		return ErrUpdateArchiveChecksum
 	case responseStatusError(http.StatusPreconditionFailed):
 		return ErrUpdateArchiveRelease
+	case responseStatusError(http.StatusFailedDependency):
+		return ErrUpdateTargetMissing
 	default:
 		return err
 	}

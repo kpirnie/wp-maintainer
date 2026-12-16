@@ -25,6 +25,9 @@ type ComponentPackage struct {
 	Kind, Slug, Entry, Version, SHA256 string
 }
 
+// ErrUpdateTargetMissing indicates that the checkout lacks the registered component entry.
+var ErrUpdateTargetMissing = errors.New("component is not installed at the expected path")
+
 var componentSlug = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
 var pluginEntry = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}[.]php$")
 
@@ -65,12 +68,18 @@ func ApplyComponentPackage(ctx context.Context, archive string, pkg ComponentPac
 	}
 	scope := path.Join("wp-content", directory, pkg.Slug)
 	installed, err := cleanRoot(filepath.Join(checkout, filepath.FromSlash(scope)))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, "", ErrUpdateTargetMissing
+	}
 	if err != nil {
 		return nil, "", err
 	}
 	current, err := readComponentHeader(installed, file)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, "", err
+	}
 	if err != nil || wpversion.Header(current, title) == "" {
-		return nil, "", errors.New("component is not installed at the expected path")
+		return nil, "", ErrUpdateTargetMissing
 	}
 
 	work, err := os.MkdirTemp(scratch, "wpm-component-")

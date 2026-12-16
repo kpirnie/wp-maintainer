@@ -32,6 +32,7 @@ var runEventLabels = map[string]string{
 	"attempt.started":                    "Stage started",
 	"attempt.succeeded":                  "Stage succeeded",
 	"attempt.failed":                     "Stage failed",
+	"attempt.update_target_missing":      "A registered plugin or theme entry was missing from the prepared checkout",
 	"attempt.update_archive_release":     "An update archive version or entry did not match the release pinned for this run",
 	"attempt.update_archive_checksum":    "An update archive did not match the checksum pinned for this run",
 	"attempt.update_packages_changed":    "Broker packages no longer match the releases pinned for this run",
@@ -62,12 +63,13 @@ const (
 	UpdatePackagesChanged UpdatePackageIssue = "attempt.update_packages_changed"
 	UpdateArchiveChecksum UpdatePackageIssue = "attempt.update_archive_checksum"
 	UpdateArchiveRelease  UpdatePackageIssue = "attempt.update_archive_release"
+	UpdateTargetMissing   UpdatePackageIssue = "attempt.update_target_missing"
 )
 
 // RecordUpdatePackageIssue records a known package failure for an active update attempt.
 func (q *Queue) RecordUpdatePackageIssue(ctx context.Context, attemptID int64, issue UpdatePackageIssue) error {
 	switch issue {
-	case UpdatePackagesMissing, UpdatePackagesChanged, UpdateArchiveChecksum, UpdateArchiveRelease:
+	case UpdatePackagesMissing, UpdatePackagesChanged, UpdateArchiveChecksum, UpdateArchiveRelease, UpdateTargetMissing:
 	default:
 		return ErrTransition
 	}
