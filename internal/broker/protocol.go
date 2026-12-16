@@ -391,8 +391,7 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		result, err := engine.prepareCore(r.Context(), site, input.scannerRequest)
 		if err != nil {
 			log.Printf("broker core preparation for site %d: %v", site.ID, err)
-			if errors.Is(err, managedfiles.ErrUpdateArchiveChecksum) {
-				http.Error(w, "The update archive does not match its pinned checksum", http.StatusUnprocessableEntity)
+			if writeUpdateArchiveIssue(w, err) {
 				return
 			}
 			http.Error(w, "Core package preparation failed", http.StatusBadGateway)
@@ -431,8 +430,7 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		result, err := engine.prepareComponents(r.Context(), site, input)
 		if err != nil {
 			log.Printf("broker component preparation for site %d: %v", site.ID, err)
-			if errors.Is(err, managedfiles.ErrUpdateArchiveChecksum) {
-				http.Error(w, "The update archive does not match its pinned checksum", http.StatusUnprocessableEntity)
+			if writeUpdateArchiveIssue(w, err) {
 				return
 			}
 			http.Error(w, "Component preparation failed", http.StatusBadGateway)
@@ -577,6 +575,18 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		writeBrokerJSON(w, result)
 	})
 	return mux, nil
+}
+
+func writeUpdateArchiveIssue(w http.ResponseWriter, err error) bool {
+	switch {
+	case errors.Is(err, managedfiles.ErrUpdateArchiveChecksum):
+		http.Error(w, "The update archive does not match its pinned checksum", http.StatusUnprocessableEntity)
+	case errors.Is(err, managedfiles.ErrUpdateArchiveRelease):
+		http.Error(w, "The update archive version or entry does not match the pinned release", http.StatusPreconditionFailed)
+	default:
+		return false
+	}
+	return true
 }
 
 func writeBrokerJSON(w http.ResponseWriter, value any) {

@@ -30,12 +30,17 @@ var ErrUpdatePackagesChanged = errors.New("registered packages differ from the p
 // ErrUpdateArchiveChecksum indicates that preparation rejected an archive that did not match its pinned checksum.
 var ErrUpdateArchiveChecksum = errors.New("update archive does not match its pinned checksum")
 
+// ErrUpdateArchiveRelease indicates that a package header did not match the pinned release.
+var ErrUpdateArchiveRelease = errors.New("update archive version or entry does not match the pinned release")
+
 func packagePreparationError(err error) error {
 	switch err {
 	case responseStatusError(http.StatusConflict):
 		return ErrUpdatePackagesChanged
 	case responseStatusError(http.StatusUnprocessableEntity):
 		return ErrUpdateArchiveChecksum
+	case responseStatusError(http.StatusPreconditionFailed):
+		return ErrUpdateArchiveRelease
 	default:
 		return err
 	}

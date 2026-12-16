@@ -90,8 +90,11 @@ func ApplyComponentPackage(ctx context.Context, archive string, pkg ComponentPac
 		return nil, "", err
 	}
 	header, err := readComponentHeader(filepath.Join(candidate, filepath.FromSlash(scope)), file)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, "", err
+	}
 	if err != nil || wpversion.Header(header, title) == "" || wpversion.Header(header, "Version") != pkg.Version {
-		return nil, "", errors.New("component package version or entry does not match the expected release")
+		return nil, "", ErrUpdateArchiveRelease
 	}
 	changes, err := applyCandidate(ctx, candidate, checkout, budget, scope)
 	return changes, wpversion.Header(current, "Version"), err

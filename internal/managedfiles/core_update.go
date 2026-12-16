@@ -27,6 +27,9 @@ const maxUpdateArchive = 256 << 20
 // ErrUpdateArchiveChecksum indicates that the archive bytes do not match the pinned checksum.
 var ErrUpdateArchiveChecksum = errors.New("WordPress package checksum mismatch")
 
+// ErrUpdateArchiveRelease indicates that the archive header does not identify the pinned release.
+var ErrUpdateArchiveRelease = errors.New("WordPress package version or entry does not match the expected release")
+
 // ApplyCorePackage applies a checksum-pinned WordPress ZIP to a disposable checkout.
 // The caller must discard the checkout if the overlay fails after starting.
 func ApplyCorePackage(ctx context.Context, archive, digest, version, checkout, scratch string, budget Budget) ([]Change, error) {
@@ -79,7 +82,7 @@ func ApplyCorePackage(ctx context.Context, archive, digest, version, checkout, s
 		return nil, err
 	}
 	if wpversion.Parse(header) != version {
-		return nil, errors.New("WordPress core package version does not match the expected release")
+		return nil, ErrUpdateArchiveRelease
 	}
 	return applyCandidate(ctx, candidate, checkout, budget, "core")
 }
