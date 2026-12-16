@@ -103,6 +103,7 @@
 <p>Inventory observed on <time datetime="{{.InspectedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{.InspectedAt.Format "Jan 2, 2006 15:04 MST"}}</time>.</p>
 {{with .SavedRunStatus}}<p>Run status when audit was saved: {{.}}</p>{{end}}
 {{if .NoManagedChanges}}<p>The prepared updates had no net changes to managed files.</p>{{end}}
+{{with .PreparedPackages}}<h4>Prepared packages</h4><ul>{{range .}}<li>{{.Kind}} · {{.Name}} {{.Version}}</li>{{end}}</ul>{{end}}
 {{if .NoChangeScanCoverage}}<p>The filesystem malware scan found no issues requiring review in the checks that ran.{{if eq .NoChangeScanCoverage "limited"}} Scan coverage was limited.{{end}}</p>{{else if .NoManagedChanges}}<p>Post-update filesystem scan coverage is unavailable in this audit.</p>{{end}}
 <p><strong>Staging inventory</strong></p>
 <dl class="profile">

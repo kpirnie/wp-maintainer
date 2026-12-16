@@ -297,7 +297,7 @@ func (q *Queue) ClientReports(ctx context.Context, actorID, clientID int64, from
 	}
 	audits, err := tx.QueryContext(ctx, `
 		SELECT r.run_id, r.site_name, r.client_name, r.inspected_at, r.core_version, r.plugin_count, r.theme_count,
-			r.comparison_recorded, r.files_added, r.files_modified, r.files_removed, r.files_replaced, r.production_core_version, r.no_managed_changes, r.saved_run_status, r.no_change_scan_coverage, r.scheduled_date, r.plugin_versions, r.theme_versions, r.registered_core_version
+			r.comparison_recorded, r.files_added, r.files_modified, r.files_removed, r.files_replaced, r.production_core_version, r.no_managed_changes, r.saved_run_status, r.no_change_scan_coverage, r.scheduled_date, r.plugin_versions, r.theme_versions, r.registered_core_version, r.prepared_packages
 		FROM audit_reports r JOIN sites s ON s.id = r.site_id
 		WHERE s.client_id = ? AND `+auditRange+` LIMIT ?`, clientID, rangeFrom, rangeEnd, limit-len(summary.Completed)+1)
 	if err != nil {

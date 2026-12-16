@@ -316,6 +316,12 @@ func writePlainAudit(body *bytes.Buffer, audit workflow.AuditReport) {
 	if audit.NoManagedChanges {
 		fmt.Fprintln(body, "The prepared updates had no net changes to managed files.")
 	}
+	if len(audit.PreparedPackages) > 0 {
+		fmt.Fprintln(body, "Prepared packages")
+		for _, pkg := range audit.PreparedPackages {
+			fmt.Fprintf(body, "- %s · %s %s\n", pkg.Kind, pkg.Name, pkg.Version)
+		}
+	}
 	if audit.NoChangeScanCoverage != "" {
 		fmt.Fprintln(body, "The filesystem malware scan found no issues requiring review in the checks that ran.")
 		if audit.NoChangeScanCoverage == "limited" {
