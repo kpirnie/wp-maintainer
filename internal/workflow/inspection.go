@@ -150,6 +150,7 @@ type InspectionRun struct {
 	ProductionVerifiedAt             time.Time
 	ProductionHTTPStatus             int
 	CompletionReportQueued           bool
+	AuditReportQueued                bool
 	CanGenerateAudit                 bool
 	HasAuditReport                   bool
 	HasCompletionReport              bool
@@ -367,7 +368,7 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 					'version', json_extract(pkg.value, '$.version'),
 					'changed_paths', (SELECT value FROM json_each(pl.component_changes) WHERE key = json_extract(pkg.value, '$.slug')),
 					'previous_version', (SELECT value FROM json_each(pl.previous_component_versions) WHERE key = json_extract(pkg.value, '$.slug'))))
-				FROM json_each(pl.releases) pkg) END, assembled.changed_paths, COALESCE(r.status = 'paused' AND r.pause_reason = 'approval' AND current.name = 'assemble_updates' AND review.name IS NOT NULL, 0), COALESCE(r.status = 'paused' AND r.pause_reason = 'reconciliation' AND current.name = 'publish_review', 0), COALESCE(publication.branch, ''),
+				FROM json_each(pl.releases) pkg) END, assembled.changed_paths, COALESCE(assembled.audit_pending, 0), COALESCE(r.status = 'paused' AND r.pause_reason = 'approval' AND current.name = 'assemble_updates' AND review.name IS NOT NULL, 0), COALESCE(r.status = 'paused' AND r.pause_reason = 'reconciliation' AND current.name = 'publish_review', 0), COALESCE(publication.branch, ''),
 			COALESCE(publication.commit_hash, ''), publication.staging_checked_at, COALESCE(publication.staging_checked_head, ''),
 			publication.deployment_checked_at, COALESCE(publication.deployment_http_status, 0), COALESCE(publication.deployment_revision, ''),
 			staging_approval.approved_at, COALESCE(staging_approval.deployment_http_status, 0),
@@ -447,7 +448,7 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 		var created int64
 		var summary, malware, preUpdateMalware, postUpdateMalware, firstStage, themeChanges, pluginChanges string
 		var syncChanged, stagingChanged, coreChanged, stagingCheckedAt, deploymentCheckedAt, stagingApprovedAt, productionVerifiedAt sql.NullInt64
-		if err := rows.Scan(&run.ID, &run.State, &run.Blackout, &created, &run.Preflight, &run.Visual, &run.Malware, &summary, &run.SyncPreparation, &syncChanged, &run.StagingConflict, &stagingChanged, &run.CoreVersion, &run.PreviousCoreVersion, &coreChanged, &run.ThemesChanged, &run.PluginsChanged, &themeChanges, &pluginChanges, &run.AssembledPaths, &run.ReviewApproval, &run.ReviewReconciliation, &run.PublishedBranch, &run.PublishedCommit, &stagingCheckedAt, &run.StagingCheckedHead, &deploymentCheckedAt, &run.DeploymentHTTPStatus, &run.DeploymentRevision, &stagingApprovedAt, &run.StagingApprovalHTTPStatus, &run.ReviewVisualRequired, &run.ReviewVisualRun, &run.ReviewVisualState, &run.ReviewVisualPassed, &run.ReviewVisualSource, &run.ProductionTarget, &run.ProductionTargetHead, &run.ProductionRequestRepository, &run.ProductionRequestNumber, &run.ProductionReleasedCommit, &productionVerifiedAt, &run.ProductionHTTPStatus, &run.CompletionReportQueued, &run.HasVisualReport, &malware, &preUpdateMalware, &postUpdateMalware, &firstStage, &run.ScheduledDate, &run.HealthResult.State, &run.HealthResult.HTTPStatus, &run.HealthResult.Revision, &run.HealthResult.URLMismatch, &run.PauseReason, &run.CurrentStage, &run.LocalStagingApproval, &run.VisualBookingUncertain, &run.VisualPollingResumable, &run.CanGenerateAudit, &run.HasAuditReport, &run.HasCompletionReport, &attempt); err != nil {
+		if err := rows.Scan(&run.ID, &run.State, &run.Blackout, &created, &run.Preflight, &run.Visual, &run.Malware, &summary, &run.SyncPreparation, &syncChanged, &run.StagingConflict, &stagingChanged, &run.CoreVersion, &run.PreviousCoreVersion, &coreChanged, &run.ThemesChanged, &run.PluginsChanged, &themeChanges, &pluginChanges, &run.AssembledPaths, &run.AuditReportQueued, &run.ReviewApproval, &run.ReviewReconciliation, &run.PublishedBranch, &run.PublishedCommit, &stagingCheckedAt, &run.StagingCheckedHead, &deploymentCheckedAt, &run.DeploymentHTTPStatus, &run.DeploymentRevision, &stagingApprovedAt, &run.StagingApprovalHTTPStatus, &run.ReviewVisualRequired, &run.ReviewVisualRun, &run.ReviewVisualState, &run.ReviewVisualPassed, &run.ReviewVisualSource, &run.ProductionTarget, &run.ProductionTargetHead, &run.ProductionRequestRepository, &run.ProductionRequestNumber, &run.ProductionReleasedCommit, &productionVerifiedAt, &run.ProductionHTTPStatus, &run.CompletionReportQueued, &run.HasVisualReport, &malware, &preUpdateMalware, &postUpdateMalware, &firstStage, &run.ScheduledDate, &run.HealthResult.State, &run.HealthResult.HTTPStatus, &run.HealthResult.Revision, &run.HealthResult.URLMismatch, &run.PauseReason, &run.CurrentStage, &run.LocalStagingApproval, &run.VisualBookingUncertain, &run.VisualPollingResumable, &run.CanGenerateAudit, &run.HasAuditReport, &run.HasCompletionReport, &attempt); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(themeChanges), &run.ThemeChanges); err != nil {
