@@ -321,6 +321,8 @@ func writePlainAudit(body *bytes.Buffer, audit workflow.AuditReport) {
 		if audit.NoChangeScanCoverage == "limited" {
 			fmt.Fprintln(body, "Scan coverage was limited.")
 		}
+	} else if audit.NoManagedChanges {
+		fmt.Fprintln(body, "Post-update filesystem scan coverage is unavailable in this audit.")
 	}
 	if audit.HasComparison {
 		fmt.Fprintln(body, "Managed files compared with the production snapshot")
