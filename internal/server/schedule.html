@@ -428,8 +428,8 @@
 {{end}}
 {{end}}
 
-{{define "prepared-component-packages"}}
-<details><summary>Prepared packages</summary><ul>
+{{define "pinned-component-packages"}}
+<details><summary>Pinned packages</summary><ul>
 {{range .}}<li>{{.Slug}} · {{with .PreviousVersion}}<code>{{.}}</code> → {{end}}<code>{{.Version}}</code>{{with .ChangedPaths}} · Changed paths: {{.}}{{end}}</li>{{end}}
 </ul></details>
 {{end}}
@@ -461,14 +461,16 @@
 {{if .CoreVersion}}
 <dt>Core update bundle</dt><dd>WordPress {{with .PreviousCoreVersion}}<code>{{.}}</code> → {{end}}<code>{{.CoreVersion}}</code> ·
 {{if .CorePrepared}}{{if eq .CoreChanged 0}}No managed file changes{{else}}{{.CoreChanged}} changed {{if eq .CoreChanged 1}}path{{else}}paths{{end}}{{end}}
-{{else}}Bundle pending{{end}}
+{{else if or (eq .State "failed") (eq .State "cancelled")}}No bundle prepared{{else}}Bundle pending{{end}}
 </dd>
 {{end}}
-{{with .ThemesChanged}}<dt>Theme update bundle</dt><dd>Changed paths · {{.}}
-{{with $.ThemeChanges}}{{template "prepared-component-packages" .}}{{end}}
+{{if or .ThemesChanged .ThemeChanges}}<dt>Theme update bundle</dt><dd>
+{{with .ThemesChanged}}Changed paths · {{.}}{{else}}{{if or (eq .State "failed") (eq .State "cancelled")}}No bundle prepared{{else}}Bundle pending{{end}}{{end}}
+{{with .ThemeChanges}}{{template "pinned-component-packages" .}}{{end}}
 </dd>{{end}}
-{{with .PluginsChanged}}<dt>Plugin update bundle</dt><dd>Changed paths · {{.}}
-{{with $.PluginChanges}}{{template "prepared-component-packages" .}}{{end}}
+{{if or .PluginsChanged .PluginChanges}}<dt>Plugin update bundle</dt><dd>
+{{with .PluginsChanged}}Changed paths · {{.}}{{else}}{{if or (eq .State "failed") (eq .State "cancelled")}}No bundle prepared{{else}}Bundle pending{{end}}{{end}}
+{{with .PluginChanges}}{{template "pinned-component-packages" .}}{{end}}
 </dd>{{end}}
 {{if .PublishedBranch}}<dt>Published review branch</dt><dd><code>{{.PublishedBranch}}</code></dd>{{end}}
 {{if .PublishedCommit}}<dt>Published review commit</dt><dd><code>{{.PublishedCommit}}</code></dd>{{end}}
