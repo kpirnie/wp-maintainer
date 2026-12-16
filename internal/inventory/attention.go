@@ -31,6 +31,14 @@ func (s *Service) MaintenanceAttention(ctx context.Context, actorID, afterRun in
 					AND (COALESCE(published.deployment_http_status, 0) NOT BETWEEN 200 AND 299
 						OR COALESCE(published.deployment_revision, '') <> published.commit_hash)
 					THEN 'Public staging deployment check did not pass'
+				WHEN staged.run_id IS NULL AND r.review_visual_required = 1 AND visual.id IS NULL
+					THEN 'Required visual check has not been queued'
+				WHEN staged.run_id IS NULL AND visual.status IN ('queued', 'running', 'pausing', 'cancelling')
+					THEN 'Required visual check is in progress'
+				WHEN staged.run_id IS NULL AND visual.id IS NOT NULL AND NOT COALESCE(
+					visual.status = 'completed' AND visual_result.outcome = 'succeeded'
+						AND json_extract(CASE WHEN json_valid(visual_result.summary) THEN visual_result.summary ELSE '{}' END, '$.verdict') = 'pass', 0)
+					THEN 'Passing visual check required for public staging approval'
 				WHEN staged.run_id IS NULL THEN 'Public staging approval pending'
 				WHEN handoff.run_id IS NULL THEN 'Production pull request handoff pending'
 				WHEN verified.run_id IS NULL AND json_type(handoff.blocked_observation, '$.BranchAfter') = 'text'
@@ -46,6 +54,10 @@ func (s *Service) MaintenanceAttention(ctx context.Context, actorID, afterRun in
 		LEFT JOIN assembled_updates bundle ON bundle.run_id = r.id
 		LEFT JOIN review_publications published ON published.run_id = r.id
 		LEFT JOIN review_staging_approvals staged ON staged.run_id = published.run_id
+		LEFT JOIN runs visual ON staged.run_id IS NULL AND visual.id = (
+			SELECT max(link.check_run_id) FROM review_visual_checks link
+			WHERE link.review_run_id = r.id AND link.reviewed_commit = published.commit_hash)
+		LEFT JOIN visual_checks visual_result ON visual_result.run_id = visual.id
 		LEFT JOIN review_production_handoffs handoff ON handoff.run_id = staged.run_id
 		LEFT JOIN review_production_verifications verified ON verified.run_id = handoff.run_id
 		WHERE r.id > ? AND (
