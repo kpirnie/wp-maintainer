@@ -43,7 +43,12 @@ func (s *Service) MaintenanceAttention(ctx context.Context, actorID, afterRun in
 				WHEN staged.run_id IS NULL AND visual.id IS NOT NULL AND NOT COALESCE(
 					visual.status = 'completed' AND visual_result.outcome = 'succeeded'
 						AND json_extract(CASE WHEN json_valid(visual_result.summary) THEN visual_result.summary ELSE '{}' END, '$.verdict') = 'pass', 0)
-					THEN 'Passing visual check required for public staging approval'
+					THEN CASE json_extract(CASE WHEN json_valid(visual_result.summary) THEN visual_result.summary ELSE '{}' END, '$.reason')
+						WHEN 'staging_registration' THEN 'Visual check needs a matching public staging health registration'
+						WHEN 'staging_probe' THEN 'Visual check could not verify public staging availability'
+						WHEN 'staging_health' THEN 'Public staging returned an unsuccessful response during the visual check'
+						WHEN 'staging_revision' THEN 'Visual check could not confirm the public staging review revision'
+						ELSE 'Passing visual check required for public staging approval' END
 				WHEN staged.run_id IS NULL THEN 'Public staging approval pending'
 				WHEN handoff.run_id IS NULL THEN CASE (
 					SELECT e.event FROM run_events e WHERE e.run_id = r.id AND e.event IN (
