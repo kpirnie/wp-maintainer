@@ -96,7 +96,7 @@
 <tbody>{{range .Unbooked}}<tr>
 <td><time datetime="{{.Date}}">{{.Date}}</time></td>
 <td><a href="/sites/{{.SiteID}}/schedule">{{.Site}}</a></td><td>{{.Client}}</td>
-<td>{{if eq .State "unconfigured"}}{{.Reason.Error}}{{else}}The execution broker could not plan the review{{end}}</td>
+<td>{{if eq .State "unconfigured"}}{{.Reason.Error}}{{else}}The review could not be booked{{end}}</td>
 </tr>{{end}}</tbody>
 </table></div>
 {{if .MoreUnbooked}}<p>Showing the first 100 unbooked reviews. Narrow the filters to see more.</p>{{end}}

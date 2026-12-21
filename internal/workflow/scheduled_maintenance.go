@@ -114,6 +114,11 @@ func (q *Queue) BookScheduledMaintenance(ctx context.Context, calendars *schedul
 				errors.Is(err, ErrConfigurationChanged), errors.Is(err, ErrScheduleChanged):
 			default:
 				log.Printf("book scheduled maintenance for site %d: %v", candidate.SiteID, err)
+				if planner != nil {
+					if err := q.saveScheduledPlanningIssue(ctx, candidate, now, "unavailable", ""); err != nil {
+						log.Printf("record scheduled booking issue for site %d: %v", candidate.SiteID, err)
+					}
+				}
 			}
 		}
 		if next == 0 {

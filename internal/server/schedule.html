@@ -47,7 +47,7 @@
 <dt>Schedule</dt><dd>{{if eq .Mode "inherit"}}Inherited from client{{else if eq .Mode "on"}}Custom{{else}}Off{{end}}</dd>
 {{if not .Upcoming}}<dt>Next occurrence</dt><dd>None scheduled</dd>{{end}}
 {{if .PlanningIssue.Date}}
-<dt>Unbooked occurrence</dt><dd><time datetime="{{.PlanningIssue.Date}}">{{.PlanningIssue.Date}}</time> · {{if eq .PlanningIssue.State "unconfigured"}}{{.PlanningIssue.Reason.Error}}{{else}}The execution broker could not plan the review{{end}}</dd>
+<dt>Unbooked occurrence</dt><dd><time datetime="{{.PlanningIssue.Date}}">{{.PlanningIssue.Date}}</time> · {{if eq .PlanningIssue.State "unconfigured"}}{{.PlanningIssue.Reason.Error}}{{else}}The review could not be booked{{end}}</dd>
 {{end}}
 </dl>
 {{with .Upcoming}}
