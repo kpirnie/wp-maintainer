@@ -308,6 +308,9 @@ func writePlainAudit(body *bytes.Buffer, audit workflow.AuditReport) {
 				version = "version unavailable"
 			}
 			fmt.Fprintf(body, "- %s · %s", component.Name, version)
+			if component.ParentTheme != "" {
+				fmt.Fprintf(body, " (declared parent: %s)", component.ParentTheme)
+			}
 			if component.RegisteredVersion != "" {
 				fmt.Fprintf(body, " (registered package: %s)", component.RegisteredVersion)
 			}

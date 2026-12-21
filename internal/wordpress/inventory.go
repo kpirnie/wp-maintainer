@@ -13,6 +13,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"syscall"
@@ -22,6 +23,8 @@ import (
 
 const headerBytes = 8 * 1024
 const maxEntries = 50000
+
+var parentThemeName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$`)
 
 // Component holds the installed metadata declared by a plugin or theme.
 type Component struct {
@@ -195,8 +198,12 @@ func (s *inspection) themes(ctx context.Context) ([]Component, error) {
 			return nil, err
 		}
 		if name := wpversion.Header(header, "Theme Name"); name != "" {
+			parent := wpversion.Header(header, "Template")
+			if !parentThemeName.MatchString(parent) {
+				parent = ""
+			}
 			components = append(components, Component{Entry: item.Name(), Name: name,
-				Version: wpversion.Header(header, "Version"), Parent: wpversion.Header(header, "Template")})
+				Version: wpversion.Header(header, "Version"), Parent: parent})
 		}
 	}
 	sort.Slice(components, func(i, j int) bool { return components[i].Entry < components[j].Entry })

@@ -19,6 +19,7 @@ type InstalledVersion struct {
 	Version           string `json:"version"`
 	Entry             string `json:"entry,omitempty"`
 	RegisteredVersion string `json:"registered_version,omitempty"`
+	ParentTheme       string `json:"parent_theme,omitempty"`
 }
 
 func encodeInstalledVersions(versions []InstalledVersion) (sql.NullString, error) {
@@ -117,8 +118,7 @@ func (q *Queue) generateAuditReport(ctx context.Context, actorID, siteID, runID 
 				FROM json_each(i.plugin_versions)) END,
 			CASE WHEN i.theme_versions IS NOT NULL THEN (
 				SELECT json_group_array(json_patch(json_object('name', json_extract(value, '$.name'), 'version', json_extract(value, '$.version')),
-					CASE WHEN json_type(value, '$.registered_version') = 'text'
-					THEN json_object('registered_version', json_extract(value, '$.registered_version')) ELSE '{}' END))
+					json_object('registered_version', json_extract(value, '$.registered_version'), 'parent_theme', json_extract(value, '$.parent_theme'))))
 				FROM json_each(i.theme_versions)) END, i.registered_core_version,
 			(SELECT json_group_array(json_object('kind', kind, 'name', name, 'version', version)) FROM (
 				SELECT 'Core' AS kind, 'WordPress' AS name, core.package_version AS version WHERE core.changed_paths IS NOT NULL
