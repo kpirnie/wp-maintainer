@@ -385,6 +385,22 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 			log.Printf("stream staging bundle for site %d: %v", site.ID, err)
 		}
 	})
+	handle(packageInventoryRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
+		var input request
+		if err := decode(bytes.NewReader(data), &input); err != nil {
+			http.Error(w, "Invalid package inventory request", http.StatusBadRequest)
+			return
+		}
+		site, ok := siteFor(w, input)
+		if !ok {
+			return
+		}
+		inventory := PackageInventory{Plugins: componentReleases(site, "plugin"), Themes: componentReleases(site, "theme")}
+		if site.Core != nil {
+			inventory.CoreVersion = site.Core.Version
+		}
+		writeBrokerJSON(w, inventory)
+	})
 	handle(corePackageRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
 		var input request
 		if err := decode(bytes.NewReader(data), &input); err != nil {

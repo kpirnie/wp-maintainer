@@ -99,25 +99,23 @@ func installedThemeVersions(themes []Component) []workflow.InstalledVersion {
 func observeRegisteredPackages(ctx context.Context, execution *broker.Client, attempt workflow.Attempt, result *workflow.Inspection) {
 	probe, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	if core, err := execution.CorePackageInfo(probe, attempt.SiteID, attempt.Workspace); err == nil {
-		result.RegisteredCoreVersion = core.Version
-	} else {
-		result.UnavailablePackageChecks = append(result.UnavailablePackageChecks, "WordPress core")
+	packages, err := execution.RegisteredPackages(probe, attempt.SiteID, attempt.Workspace)
+	if err != nil {
+		result.UnavailablePackageChecks = []string{"WordPress core", "plugins", "themes"}
+		return
 	}
+	result.RegisteredCoreVersion = packages.CoreVersion
+	result.UnavailablePackageChecks = packages.Unavailable
 	for _, group := range []struct {
 		kind, label string
 		installed   []workflow.InstalledVersion
-	}{{"plugin", "Plugin", result.PluginVersions}, {"theme", "Theme", result.ThemeVersions}} {
-		packages, err := execution.ComponentPackages(probe, attempt.SiteID, attempt.Workspace, group.kind)
-		if err != nil {
-			result.UnavailablePackageChecks = append(result.UnavailablePackageChecks, group.kind+"s")
-			continue
-		}
+		packages    []broker.ComponentRelease
+	}{{"plugin", "Plugin", result.PluginVersions, packages.Plugins}, {"theme", "Theme", result.ThemeVersions, packages.Themes}} {
 		installed := make(map[string]*workflow.InstalledVersion, len(group.installed))
 		for i := range group.installed {
 			installed[group.installed[i].Entry] = &group.installed[i]
 		}
-		for _, pkg := range packages {
+		for _, pkg := range group.packages {
 			entry := pkg.Slug
 			if group.kind == "plugin" {
 				entry += "/" + pkg.Entry

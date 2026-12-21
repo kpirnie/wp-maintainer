@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -20,6 +21,7 @@ import (
 	"github.com/kpirnie/wp-maintainer/internal/managedfiles"
 )
 
+const packageInventoryRoute = "/v1/files/package-inventory"
 const componentPackageRoute = "/v1/files/component-packages"
 const componentPreparationRoute = "/v1/files/component-preparation"
 
@@ -317,6 +319,39 @@ func commitComponents(git func(...string) ([]byte, error), checkout, base, kind 
 		return SyncPreview{}, "", err
 	}
 	return preview, filepath.Join(checkout, ".git", filename), nil
+}
+
+// PackageInventory is the registered WordPress package information observed at preflight.
+type PackageInventory struct {
+	CoreVersion string             `json:"core_version"`
+	Plugins     []ComponentRelease `json:"plugins"`
+	Themes      []ComponentRelease `json:"themes"`
+	Unavailable []string           `json:"-"`
+}
+
+// RegisteredPackages reads one configuration snapshot, falling back to the older read-only routes.
+func (c *Client) RegisteredPackages(ctx context.Context, siteID int64, path string) (PackageInventory, error) {
+	var result PackageInventory
+	err := c.call(ctx, packageInventoryRoute, request{SiteID: siteID, Path: path}, &result)
+	if err != responseStatusError(http.StatusNotFound) {
+		return result, err
+	}
+	core, err := c.CorePackageInfo(ctx, siteID, path)
+	if err == nil {
+		result.CoreVersion = core.Version
+	} else {
+		result.Unavailable = append(result.Unavailable, "WordPress core")
+	}
+	for _, group := range []struct {
+		kind     string
+		packages *[]ComponentRelease
+	}{{"plugin", &result.Plugins}, {"theme", &result.Themes}} {
+		*group.packages, err = c.ComponentPackages(ctx, siteID, path, group.kind)
+		if err != nil {
+			result.Unavailable = append(result.Unavailable, group.kind+"s")
+		}
+	}
+	return result, nil
 }
 
 // ComponentPackages returns the ordered packages registered for one component kind.
