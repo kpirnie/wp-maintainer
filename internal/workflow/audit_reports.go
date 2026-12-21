@@ -45,7 +45,7 @@ func encodeInstalledVersions(versions []InstalledVersion) (sql.NullString, error
 	return sql.NullString{String: string(append(payload, ']')), Valid: true}, nil
 }
 
-// AuditPackage is the public identity of a package prepared in a no-change run.
+// AuditPackage is the public identity of an observed WordPress package.
 type AuditPackage struct {
 	Kind    string `json:"kind"`
 	Name    string `json:"name"`
@@ -60,7 +60,7 @@ type AuditReport struct {
 	RegisteredCoreVersion                                  string
 	ScheduledDate                                          string
 	NoChangeScanCoverage                                   string
-	PreparedPackages                                       []AuditPackage
+	PreparedPackages, UnmatchedPackages                    []AuditPackage
 	InspectedAt                                            time.Time
 	Plugins, Themes                                        int
 	PluginVersions, ThemeVersions                          []InstalledVersion
@@ -97,7 +97,7 @@ func (q *Queue) generateAuditReport(ctx context.Context, actorID, siteID, runID 
 	}
 	result, err := tx.ExecContext(ctx, `
 		INSERT INTO audit_reports (run_id, site_id, site_name, client_name, inspected_at, core_version,
-			plugin_count, theme_count, comparison_recorded, files_added, files_modified, files_removed, files_replaced, production_core_version, no_managed_changes, saved_run_status, no_change_scan_coverage, scheduled_date, plugin_versions, theme_versions, registered_core_version, prepared_packages)
+			plugin_count, theme_count, comparison_recorded, files_added, files_modified, files_removed, files_replaced, production_core_version, no_managed_changes, saved_run_status, no_change_scan_coverage, scheduled_date, plugin_versions, theme_versions, registered_core_version, prepared_packages, unmatched_packages)
 		SELECT r.id, site.id, site.name, client.name, a.ended_at, i.core_version, i.plugin_count, i.theme_count,
 			i.comparison_state = 'compared', i.files_added, i.files_modified, i.files_removed, i.files_replaced,
 			CASE WHEN i.comparison_state = 'compared' THEN i.compared_production_core ELSE '' END,
@@ -127,7 +127,7 @@ func (q *Queue) generateAuditReport(ctx context.Context, actorID, siteID, runID 
 				UNION ALL SELECT 'Theme', json_extract(value, '$.slug'), json_extract(value, '$.version')
 					FROM json_each(theme.releases) WHERE theme.changed_paths IS NOT NULL
 				UNION ALL SELECT 'Plugin', json_extract(value, '$.slug'), json_extract(value, '$.version')
-					FROM json_each(plugin.releases) WHERE plugin.changed_paths IS NOT NULL))
+					FROM json_each(plugin.releases) WHERE plugin.changed_paths IS NOT NULL)), i.unmatched_packages
 		FROM runs r JOIN sites site ON site.id = r.site_id JOIN clients client ON client.id = site.client_id
 		JOIN run_steps step ON step.run_id = r.id AND step.position = 0 AND step.name IN (?, ?)
 		JOIN run_attempts a ON a.run_id = r.id AND a.step = 0 AND a.status IN ('succeeded', 'failed')
@@ -178,7 +178,7 @@ func (q *Queue) AuditReport(ctx context.Context, actorID, siteID, runID int64) (
 	}
 	report, err := readAuditReport(tx.QueryRowContext(ctx, `
 		SELECT run_id, site_name, client_name, inspected_at, core_version, plugin_count, theme_count,
-			comparison_recorded, files_added, files_modified, files_removed, files_replaced, production_core_version, no_managed_changes, saved_run_status, no_change_scan_coverage, scheduled_date, plugin_versions, theme_versions, registered_core_version, prepared_packages
+			comparison_recorded, files_added, files_modified, files_removed, files_replaced, production_core_version, no_managed_changes, saved_run_status, no_change_scan_coverage, scheduled_date, plugin_versions, theme_versions, registered_core_version, prepared_packages, unmatched_packages
 		FROM audit_reports WHERE run_id = ? AND site_id = ?`, runID, siteID))
 	if err != nil {
 		return AuditReport{}, err
@@ -190,9 +190,9 @@ func readAuditReport(row interface{ Scan(...any) error }) (AuditReport, error) {
 	var report AuditReport
 	var inspected int64
 	var plugins, themes sql.NullString
-	var prepared string
+	var prepared, unmatched string
 	err := row.Scan(&report.RunID, &report.SiteName, &report.ClientName, &inspected, &report.CoreVersion,
-		&report.Plugins, &report.Themes, &report.HasComparison, &report.FilesAdded, &report.FilesModified, &report.FilesRemoved, &report.FilesReplaced, &report.ProductionCoreVersion, &report.NoManagedChanges, &report.SavedRunStatus, &report.NoChangeScanCoverage, &report.ScheduledDate, &plugins, &themes, &report.RegisteredCoreVersion, &prepared)
+		&report.Plugins, &report.Themes, &report.HasComparison, &report.FilesAdded, &report.FilesModified, &report.FilesRemoved, &report.FilesReplaced, &report.ProductionCoreVersion, &report.NoManagedChanges, &report.SavedRunStatus, &report.NoChangeScanCoverage, &report.ScheduledDate, &plugins, &themes, &report.RegisteredCoreVersion, &prepared, &unmatched)
 	if err != nil {
 		return AuditReport{}, err
 	}
@@ -207,6 +207,9 @@ func readAuditReport(row interface{ Scan(...any) error }) (AuditReport, error) {
 		}
 	}
 	if err := json.Unmarshal([]byte(prepared), &report.PreparedPackages); err != nil {
+		return AuditReport{}, err
+	}
+	if err := json.Unmarshal([]byte(unmatched), &report.UnmatchedPackages); err != nil {
 		return AuditReport{}, err
 	}
 	report.InspectedAt = time.Unix(inspected, 0).UTC()

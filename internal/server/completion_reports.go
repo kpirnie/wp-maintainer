@@ -324,6 +324,12 @@ func writePlainAudit(body *bytes.Buffer, audit workflow.AuditReport) {
 			fmt.Fprintf(body, "%d entries omitted from the saved version list.\n", omitted)
 		}
 	}
+	if len(audit.UnmatchedPackages) > 0 {
+		fmt.Fprintln(body, "Registered packages without a matching staging entry")
+		for _, pkg := range audit.UnmatchedPackages {
+			fmt.Fprintf(body, "- %s · %s %s\n", pkg.Kind, pkg.Name, pkg.Version)
+		}
+	}
 	if audit.SavedRunStatus != "" {
 		fmt.Fprintf(body, "Run status when audit was saved: %s\n", audit.SavedRunStatus)
 	}

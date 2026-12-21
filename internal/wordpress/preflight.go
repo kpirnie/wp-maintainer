@@ -103,26 +103,28 @@ func observeRegisteredPackages(ctx context.Context, execution *broker.Client, at
 		result.RegisteredCoreVersion = core.Version
 	}
 	for _, group := range []struct {
-		kind      string
-		installed []workflow.InstalledVersion
-	}{{"plugin", result.PluginVersions}, {"theme", result.ThemeVersions}} {
-		if len(group.installed) == 0 {
-			continue
-		}
+		kind, label string
+		installed   []workflow.InstalledVersion
+	}{{"plugin", "Plugin", result.PluginVersions}, {"theme", "Theme", result.ThemeVersions}} {
 		packages, err := execution.ComponentPackages(probe, attempt.SiteID, attempt.Workspace, group.kind)
 		if err != nil {
 			continue
 		}
-		versions := make(map[string]string, len(packages))
+		installed := make(map[string]*workflow.InstalledVersion, len(group.installed))
+		for i := range group.installed {
+			installed[group.installed[i].Entry] = &group.installed[i]
+		}
 		for _, pkg := range packages {
 			entry := pkg.Slug
 			if group.kind == "plugin" {
 				entry += "/" + pkg.Entry
 			}
-			versions[entry] = pkg.Version
-		}
-		for i := range group.installed {
-			group.installed[i].RegisteredVersion = versions[group.installed[i].Entry]
+			if item := installed[entry]; item != nil {
+				item.RegisteredVersion = pkg.Version
+			} else {
+				result.UnmatchedPackages = append(result.UnmatchedPackages,
+					workflow.AuditPackage{Kind: group.label, Name: pkg.Slug, Version: pkg.Version})
+			}
 		}
 	}
 }
