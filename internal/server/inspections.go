@@ -283,6 +283,12 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if !refs.Confirmed || refs.StagingHead != input.Commit || refs.ProductionHead == "" || refs.ProductionHead != input.ProductionBase {
+				if refs.StagingHead != input.Commit {
+					err = s.inspections.RecordReviewStagingHead(r.Context(), actor.ID, site.ID, runID, input.Commit, refs.StagingHead)
+					if err != nil {
+						break
+					}
+				}
 				http.Error(w, "The review or public staging branch has moved, or the production branch differs from preflight", http.StatusConflict)
 				return
 			}
@@ -340,6 +346,10 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 		}
 		if approvingStaging {
 			if refs.Staging != input.Commit {
+				err = s.inspections.RecordReviewStagingHead(r.Context(), actor.ID, site.ID, runID, input.Commit, refs.Staging)
+				if err != nil {
+					break
+				}
 				http.Error(w, "Public staging must point to the published review commit before approval", http.StatusConflict)
 				return
 			}
