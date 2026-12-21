@@ -282,14 +282,30 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, "The review, staging, and production branches could not be checked", http.StatusBadGateway)
 				return
 			}
-			if !refs.Confirmed || refs.StagingHead != input.Commit || refs.ProductionHead == "" || refs.ProductionHead != input.ProductionBase {
-				if refs.StagingHead != input.Commit {
-					err = s.inspections.RecordReviewStagingHead(r.Context(), actor.ID, site.ID, runID, input.Commit, refs.StagingHead)
-					if err != nil {
-						break
-					}
+			var refIssue string
+			switch {
+			case refs.StagingHead != input.Commit:
+				err = s.inspections.RecordReviewStagingHead(r.Context(), actor.ID, site.ID, runID, input.Commit, refs.StagingHead)
+				if err != nil {
+					break
 				}
-				http.Error(w, "The review or public staging branch has moved, or the production branch differs from preflight", http.StatusConflict)
+				if refs.StagingHead == "" {
+					refIssue = "The public staging branch is missing"
+				} else {
+					refIssue = "The public staging branch must point to the approved review commit"
+				}
+			case !refs.Confirmed:
+				refIssue = "The review branch must still point to the approved commit"
+			case refs.ProductionHead == "":
+				refIssue = "The production branch is missing"
+			case refs.ProductionHead != input.ProductionBase:
+				refIssue = "The production branch has moved since preflight"
+			}
+			if err != nil {
+				break
+			}
+			if refIssue != "" {
+				http.Error(w, refIssue, http.StatusConflict)
 				return
 			}
 			err = s.inspections.RecordProductionHandoff(r.Context(), actor.ID, site.ID, runID, input.Commit, input.Production,
