@@ -53,11 +53,19 @@ func (s *Service) MaintenanceAttention(ctx context.Context, actorID, afterRun in
 					WHEN 'review.handoff_production_absent' THEN 'Production branch was missing at handoff'
 					WHEN 'review.handoff_production_moved' THEN 'Production branch moved since preflight'
 					ELSE 'Production pull request handoff pending' END
-				WHEN verified.run_id IS NULL AND json_type(handoff.blocked_observation, '$.BranchAfter') = 'text'
-					THEN 'Production branch changed during verification'
-				WHEN verified.run_id IS NULL AND handoff.blocked_observation IS NOT NULL
-					THEN 'Production deployment verification blocked'
-				WHEN verified.run_id IS NULL THEN 'Production release verification pending'
+				WHEN verified.run_id IS NULL THEN CASE (
+					SELECT e.event FROM run_events e WHERE e.run_id = r.id AND e.event IN (
+						'review.production_not_promoted', 'review.production_ancestry_unverified',
+						'review.production_tree_unverified', 'review.production_managed_files_differ',
+						'review.production_ref_changed', 'review.production_deployment_blocked')
+					ORDER BY e.id DESC LIMIT 1)
+					WHEN 'review.production_not_promoted' THEN 'Production branch has not advanced from the confirmed target'
+					WHEN 'review.production_ancestry_unverified' THEN 'Production commit ancestry could not be verified'
+					WHEN 'review.production_tree_unverified' THEN 'Production managed files could not be compared'
+					WHEN 'review.production_managed_files_differ' THEN 'Production managed files differed from the reviewed commit'
+					WHEN 'review.production_ref_changed' THEN 'Production branch changed during verification'
+					WHEN 'review.production_deployment_blocked' THEN 'Production deployment verification blocked'
+					ELSE 'Production release verification pending' END
 				WHEN verified.report_pending = 1 THEN 'Completion report queued'
 				ELSE 'Completion report pending'
 			END, r.status IN ('completed', 'failed')
