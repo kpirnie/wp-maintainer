@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/kpirnie/wp-maintainer/internal/inventory"
@@ -323,6 +324,9 @@ func writePlainAudit(body *bytes.Buffer, audit workflow.AuditReport) {
 		if omitted := group.total - len(group.versions); omitted > 0 {
 			fmt.Fprintf(body, "%d entries omitted from the saved version list.\n", omitted)
 		}
+	}
+	if len(audit.UnavailablePackageChecks) > 0 {
+		fmt.Fprintf(body, "Package registration checks unavailable for %s.\n", strings.Join(audit.UnavailablePackageChecks, ", "))
 	}
 	if len(audit.UnmatchedPackages) > 0 {
 		fmt.Fprintln(body, "Registered packages without a matching staging entry")

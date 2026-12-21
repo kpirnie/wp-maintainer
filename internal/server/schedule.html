@@ -586,6 +586,7 @@
 {{with .ThemeVersions}}<p>Themes</p><ul>{{range .}}{{$theme := .}}<li>{{.Name}} · {{if .Version}}Staging {{.Version}} · {{end}}Package {{.RegisteredVersion}}{{with .ParentTheme}} · Declared parent {{.}}{{with $theme.ParentVersion}} {{.}}{{end}}{{end}}</li>{{end}}</ul>{{end}}
 </details></dd>
 {{end}}
+{{with .UnavailablePackageChecks}}<dt>Package registration checks unavailable</dt><dd>{{range $index, $kind := .}}{{if $index}}, {{end}}{{$kind}}{{end}}</dd>{{end}}
 {{with .UnmatchedPackages}}<dt>Registered packages without a matching staging entry</dt><dd><ul>{{range .}}<li>{{.Kind}} · {{.Name}} {{.Version}}</li>{{end}}</ul></dd>{{end}}
 {{if eq .Failure "wordpress"}}<dt>WordPress</dt><dd>Could not read the staging installation.</dd>{{end}}
 {{if eq .Failure "git"}}<dt>Git</dt><dd>{{if .GitImageMissing}}The pinned Git image is missing from the broker's local Podman storage.{{else}}The execution broker could not inspect the checkout.{{end}}</dd>{{end}}

@@ -101,6 +101,8 @@ func observeRegisteredPackages(ctx context.Context, execution *broker.Client, at
 	defer cancel()
 	if core, err := execution.CorePackageInfo(probe, attempt.SiteID, attempt.Workspace); err == nil {
 		result.RegisteredCoreVersion = core.Version
+	} else {
+		result.UnavailablePackageChecks = append(result.UnavailablePackageChecks, "WordPress core")
 	}
 	for _, group := range []struct {
 		kind, label string
@@ -108,6 +110,7 @@ func observeRegisteredPackages(ctx context.Context, execution *broker.Client, at
 	}{{"plugin", "Plugin", result.PluginVersions}, {"theme", "Theme", result.ThemeVersions}} {
 		packages, err := execution.ComponentPackages(probe, attempt.SiteID, attempt.Workspace, group.kind)
 		if err != nil {
+			result.UnavailablePackageChecks = append(result.UnavailablePackageChecks, group.kind+"s")
 			continue
 		}
 		installed := make(map[string]*workflow.InstalledVersion, len(group.installed))
