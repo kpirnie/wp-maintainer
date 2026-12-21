@@ -232,6 +232,12 @@ func (q *Queue) Enqueue(ctx context.Context, actorID int64, plan Plan) (int64, e
 			return 0, err
 		}
 	}
+	if plan.ScheduledDate != "" {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM scheduled_planning_issues WHERE site_id = ? AND scheduled_date <= ?",
+			plan.SiteID, plan.ScheduledDate); err != nil {
+			return 0, err
+		}
+	}
 	if err := event(ctx, tx, id, actorID, 0, "run.queued", now); err != nil {
 		return 0, err
 	}

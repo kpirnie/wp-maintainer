@@ -83,13 +83,15 @@ type CalendarRule struct {
 	Site, Client, FirstDate, LocalTime  string
 	TimeZone, Frequency, LastBookedDate string
 	Interval                            int
+	HasPlanningIssue                    bool
 }
 
 // CalendarRules lists active schedules that the actor can manage.
 func (s *Service) CalendarRules(ctx context.Context, actorID, siteID, clientID int64) ([]CalendarRule, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT s.id, s.name, c.name, chosen.anchor_date, chosen.local_time, chosen.time_zone, chosen.frequency,
-			chosen.interval, COALESCE((SELECT max(r.scheduled_date) FROM runs r WHERE r.site_id = s.id), '')
+			chosen.interval, COALESCE((SELECT max(r.scheduled_date) FROM runs r WHERE r.site_id = s.id), ''),
+			EXISTS (SELECT 1 FROM scheduled_planning_issues issue WHERE issue.site_id = s.id)
 		FROM sites s JOIN clients c ON c.id = s.client_id AND c.status = 'active'
 		JOIN accounts a ON a.id = ?1 AND a.disabled_at IS NULL AND a.role IN ('admin', 'manager')
 		LEFT JOIN schedules site ON site.site_id = s.id
@@ -106,7 +108,7 @@ func (s *Service) CalendarRules(ctx context.Context, actorID, siteID, clientID i
 	for rows.Next() {
 		var rule CalendarRule
 		if err := rows.Scan(&rule.SiteID, &rule.Site, &rule.Client, &rule.FirstDate, &rule.LocalTime,
-			&rule.TimeZone, &rule.Frequency, &rule.Interval, &rule.LastBookedDate); err != nil {
+			&rule.TimeZone, &rule.Frequency, &rule.Interval, &rule.LastBookedDate, &rule.HasPlanningIssue); err != nil {
 			return nil, err
 		}
 		rules = append(rules, rule)

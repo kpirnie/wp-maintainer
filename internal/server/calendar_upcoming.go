@@ -49,7 +49,7 @@ func (s *server) calendarForecasts(ctx context.Context, actorID int64, page *cal
 		if err != nil {
 			return nil, fmt.Errorf("load calendar schedule for site %d: %w", saved.SiteID, err)
 		}
-		if s.scheduledReview && s.broker != nil && s.inspections != nil {
+		if saved.HasPlanningIssue && s.scheduledReview && s.broker != nil && s.inspections != nil {
 			due, pending, err := rule.LatestDue(now, saved.LastBookedDate)
 			if err != nil {
 				return nil, err
