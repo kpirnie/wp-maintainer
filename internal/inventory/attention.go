@@ -31,6 +31,11 @@ func (s *Service) MaintenanceAttention(ctx context.Context, actorID, afterRun in
 					AND (COALESCE(published.deployment_http_status, 0) NOT BETWEEN 200 AND 299
 						OR COALESCE(published.deployment_revision, '') <> published.commit_hash)
 					THEN 'Public staging deployment check did not pass'
+				WHEN handoff.run_id IS NULL AND published.staging_checked_at IS NOT NULL
+					AND COALESCE(published.staging_checked_head, '') <> published.commit_hash
+					THEN CASE WHEN COALESCE(published.staging_checked_head, '') = ''
+						THEN 'Public staging branch was missing on the last check'
+						ELSE 'Public staging branch did not match the review commit' END
 				WHEN staged.run_id IS NULL AND r.review_visual_required = 1 AND visual.id IS NULL
 					THEN 'Required visual check has not been queued'
 				WHEN staged.run_id IS NULL AND visual.status IN ('queued', 'running', 'pausing', 'cancelling')
