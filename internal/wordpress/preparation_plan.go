@@ -7,6 +7,7 @@ package wordpress
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/kpirnie/wp-maintainer/internal/broker"
@@ -85,33 +86,37 @@ func PreparationPlan(ctx context.Context, execution *broker.Client, siteID int64
 		return nil, workflow.ErrTransition
 	}
 
-	beforeUpdates := len(steps)
-	probe, cancel = context.WithTimeout(ctx, 3*time.Second)
-	core, err := execution.CorePackageInfo(probe, siteID, workspace)
-	cancel()
-	if err != nil {
-		return nil, fmt.Errorf("could not check the WordPress core package: %w", err)
-	}
-	if core.Version != "" {
-		steps = append(steps, workflow.Step{Name: workflow.UpdateCore})
-	}
 	if action == "prepare-core" {
-		if len(steps) == beforeUpdates {
-			return nil, workflow.MissingCorePackage
-		}
-		return steps, nil
-	}
-
-	for _, target := range []struct{ kind, stage string }{{"theme", workflow.UpdateThemes}, {"plugin", workflow.UpdatePlugins}} {
-		probe, cancel := context.WithTimeout(ctx, 3*time.Second)
-		packages, err := execution.ComponentPackages(probe, siteID, workspace, target.kind)
+		probe, cancel = context.WithTimeout(ctx, 3*time.Second)
+		core, err := execution.CorePackageInfo(probe, siteID, workspace)
 		cancel()
 		if err != nil {
-			return nil, fmt.Errorf("could not check WordPress %s packages: %w", target.kind, err)
+			return nil, fmt.Errorf("could not check the WordPress core package: %w", err)
 		}
-		if len(packages) > 0 {
-			steps = append(steps, workflow.Step{Name: target.stage})
+		if core.Version == "" {
+			return nil, workflow.MissingCorePackage
 		}
+		return append(steps, workflow.Step{Name: workflow.UpdateCore}), nil
+	}
+
+	beforeUpdates := len(steps)
+	probe, cancel = context.WithTimeout(ctx, 3*time.Second)
+	packages, err := execution.RegisteredPackages(probe, siteID, workspace)
+	cancel()
+	if err != nil {
+		return nil, fmt.Errorf("could not check registered WordPress packages: %w", err)
+	}
+	if len(packages.Unavailable) > 0 {
+		return nil, fmt.Errorf("could not check WordPress package registrations for %s", strings.Join(packages.Unavailable, ", "))
+	}
+	if packages.CoreVersion != "" {
+		steps = append(steps, workflow.Step{Name: workflow.UpdateCore})
+	}
+	if len(packages.Themes) > 0 {
+		steps = append(steps, workflow.Step{Name: workflow.UpdateThemes})
+	}
+	if len(packages.Plugins) > 0 {
+		steps = append(steps, workflow.Step{Name: workflow.UpdatePlugins})
 	}
 	if len(steps) == beforeUpdates {
 		return nil, workflow.MissingUpdatePackages
