@@ -587,7 +587,7 @@
 </details></dd>
 {{end}}
 {{if eq .Failure "wordpress"}}<dt>WordPress</dt><dd>Could not read the staging installation.</dd>{{end}}
-{{if eq .Failure "git"}}<dt>Git</dt><dd>The execution broker could not inspect the checkout.</dd>{{end}}
+{{if eq .Failure "git"}}<dt>Git</dt><dd>{{if .GitImageMissing}}The pinned Git image is missing from the broker's local Podman storage.{{else}}The execution broker could not inspect the checkout.{{end}}</dd>{{end}}
 {{if eq .Failure ""}}
 <dt>Git branch</dt><dd>{{if .Detached}}Detached HEAD{{else}}<code>{{.Branch}}</code>{{end}}</dd>
 <dt>Commit</dt><dd>{{if .Unborn}}No commits{{else}}<code>{{.Head}}</code>{{end}}</dd>

@@ -24,6 +24,9 @@ import (
 // GitImage is the verified multi-platform image for the Git preflight operation.
 const GitImage = "docker.io/alpine/git:v2.54.1@sha256:27279f417b0d0f6267fe22468fb12ecc2dd84783e6b44a6642d1c31f61e174b7"
 
+// ErrGitImageMissing indicates that the pinned Git image is absent from the broker image store.
+var ErrGitImageMissing = errors.New("the pinned Git image is missing from local Podman storage")
+
 const jobPrefix = "wpm-git-"
 
 // Checkout describes local Git state. Divergence refers to cached upstream refs.
@@ -216,6 +219,12 @@ func (e Engine) runGitJob(ctx context.Context, workspace, scratch string, tunnel
 		defer stop()
 		if cleanupErr := e.remove(clean, name); cleanupErr != nil {
 			return nil, fmt.Errorf("cleanup Git workload %s: %w", name, cleanupErr)
+		}
+		var exited *exec.ExitError
+		if ctx.Err() == nil && errors.As(err, &exited) && exited.ExitCode() == 125 {
+			if ready, probeErr := e.imageReady(ctx, GitImage); probeErr == nil && !ready {
+				return nil, ErrGitImageMissing
+			}
 		}
 		return nil, fmt.Errorf("Git workload failed: %w", err)
 	}

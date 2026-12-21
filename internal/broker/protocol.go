@@ -187,6 +187,10 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		state, err := engine.Preflight(r.Context(), site.Host)
 		if err != nil {
 			log.Printf("broker Git preflight for site %d: %v", site.ID, err)
+			if errors.Is(err, ErrGitImageMissing) {
+				http.Error(w, err.Error(), http.StatusFailedDependency)
+				return
+			}
 			http.Error(w, "Isolated Git preflight failed", http.StatusBadGateway)
 			return
 		}
@@ -692,6 +696,9 @@ func NewClient(socket, token string) *Client {
 func (c *Client) Preflight(ctx context.Context, siteID int64, path string) (Checkout, error) {
 	var state Checkout
 	err := c.call(ctx, gitRoute, request{SiteID: siteID, Path: path}, &state)
+	if err == responseStatusError(http.StatusFailedDependency) {
+		return state, ErrGitImageMissing
+	}
 	return state, err
 }
 

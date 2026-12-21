@@ -6,6 +6,7 @@ package wordpress
 
 import (
 	"context"
+	"errors"
 	"log"
 	"time"
 
@@ -32,6 +33,7 @@ func InspectionExecutor(queue *workflow.Queue, execution *broker.Client, siteRoo
 				state, err := execution.Preflight(stageCtx, attempt.SiteID, attempt.Workspace)
 				if err != nil {
 					result.Failure = "git"
+					result.GitImageMissing = errors.Is(err, broker.ErrGitImageMissing)
 					log.Printf("staging inspection for site %d could not read the broker checkout", attempt.SiteID)
 				} else {
 					result.Head, result.Branch, result.Upstream = state.Head, state.Branch, state.Upstream
