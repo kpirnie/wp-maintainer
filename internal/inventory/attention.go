@@ -45,7 +45,14 @@ func (s *Service) MaintenanceAttention(ctx context.Context, actorID, afterRun in
 						AND json_extract(CASE WHEN json_valid(visual_result.summary) THEN visual_result.summary ELSE '{}' END, '$.verdict') = 'pass', 0)
 					THEN 'Passing visual check required for public staging approval'
 				WHEN staged.run_id IS NULL THEN 'Public staging approval pending'
-				WHEN handoff.run_id IS NULL THEN 'Production pull request handoff pending'
+				WHEN handoff.run_id IS NULL THEN CASE (
+					SELECT e.event FROM run_events e WHERE e.run_id = r.id AND e.event IN (
+						'review.handoff_review_ref', 'review.handoff_production_absent', 'review.handoff_production_moved')
+					ORDER BY e.id DESC LIMIT 1)
+					WHEN 'review.handoff_review_ref' THEN 'Review branch did not match the approved commit'
+					WHEN 'review.handoff_production_absent' THEN 'Production branch was missing at handoff'
+					WHEN 'review.handoff_production_moved' THEN 'Production branch moved since preflight'
+					ELSE 'Production pull request handoff pending' END
 				WHEN verified.run_id IS NULL AND json_type(handoff.blocked_observation, '$.BranchAfter') = 'text'
 					THEN 'Production branch changed during verification'
 				WHEN verified.run_id IS NULL AND handoff.blocked_observation IS NOT NULL

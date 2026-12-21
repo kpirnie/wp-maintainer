@@ -335,7 +335,10 @@ const (
 )
 
 // RecordHandoffRefBlocker records a known branch mismatch for the approved review.
-func (q *Queue) RecordHandoffRefBlocker(ctx context.Context, actorID, siteID, runID int64, commit string, blocker HandoffRefBlocker) error {
+func (q *Queue) RecordHandoffRefBlocker(ctx context.Context, actorID, siteID, runID int64, commit string, status int, blocker HandoffRefBlocker) error {
+	if status < http.StatusOK || status >= http.StatusMultipleChoices {
+		return ErrTransition
+	}
 	switch blocker {
 	case HandoffReviewRef, HandoffProductionAbsent, HandoffProductionMoved:
 	default:
@@ -349,11 +352,18 @@ func (q *Queue) RecordHandoffRefBlocker(ctx context.Context, actorID, siteID, ru
 	if err := authorize(ctx, tx, actorID, siteID); err != nil {
 		return err
 	}
+	now := time.Now().Unix()
 	if err := requireAttemptUpdate(tx.ExecContext(ctx, `
 		INSERT INTO run_events (run_id, actor_id, event, occurred_at)
 		SELECT r.id, ?, ?, ? FROM runs r JOIN review_staging_approvals approved ON approved.run_id = r.id
 		WHERE r.id = ? AND r.site_id = ? AND r.status = 'completed' AND approved.commit_hash = ?`,
-		actorID, blocker, time.Now().Unix(), runID, siteID, commit)); err != nil {
+		actorID, blocker, now, runID, siteID, commit)); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE review_publications SET staging_checked_at = ?, staging_checked_head = ?,
+			deployment_checked_at = ?, deployment_http_status = ?, deployment_revision = ?
+		WHERE run_id = ? AND commit_hash = ?`, now, commit, now, status, commit, runID, commit); err != nil {
 		return err
 	}
 	return tx.Commit()

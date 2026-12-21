@@ -310,7 +310,7 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 			}
 			if refIssue != "" {
 				if blocker != "" {
-					err = s.inspections.RecordHandoffRefBlocker(r.Context(), actor.ID, site.ID, runID, input.Commit, blocker)
+					err = s.inspections.RecordHandoffRefBlocker(r.Context(), actor.ID, site.ID, runID, input.Commit, result.Status, blocker)
 					if err != nil {
 						break
 					}
