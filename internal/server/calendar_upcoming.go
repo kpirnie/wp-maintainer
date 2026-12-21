@@ -49,17 +49,19 @@ func (s *server) calendarForecasts(ctx context.Context, actorID int64, page *cal
 		if err != nil {
 			return nil, fmt.Errorf("load calendar schedule for site %d: %w", saved.SiteID, err)
 		}
-		due, pending, err := rule.LatestDue(now, saved.LastBookedDate)
-		if err != nil {
-			return nil, err
-		}
-		if pending && due.Date >= page.From && due.Date <= page.Through && s.inspections != nil {
-			issue, err := s.inspections.ScheduledPlanningIssue(ctx, actorID, saved.SiteID, now)
-			if err != nil && !errors.Is(err, workflow.ErrForbidden) {
+		if s.scheduledReview && s.broker != nil && s.inspections != nil {
+			due, pending, err := rule.LatestDue(now, saved.LastBookedDate)
+			if err != nil {
 				return nil, err
 			}
-			if issue.Date == due.Date {
-				page.Unbooked = append(page.Unbooked, calendarBookingIssue{issue, saved.SiteID, saved.Site, saved.Client})
+			if pending && due.Date >= page.From && due.Date <= page.Through {
+				issue, err := s.inspections.ScheduledPlanningIssue(ctx, actorID, saved.SiteID, now)
+				if err != nil && !errors.Is(err, workflow.ErrForbidden) {
+					return nil, err
+				}
+				if issue.Date == due.Date {
+					page.Unbooked = append(page.Unbooked, calendarBookingIssue{issue, saved.SiteID, saved.Site, saved.Client})
+				}
 			}
 		}
 		if through.Before(now.Add(-36 * time.Hour)) {
