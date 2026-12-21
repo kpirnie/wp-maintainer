@@ -325,6 +325,40 @@ func (q *Queue) ApproveReviewStaging(ctx context.Context, actorID, siteID, runID
 // ErrRequestLinkUnavailable indicates the verified repository has no supported request link.
 var ErrRequestLinkUnavailable = errors.New("This Git host has no supported request link. Use the saved branches to open the request manually.")
 
+// HandoffRefBlocker identifies a Git ref that prevented production handoff.
+type HandoffRefBlocker string
+
+const (
+	HandoffReviewRef        HandoffRefBlocker = "review.handoff_review_ref"
+	HandoffProductionAbsent HandoffRefBlocker = "review.handoff_production_absent"
+	HandoffProductionMoved  HandoffRefBlocker = "review.handoff_production_moved"
+)
+
+// RecordHandoffRefBlocker records a known branch mismatch for the approved review.
+func (q *Queue) RecordHandoffRefBlocker(ctx context.Context, actorID, siteID, runID int64, commit string, blocker HandoffRefBlocker) error {
+	switch blocker {
+	case HandoffReviewRef, HandoffProductionAbsent, HandoffProductionMoved:
+	default:
+		return ErrTransition
+	}
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := authorize(ctx, tx, actorID, siteID); err != nil {
+		return err
+	}
+	if err := requireAttemptUpdate(tx.ExecContext(ctx, `
+		INSERT INTO run_events (run_id, actor_id, event, occurred_at)
+		SELECT r.id, ?, ?, ? FROM runs r JOIN review_staging_approvals approved ON approved.run_id = r.id
+		WHERE r.id = ? AND r.site_id = ? AND r.status = 'completed' AND approved.commit_hash = ?`,
+		actorID, blocker, time.Now().Unix(), runID, siteID, commit)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // RecordProductionHandoff saves the observed production target or fills in a missing repository link.
 func (q *Queue) RecordProductionHandoff(ctx context.Context, actorID, siteID, runID int64, commit, target, targetHead, stagingRevision, repository string, status int, refresh bool) error {
 	if commit == "" || stagingRevision != commit || status < http.StatusOK || status >= http.StatusMultipleChoices {

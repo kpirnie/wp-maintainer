@@ -283,6 +283,7 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			var refIssue string
+			var blocker workflow.HandoffRefBlocker
 			switch {
 			case refs.StagingHead != input.Commit:
 				err = s.inspections.RecordReviewStagingHead(r.Context(), actor.ID, site.ID, runID, input.Commit, refs.StagingHead)
@@ -296,15 +297,24 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 				}
 			case !refs.Confirmed:
 				refIssue = "The review branch must still point to the approved commit"
+				blocker = workflow.HandoffReviewRef
 			case refs.ProductionHead == "":
 				refIssue = "The production branch is missing"
+				blocker = workflow.HandoffProductionAbsent
 			case refs.ProductionHead != input.ProductionBase:
 				refIssue = "The production branch has moved since preflight"
+				blocker = workflow.HandoffProductionMoved
 			}
 			if err != nil {
 				break
 			}
 			if refIssue != "" {
+				if blocker != "" {
+					err = s.inspections.RecordHandoffRefBlocker(r.Context(), actor.ID, site.ID, runID, input.Commit, blocker)
+					if err != nil {
+						break
+					}
+				}
 				http.Error(w, refIssue, http.StatusConflict)
 				return
 			}
