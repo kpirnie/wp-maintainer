@@ -15,13 +15,14 @@ import (
 
 // PreparationOptions describes the approval checks configured by the application.
 type PreparationOptions struct {
-	RequireLocalApproval bool
-	RequireReviewVisual  bool
-	VisualConfigured     bool
+	LocalURL, PublicStagingURL string
+	RequireLocalApproval       bool
+	RequireReviewVisual        bool
+	VisualConfigured           bool
 }
 
 // PreparationPlan builds the same staged plan for manual and scheduled preparation.
-func PreparationPlan(ctx context.Context, execution *broker.Client, siteID int64, workspace, prefix, localURL, action string, options PreparationOptions) ([]workflow.Step, error) {
+func PreparationPlan(ctx context.Context, execution *broker.Client, siteID int64, workspace, prefix, action string, options PreparationOptions) ([]workflow.Step, error) {
 	if action == "prepare-review" && options.RequireReviewVisual && !options.VisualConfigured {
 		return nil, workflow.MissingVisualProvider
 	}
@@ -52,14 +53,25 @@ func PreparationPlan(ctx context.Context, execution *broker.Client, siteID int64
 		if prefix == "" || readiness.ReviewPrefix != prefix {
 			return nil, workflow.MissingReviewSetup
 		}
+		if options.RequireReviewVisual {
+			probe, cancel := context.WithTimeout(ctx, 3*time.Second)
+			registration, err := execution.HealthRegistration(probe, siteID, workspace, "public", options.PublicStagingURL)
+			cancel()
+			if err != nil {
+				return nil, fmt.Errorf("could not check public staging health registration: %w", err)
+			}
+			if !registration.Configured || !registration.ReportsRevision {
+				return nil, workflow.MissingVisualStagingEndpoint
+			}
+		}
 		if options.RequireLocalApproval {
 			probe, cancel := context.WithTimeout(ctx, 3*time.Second)
-			registered, err := execution.HealthRegistered(probe, siteID, workspace, "local", localURL)
+			registration, err := execution.HealthRegistration(probe, siteID, workspace, "local", options.LocalURL)
 			cancel()
 			if err != nil {
 				return nil, fmt.Errorf("could not check local staging health registration: %w", err)
 			}
-			if !registered {
+			if !registration.Configured {
 				return nil, workflow.MissingLocalHealth
 			}
 			steps = append(steps, workflow.Step{Name: workflow.StagingHealth, ApprovalRequired: true})

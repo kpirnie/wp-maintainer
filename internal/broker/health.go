@@ -192,13 +192,13 @@ func (p *healthProbe) matches(configured string) bool {
 	return err == nil && u.String() == p.url
 }
 
-// HealthRegistered checks the broker registration without making an HTTP request to the site.
-func (c *Client) HealthRegistered(ctx context.Context, siteID int64, workspace, scope, siteURL string) (bool, error) {
+// HealthRegistration checks the broker registration without making an HTTP request to the site.
+func (c *Client) HealthRegistration(ctx context.Context, siteID int64, workspace, scope, siteURL string) (HealthResult, error) {
 	var result HealthResult
 	err := c.call(ctx, healthRoute, healthRequest{
 		request: request{SiteID: siteID, Path: workspace}, Scope: scope, URL: siteURL, RegistrationOnly: true,
 	}, &result)
-	return result.Configured, err
+	return result, err
 }
 
 // CheckHealth requests a pinned probe for one configured site environment.

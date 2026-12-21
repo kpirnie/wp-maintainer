@@ -576,7 +576,11 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		}
 		probe := health[site.ID][input.Scope]
 		if input.RegistrationOnly {
-			writeBrokerJSON(w, HealthResult{Configured: probe != nil && probe.matches(input.URL)})
+			var result HealthResult
+			if probe != nil && probe.matches(input.URL) {
+				result = HealthResult{Configured: true, ReportsRevision: probe.reportRevision}
+			}
+			writeBrokerJSON(w, result)
 			return
 		}
 		if probe == nil {

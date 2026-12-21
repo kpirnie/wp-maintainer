@@ -21,13 +21,14 @@ var ErrScheduleChanged = errors.New("scheduled occurrence changed before booking
 type MissingPreparation string
 
 const (
-	MissingSyncSetup      MissingPreparation = "sync_setup"
-	MissingReviewSetup    MissingPreparation = "review_setup"
-	MissingLocalHealth    MissingPreparation = "local_health"
-	MissingScannerImage   MissingPreparation = "scanner_image"
-	MissingVisualProvider MissingPreparation = "visual_provider"
-	MissingCorePackage    MissingPreparation = "core_package"
-	MissingUpdatePackages MissingPreparation = "update_packages"
+	MissingSyncSetup             MissingPreparation = "sync_setup"
+	MissingReviewSetup           MissingPreparation = "review_setup"
+	MissingLocalHealth           MissingPreparation = "local_health"
+	MissingScannerImage          MissingPreparation = "scanner_image"
+	MissingVisualProvider        MissingPreparation = "visual_provider"
+	MissingVisualStagingEndpoint MissingPreparation = "visual_staging_endpoint"
+	MissingCorePackage           MissingPreparation = "core_package"
+	MissingUpdatePackages        MissingPreparation = "update_packages"
 )
 
 func (reason MissingPreparation) Error() string {
@@ -38,6 +39,8 @@ func (reason MissingPreparation) Error() string {
 		return "Enable review publishing for the site's updates prefix in the execution broker."
 	case MissingLocalHealth:
 		return "Register a health endpoint matching the saved local staging URL in the execution broker."
+	case MissingVisualStagingEndpoint:
+		return "Register the saved public staging HTTPS endpoint with revision reporting before booking a review that requires a visual check."
 	case MissingVisualProvider:
 		return "Configure Visual Regressor before booking a review that requires a visual check."
 	case MissingScannerImage:
