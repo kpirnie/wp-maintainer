@@ -12,15 +12,15 @@
 {{if not .Download}}
 <nav class="actions" aria-label="Report navigation">
 {{if .ClientID}}<a class="button secondary" href="/clients/{{.ClientID}}">Back to client</a>
-{{if and (or .Reports .Audits) (not .Message)}}<a class="button secondary" href="?from={{.From}}&amp;through={{.Through}}{{if .BySchedule}}&amp;basis=scheduled{{end}}&amp;download=text">Download text</a>{{end}}
-{{if and (or .Reports .Audits) (not .Message)}}<a class="button secondary" href="?from={{.From}}&amp;through={{.Through}}{{if .BySchedule}}&amp;basis=scheduled{{end}}&amp;download=email">Download email draft</a>{{end}}
-{{if and (or .Reports .Audits) (not .Message)}}<a class="button secondary" href="?from={{.From}}&amp;through={{.Through}}{{if .BySchedule}}&amp;basis=scheduled{{end}}&amp;download=1">Download HTML</a>{{end}}
+{{if and (or .Reports .Audits .Unreported) (not .Message)}}<a class="button secondary" href="?from={{.From}}&amp;through={{.Through}}{{if .BySchedule}}&amp;basis=scheduled{{end}}&amp;download=text">Download text</a>{{end}}
+{{if and (or .Reports .Audits .Unreported) (not .Message)}}<a class="button secondary" href="?from={{.From}}&amp;through={{.Through}}{{if .BySchedule}}&amp;basis=scheduled{{end}}&amp;download=email">Download email draft</a>{{end}}
+{{if and (or .Reports .Audits .Unreported) (not .Message)}}<a class="button secondary" href="?from={{.From}}&amp;through={{.Through}}{{if .BySchedule}}&amp;basis=scheduled{{end}}&amp;download=1">Download HTML</a>{{end}}
 {{else if or .Report .Audit}}<a class="button secondary" href="/sites/{{.SiteID}}/reports">All maintenance reports</a>
 <a class="button secondary" href="?download=1">Download HTML</a>
 <a class="button secondary" href="?download=text">Download text</a>
 <a class="button secondary" href="?download=email">Download email draft</a>
 {{else}}<a class="button secondary" href="/sites/{{.SiteID}}">Back to site</a>{{end}}
-{{if or .Report .Audit .Reports .Audits}}<button class="secondary" type="button" data-print-report>Print report</button>{{end}}
+{{if or .Report .Audit .Reports .Audits .Unreported}}<button class="secondary" type="button" data-print-report>Print report</button>{{end}}
 </nav>
 {{end}}
 {{if .Audit}}
@@ -46,7 +46,7 @@
 </form>
 {{end}}
 {{if .Message}}<p>{{.Message}}</p>
-{{else if or .Reports .Audits}}
+{{else if or .Reports .Audits .Unreported}}
 {{if .Reports}}
 <h2>Updates completed</h2>
 {{range .Reports}}
@@ -62,6 +62,12 @@
 {{template "audit-observation" .}}
 </article>
 {{end}}
+{{end}}
+{{with .Unreported}}
+<h2>Scheduled runs without a saved report</h2>
+<dl class="profile">{{range .}}
+<dt>{{.Outcome}}</dt><dd>{{.Count}}</dd>
+{{end}}</dl>
 {{end}}
 {{else}}<p>No saved reports fall within these dates.</p>{{end}}
 {{else}}

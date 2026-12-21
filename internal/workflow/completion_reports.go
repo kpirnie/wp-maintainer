@@ -243,11 +243,18 @@ func (q *Queue) SiteReports(ctx context.Context, actorID, siteID, before int64) 
 	return reports, tx.Commit()
 }
 
+// ScheduledRunCount summarizes one outcome among scheduled runs without a saved report.
+type ScheduledRunCount struct {
+	Outcome string
+	Count   int
+}
+
 // ClientReportSummary groups saved reports within the selected client and date range.
 type ClientReportSummary struct {
-	Name      string
-	Completed []CompletionReport
-	Audits    []AuditReport
+	Name       string
+	Completed  []CompletionReport
+	Audits     []AuditReport
+	Unreported []ScheduledRunCount
 }
 
 // ClientReports reads saved reports in a date range for an actor with client-level access.
@@ -320,5 +327,39 @@ func (q *Queue) ClientReports(ctx context.Context, actorID, clientID int64, from
 	if err := audits.Close(); err != nil {
 		return ClientReportSummary{}, err
 	}
+	if bySchedule {
+		summary.Unreported, err = countUnreportedRuns(ctx, tx, clientID, from.Format(time.DateOnly), until.Format(time.DateOnly))
+		if err != nil {
+			return ClientReportSummary{}, err
+		}
+	}
 	return summary, tx.Commit()
+}
+
+func countUnreportedRuns(ctx context.Context, tx *sql.Tx, clientID int64, from, until string) ([]ScheduledRunCount, error) {
+	rows, err := tx.QueryContext(ctx, `
+		SELECT CASE
+			WHEN r.status <> 'completed' THEN upper(substr(r.status, 1, 1)) || substr(r.status, 2)
+			WHEN EXISTS (SELECT 1 FROM review_production_verifications v WHERE v.run_id = r.id) THEN 'Production release verified'
+			WHEN EXISTS (SELECT 1 FROM review_publications p WHERE p.run_id = r.id) THEN 'Review branch published'
+			WHEN EXISTS (SELECT 1 FROM assembled_updates b WHERE b.run_id = r.id AND b.changed_paths = 0) THEN 'No net managed file changes'
+			ELSE 'Completed checks or preparation' END AS outcome, count(*)
+		FROM runs r JOIN sites s ON s.id = r.site_id
+		WHERE s.client_id = ? AND r.scheduled_date >= ? AND r.scheduled_date < ?
+			AND NOT EXISTS (SELECT 1 FROM completion_reports c WHERE c.run_id = r.id)
+			AND NOT EXISTS (SELECT 1 FROM audit_reports a WHERE a.run_id = r.id)
+		GROUP BY outcome ORDER BY outcome`, clientID, from, until)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var counts []ScheduledRunCount
+	for rows.Next() {
+		var count ScheduledRunCount
+		if err := rows.Scan(&count.Outcome, &count.Count); err != nil {
+			return nil, err
+		}
+		counts = append(counts, count)
+	}
+	return counts, rows.Err()
 }

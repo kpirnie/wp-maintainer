@@ -30,6 +30,7 @@ type completionReportPage struct {
 	Audits        []workflow.AuditReport
 	Entries       []workflow.SiteReportEntry
 	Reports       []workflow.CompletionReport
+	Unreported    []workflow.ScheduledRunCount
 	Before        int64
 	Download      bool
 	PlainText     bool
@@ -132,7 +133,7 @@ func (s *server) clientCompletionReports(w http.ResponseWriter, r *http.Request)
 	}
 	page := completionReportPage{ClientID: clientID, From: from, Through: through, BySchedule: basis == "scheduled"}
 	summary, err := s.inspections.ClientReports(r.Context(), actor.ID, clientID, start, end.AddDate(0, 0, 1), page.BySchedule)
-	page.Name, page.Reports, page.Audits = summary.Name, summary.Completed, summary.Audits
+	page.Name, page.Reports, page.Audits, page.Unreported = summary.Name, summary.Completed, summary.Audits, summary.Unreported
 	if errors.Is(err, workflow.ErrCompletionReportLimit) {
 		page.Message = err.Error()
 	} else if !s.completionReportAccess(w, r, err) {
@@ -200,7 +201,13 @@ func writePlainReports(body *bytes.Buffer, page completionReportPage) {
 			fmt.Fprintf(body, "\nUpdates audit · %s\n", audit.SiteName)
 			writePlainAudit(body, audit)
 		}
-		if len(page.Reports)+len(page.Audits) == 0 {
+		if len(page.Unreported) > 0 {
+			fmt.Fprintln(body, "\nScheduled runs without a saved report")
+			for _, row := range page.Unreported {
+				fmt.Fprintf(body, "%s: %d\n", row.Outcome, row.Count)
+			}
+		}
+		if len(page.Reports)+len(page.Audits)+len(page.Unreported) == 0 {
 			fmt.Fprintln(body, "No saved reports fall within these dates.")
 		}
 	}
