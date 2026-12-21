@@ -24,7 +24,17 @@ func (s *Service) MaintenanceAttention(ctx context.Context, actorID, afterRun in
 			CASE
 				WHEN r.pause_reason = 'approval' THEN 'Approval required'
 				WHEN r.pause_reason = 'reconciliation' THEN 'Reconciliation required'
-				WHEN r.status = 'failed' THEN 'Scheduled maintenance failed'
+				WHEN r.status = 'failed' THEN COALESCE((
+					SELECT CASE
+						WHEN i.git_image_missing = 1 THEN 'Scheduled preflight failed because the pinned Git image was missing'
+						WHEN m.passed = 0 AND json_extract(CASE WHEN json_valid(m.summary) THEN m.summary ELSE '{}' END, '$.UnavailableReason') = 'image_missing'
+							THEN 'Scheduled scan failed because the pinned malware scanner image was missing'
+					END
+					FROM run_attempts a
+					LEFT JOIN staging_inspections i ON i.attempt_id = a.id
+					LEFT JOIN malware_checks m ON m.attempt_id = a.id
+					WHERE a.run_id = r.id AND a.step = r.current_step AND a.status = 'failed'
+					ORDER BY a.id DESC LIMIT 1), 'Scheduled maintenance failed')
 				WHEN published.run_id IS NULL AND bundle.audit_pending = 1 THEN 'No-change review audit queued'
 				WHEN published.run_id IS NULL THEN 'No-change review audit pending'
 				WHEN handoff.run_id IS NULL AND published.deployment_checked_at IS NOT NULL
