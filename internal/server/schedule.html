@@ -583,7 +583,7 @@
 <dt>Registered packages observed</dt><dd><details><summary>Versions matched to staging inventory</summary>
 {{with .RegisteredCoreVersion}}<p>WordPress {{.}}</p>{{end}}
 {{with .PluginVersions}}<p>Plugins</p><ul>{{range .}}<li>{{.Name}} · {{if .Version}}Staging {{.Version}} · {{end}}Package {{.RegisteredVersion}}</li>{{end}}</ul>{{end}}
-{{with .ThemeVersions}}<p>Themes</p><ul>{{range .}}<li>{{.Name}} · {{if .Version}}Staging {{.Version}} · {{end}}Package {{.RegisteredVersion}}{{with .ParentTheme}} · Declared parent {{.}}{{end}}</li>{{end}}</ul>{{end}}
+{{with .ThemeVersions}}<p>Themes</p><ul>{{range .}}{{$theme := .}}<li>{{.Name}} · {{if .Version}}Staging {{.Version}} · {{end}}Package {{.RegisteredVersion}}{{with .ParentTheme}} · Declared parent {{.}}{{with $theme.ParentVersion}} {{.}}{{end}}{{end}}</li>{{end}}</ul>{{end}}
 </details></dd>
 {{end}}
 {{if eq .Failure "wordpress"}}<dt>WordPress</dt><dd>Could not read the staging installation.</dd>{{end}}

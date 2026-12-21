@@ -119,7 +119,7 @@
 </dl>
 {{with .PluginVersions}}<h4>Plugin versions</h4><ul>{{range .}}<li>{{.Name}} · {{if .Version}}{{.Version}}{{else}}version unavailable{{end}}{{with .RegisteredVersion}} (registered package: {{.}}){{end}}</li>{{end}}</ul>
 {{if lt (len .) $.Plugins}}<p>Showing {{len .}} of {{$.Plugins}} plugin entries.</p>{{end}}{{else}}{{if .Plugins}}<p>Plugin versions were not recorded in this audit.</p>{{end}}{{end}}
-{{with .ThemeVersions}}<h4>Theme versions</h4><ul>{{range .}}<li>{{.Name}} · {{if .Version}}{{.Version}}{{else}}version unavailable{{end}}{{with .ParentTheme}} (declared parent: {{.}}){{end}}{{with .RegisteredVersion}} (registered package: {{.}}){{end}}</li>{{end}}</ul>
+{{with .ThemeVersions}}<h4>Theme versions</h4><ul>{{range .}}{{$theme := .}}<li>{{.Name}} · {{if .Version}}{{.Version}}{{else}}version unavailable{{end}}{{with .ParentTheme}} (declared parent: {{.}}{{with $theme.ParentVersion}} {{.}}{{end}}){{end}}{{with .RegisteredVersion}} (registered package: {{.}}){{end}}</li>{{end}}</ul>
 {{if lt (len .) $.Themes}}<p>Showing {{len .}} of {{$.Themes}} theme entries.</p>{{end}}{{else}}{{if .Themes}}<p>Theme versions were not recorded in this audit.</p>{{end}}{{end}}
 {{if .HasComparison}}
 <p><strong>Managed files compared with the production snapshot</strong></p>

@@ -29,7 +29,7 @@ func InspectionExecutor(queue *workflow.Queue, execution *broker.Client, siteRoo
 				log.Printf("staging inspection for site %d could not read the WordPress inventory", attempt.SiteID)
 			} else {
 				result.CoreVersion, result.Plugins, result.Themes = installed.CoreVersion, len(installed.Plugins), len(installed.Themes)
-				result.PluginVersions, result.ThemeVersions = installedVersions(installed.Plugins), installedVersions(installed.Themes)
+				result.PluginVersions, result.ThemeVersions = installedVersions(installed.Plugins), installedThemeVersions(installed.Themes)
 				state, err := execution.Preflight(stageCtx, attempt.SiteID, attempt.Workspace)
 				if err != nil {
 					result.Failure = "git"
@@ -80,6 +80,18 @@ func installedVersions(components []Component) []workflow.InstalledVersion {
 	versions := make([]workflow.InstalledVersion, 0, len(components))
 	for _, component := range components {
 		versions = append(versions, workflow.InstalledVersion{Name: component.Name, Version: component.Version, Entry: component.Entry, ParentTheme: component.Parent})
+	}
+	return versions
+}
+
+func installedThemeVersions(themes []Component) []workflow.InstalledVersion {
+	versions := installedVersions(themes)
+	byEntry := make(map[string]string, len(versions))
+	for _, theme := range versions {
+		byEntry[theme.Entry] = theme.Version
+	}
+	for i := range versions {
+		versions[i].ParentVersion = byEntry[versions[i].ParentTheme]
 	}
 	return versions
 }
