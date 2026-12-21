@@ -40,6 +40,9 @@ func PreparationPlan(ctx context.Context, execution *broker.Client, siteID int64
 	if !readiness.Ready {
 		return nil, workflow.MissingSyncSetup
 	}
+	if readiness.GitImageReady != nil && !*readiness.GitImageReady {
+		return nil, workflow.MissingGitImage
+	}
 
 	switch action {
 	case "prepare-sync":

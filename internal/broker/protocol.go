@@ -258,7 +258,7 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		if _, ok := siteFor(w, input); !ok {
 			return
 		}
-		ready, err := engine.scannerReady(r.Context())
+		ready, err := engine.imageReady(r.Context(), ScannerImage)
 		if err != nil {
 			http.Error(w, "Scanner image storage could not be checked", http.StatusBadGateway)
 			return
@@ -310,6 +310,14 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 			engine.SyncArtifacts != "" && safeArtifactRoot(engine.SyncArtifacts) == nil && safeDirectory(site.Source) == nil}
 		if ready.Ready {
 			ready.ReviewPrefix = probes[site.ID].reviewPrefix
+		}
+		if ready.Ready && r.Header.Get(syncGitReadinessHeader) == "1" {
+			gitReady, err := engine.imageReady(r.Context(), GitImage)
+			if err != nil {
+				http.Error(w, "Git image storage could not be checked", http.StatusBadGateway)
+				return
+			}
+			ready.GitImageReady = &gitReady
 		}
 		writeBrokerJSON(w, ready)
 	})
@@ -744,6 +752,9 @@ func (c *Client) request(ctx context.Context, route string, input any) (*http.Re
 	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	req.Header.Set("Content-Type", "application/json")
+	if route == syncReadyRoute {
+		req.Header.Set(syncGitReadinessHeader, "1")
+	}
 	client := c.http
 	if route == scannerRoute {
 		client = c.scanner

@@ -22,6 +22,7 @@ type MissingPreparation string
 
 const (
 	MissingSyncSetup             MissingPreparation = "sync_setup"
+	MissingGitImage              MissingPreparation = "git_image"
 	MissingReviewSetup           MissingPreparation = "review_setup"
 	MissingLocalHealth           MissingPreparation = "local_health"
 	MissingScannerImage          MissingPreparation = "scanner_image"
@@ -35,6 +36,8 @@ func (reason MissingPreparation) Error() string {
 	switch reason {
 	case MissingSyncSetup:
 		return "Register the production snapshot, Git remote, and artifact directory in the execution broker."
+	case MissingGitImage:
+		return "Install the pinned Git image in the execution broker's local Podman storage."
 	case MissingReviewSetup:
 		return "Enable review publishing for the site's updates prefix in the execution broker."
 	case MissingLocalHealth:

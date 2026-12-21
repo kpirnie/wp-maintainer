@@ -44,10 +44,10 @@ func (c *Client) ScannerReady(ctx context.Context, siteID int64, workspace strin
 	return result.Ready, err
 }
 
-func (e Engine) scannerReady(ctx context.Context) (bool, error) {
+func (e Engine) imageReady(ctx context.Context, image string) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, e.Binary, "image", "exists", ScannerImage)
+	cmd := exec.CommandContext(ctx, e.Binary, "image", "exists", image)
 	cmd.WaitDelay = time.Second
 	err := cmd.Run()
 	if err == nil {
@@ -106,7 +106,7 @@ func (e Engine) scanFiles(ctx context.Context, workspace string) (malwarescanner
 				return malwarescanner.Result{}, fmt.Errorf("cleanup malware scanner workload: %w", cleanupErr)
 			}
 			if ctx.Err() == nil && exited != nil && exited.ExitCode() == 125 {
-				if ready, probeErr := e.scannerReady(ctx); probeErr == nil && !ready {
+				if ready, probeErr := e.imageReady(ctx, ScannerImage); probeErr == nil && !ready {
 					return malwarescanner.Result{}, ErrScannerImageMissing
 				}
 			}
