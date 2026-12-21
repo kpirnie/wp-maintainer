@@ -458,12 +458,17 @@ func (s *server) verifyProductionRelease(ctx context.Context, actorID, siteID, r
 		return http.StatusBadGateway, errors.New("The production Git branch could not be checked")
 	}
 	if !refs.ProductionVerified || refs.ProductionHead == "" {
+		if err := s.inspections.RecordProductionGitBlocker(ctx, actorID, siteID, runID, input.Commit, input.ProductionBase, refs.ProductionIssue); err != nil {
+			return 0, err
+		}
 		message := "The production commit could not be verified"
 		switch refs.ProductionIssue {
 		case "production_not_promoted":
 			message = "The production branch has not moved from the confirmed pull request target"
 		case "ancestry_unverified":
 			message = "Could not prove that production contains the previous production commit and the approved review commit. Check that the broker checkout has both histories."
+		case "tree_unverified":
+			message = "Could not compare the managed WordPress files in production with the reviewed commit"
 		case "managed_files_differ":
 			message = "The production commit changes managed WordPress files relative to the reviewed commit"
 		}

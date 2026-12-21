@@ -441,6 +441,42 @@ func reviewRequestRepository(repository string) string {
 	return ""
 }
 
+// RecordProductionGitBlocker saves a known Git check result for a confirmed production handoff.
+func (q *Queue) RecordProductionGitBlocker(ctx context.Context, actorID, siteID, runID int64, approvedCommit, targetBase, issue string) error {
+	var eventName string
+	switch issue {
+	case "production_not_promoted":
+		eventName = "review.production_not_promoted"
+	case "ancestry_unverified":
+		eventName = "review.production_ancestry_unverified"
+	case "tree_unverified":
+		eventName = "review.production_tree_unverified"
+	case "managed_files_differ":
+		eventName = "review.production_managed_files_differ"
+	default:
+		return nil
+	}
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := authorize(ctx, tx, actorID, siteID); err != nil {
+		return err
+	}
+	if err := requireAttemptUpdate(tx.ExecContext(ctx, `
+		INSERT INTO run_events (run_id, actor_id, event, occurred_at)
+		SELECT r.id, ?, ?, ? FROM runs r
+		JOIN review_production_handoffs handoff ON handoff.run_id = r.id
+		JOIN review_staging_approvals approved ON approved.run_id = r.id
+		WHERE r.id = ? AND r.site_id = ? AND r.status = 'completed'
+			AND handoff.target_head = ? AND approved.commit_hash = ?`,
+		actorID, eventName, time.Now().Unix(), runID, siteID, targetBase, approvedCommit)); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // ProductionObservation is the last deployment observation that blocked production verification.
 type ProductionObservation struct {
 	Expected, Reported string
