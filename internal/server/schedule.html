@@ -539,6 +539,9 @@
 {{with .VisualSummary}}
 <dt>Visual result</dt><dd>
 {{if eq .Reason "project_association"}}No unique project matched the saved site URLs.
+{{else if eq .Reason "staging_registration"}}The saved public staging URL needs a matching health registration with revision reporting.
+{{else if eq .Reason "staging_probe"}}The broker could not check public staging.
+{{else if eq .Reason "staging_health"}}Public staging did not return a successful HTTP response.
 {{else if eq .Reason "staging_revision"}}Public staging did not report the expected review commit.
 {{else if eq .Reason "booking_abandoned"}}An operator abandoned the check before its remote booking could be confirmed.
 {{else if eq .Reason "polling_cancelled"}}An operator stopped local polling before a visual result was confirmed.

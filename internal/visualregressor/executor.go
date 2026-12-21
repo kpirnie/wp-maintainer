@@ -40,11 +40,11 @@ func (c *Client) execute(ctx context.Context, queue *workflow.Queue, execution *
 	if check.Outcome != "" {
 		return check.Outcome, nil
 	}
-	if !reviewRevisionMatches(ctx, execution, attempt, check) {
+	if issue := reviewRevisionIssue(ctx, execution, attempt, check); issue != "" {
 		if ctx.Err() != nil {
 			return workflow.Unknown, ctx.Err()
 		}
-		return saveOutcome(ctx, queue, attemptID, workflow.Failed, workflow.VisualSummary{Reason: "staging_revision"})
+		return saveOutcome(ctx, queue, attemptID, workflow.Failed, workflow.VisualSummary{Reason: issue})
 	}
 	if check.ProjectID == 0 {
 		project, err := c.ProjectForSite(ctx, check.LiveURL, check.StagingURL)
@@ -97,11 +97,11 @@ func (c *Client) execute(ctx context.Context, queue *workflow.Queue, execution *
 				summary.SpiderIncomplete = result.SpiderIncomplete
 				summary.CaptureErrors = result.CaptureErrors
 				if result.Passed() {
-					if !reviewRevisionMatches(ctx, execution, attempt, check) {
+					if issue := reviewRevisionIssue(ctx, execution, attempt, check); issue != "" {
 						if ctx.Err() != nil {
 							return workflow.Unknown, ctx.Err()
 						}
-						summary.Reason = "staging_revision"
+						summary.Reason = issue
 						return saveOutcome(ctx, queue, attemptID, workflow.Failed, summary)
 					}
 					return saveOutcome(ctx, queue, attemptID, workflow.Succeeded, summary)
@@ -119,17 +119,30 @@ func (c *Client) execute(ctx context.Context, queue *workflow.Queue, execution *
 	}
 }
 
-func reviewRevisionMatches(ctx context.Context, execution *broker.Client, attempt workflow.Attempt, check workflow.VisualCheck) bool {
+func reviewRevisionIssue(ctx context.Context, execution *broker.Client, attempt workflow.Attempt, check workflow.VisualCheck) string {
 	if check.ExpectedRevision == "" {
-		return true
+		return ""
 	}
 	if execution == nil {
-		return false
+		return "staging_registration"
 	}
 	probe, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
 	result, err := execution.CheckHealth(probe, attempt.SiteID, attempt.Workspace, "public", check.StagingURL)
-	return err == nil && result.Healthy && result.Revision == check.ExpectedRevision
+	switch {
+	case errors.Is(err, broker.ErrHealthURLMismatch):
+		return "staging_registration"
+	case err != nil:
+		return "staging_probe"
+	case !result.Configured || !result.ReportsRevision:
+		return "staging_registration"
+	case !result.Healthy:
+		return "staging_health"
+	case result.Revision != check.ExpectedRevision:
+		return "staging_revision"
+	default:
+		return ""
+	}
 }
 
 func summarize(reason string, progress Progress) workflow.VisualSummary {
