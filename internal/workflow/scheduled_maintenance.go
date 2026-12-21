@@ -132,7 +132,9 @@ func (q *Queue) saveScheduledPlanningIssue(ctx context.Context, candidate schedu
 	_, err := q.db.ExecContext(ctx, `
 		INSERT INTO scheduled_planning_issues
 			(site_id, configuration_revision, scheduled_date, due_at, observed_at, state, reason)
-	VALUES (?, ?, ?, ?, ?, ?, ?)
+		SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7
+		WHERE ?2 = (SELECT max(revision) FROM site_configurations WHERE site_id = ?1)
+			AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.site_id = ?1 AND r.scheduled_date >= ?3)
 		ON CONFLICT(site_id) DO UPDATE SET configuration_revision = excluded.configuration_revision,
 			scheduled_date = excluded.scheduled_date, due_at = excluded.due_at,
 			observed_at = excluded.observed_at, state = excluded.state, reason = excluded.reason
