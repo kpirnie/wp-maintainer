@@ -115,6 +115,8 @@
 <dl class="profile">
 <dt>WordPress</dt><dd>{{.CoreVersion}}{{with .RegisteredCoreVersion}} · registered package {{.}}{{end}}</dd>
 {{with .PublicCoreOffer}}<dt>Public WordPress.org core offer (en_US)</dt><dd>{{.}}</dd>{{end}}
+{{with .PublicPluginOfferState.Label}}<dt>Public plugin update check</dt><dd>{{.}}</dd>{{end}}
+{{with .PublicThemeOfferState.Label}}<dt>Public theme update check</dt><dd>{{.}}</dd>{{end}}
 <dt>Installed plugins</dt><dd>{{.Plugins}}</dd>
 <dt>Installed themes</dt><dd>{{.Themes}}</dd>
 </dl>

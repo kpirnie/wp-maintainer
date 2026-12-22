@@ -46,6 +46,29 @@ func encodeInstalledVersions(versions []InstalledVersion) (sql.NullString, error
 	return sql.NullString{String: string(append(payload, ']')), Valid: true}, nil
 }
 
+// PublicComponentOfferState summarizes coverage of a public update lookup.
+type PublicComponentOfferState string
+
+const (
+	PublicComponentOfferChecked     PublicComponentOfferState = "checked"
+	PublicComponentOfferSkipped     PublicComponentOfferState = "skipped"
+	PublicComponentOfferUnavailable PublicComponentOfferState = "unavailable"
+)
+
+// Label describes the coverage of the saved lookup.
+func (s PublicComponentOfferState) Label() string {
+	switch s {
+	case PublicComponentOfferChecked:
+		return "WordPress.org responded for the submitted inventory."
+	case PublicComponentOfferSkipped:
+		return "No eligible entries to submit."
+	case PublicComponentOfferUnavailable:
+		return "Could not check."
+	default:
+		return ""
+	}
+}
+
 // AuditPackage is the public identity of an observed WordPress package.
 type AuditPackage struct {
 	Kind    string `json:"kind"`
@@ -60,6 +83,7 @@ type AuditReport struct {
 	ProductionCoreVersion, SavedRunStatus                  string
 	RegisteredCoreVersion                                  string
 	PublicCoreOfferState, PublicCoreOfferVersion           string
+	PublicPluginOfferState, PublicThemeOfferState          PublicComponentOfferState
 	ScheduledDate                                          string
 	NoChangeScanCoverage                                   string
 	PreparedPackages, UnmatchedPackages                    []AuditPackage
@@ -114,7 +138,7 @@ func (q *Queue) generateAuditReport(ctx context.Context, actorID, siteID, runID 
 	}
 	result, err := tx.ExecContext(ctx, `
 		INSERT INTO audit_reports (run_id, site_id, site_name, client_name, inspected_at, core_version,
-			plugin_count, theme_count, comparison_recorded, files_added, files_modified, files_removed, files_replaced, production_core_version, no_managed_changes, saved_run_status, no_change_scan_coverage, scheduled_date, plugin_versions, theme_versions, registered_core_version, prepared_packages, unmatched_packages, unavailable_package_checks, public_core_offer_state, public_core_offer_version)
+			plugin_count, theme_count, comparison_recorded, files_added, files_modified, files_removed, files_replaced, production_core_version, no_managed_changes, saved_run_status, no_change_scan_coverage, scheduled_date, plugin_versions, theme_versions, registered_core_version, prepared_packages, unmatched_packages, unavailable_package_checks, public_core_offer_state, public_core_offer_version, public_plugin_offer_state, public_theme_offer_state)
 		SELECT r.id, site.id, site.name, client.name, a.ended_at, i.core_version, i.plugin_count, i.theme_count,
 			i.comparison_state = 'compared', i.files_added, i.files_modified, i.files_removed, i.files_replaced,
 			CASE WHEN i.comparison_state = 'compared' THEN i.compared_production_core ELSE '' END,
@@ -143,7 +167,7 @@ func (q *Queue) generateAuditReport(ctx context.Context, actorID, siteID, runID 
 				UNION ALL SELECT 'Theme', json_extract(value, '$.slug'), json_extract(value, '$.version')
 					FROM json_each(theme.releases) WHERE theme.changed_paths IS NOT NULL
 				UNION ALL SELECT 'Plugin', json_extract(value, '$.slug'), json_extract(value, '$.version')
-					FROM json_each(plugin.releases) WHERE plugin.changed_paths IS NOT NULL)), i.unmatched_packages, i.unavailable_package_checks, i.public_core_offer_state, i.public_core_offer_version
+					FROM json_each(plugin.releases) WHERE plugin.changed_paths IS NOT NULL)), i.unmatched_packages, i.unavailable_package_checks, i.public_core_offer_state, i.public_core_offer_version, i.public_plugin_offer_state, i.public_theme_offer_state
 		FROM runs r JOIN sites site ON site.id = r.site_id JOIN clients client ON client.id = site.client_id
 		JOIN run_steps step ON step.run_id = r.id AND step.position = 0 AND step.name IN (?, ?)
 		JOIN run_attempts a ON a.run_id = r.id AND a.step = 0 AND a.status IN ('succeeded', 'failed')
@@ -194,7 +218,7 @@ func (q *Queue) AuditReport(ctx context.Context, actorID, siteID, runID int64) (
 	}
 	report, err := readAuditReport(tx.QueryRowContext(ctx, `
 		SELECT run_id, site_name, client_name, inspected_at, core_version, plugin_count, theme_count,
-			comparison_recorded, files_added, files_modified, files_removed, files_replaced, production_core_version, no_managed_changes, saved_run_status, no_change_scan_coverage, scheduled_date, plugin_versions, theme_versions, registered_core_version, prepared_packages, unmatched_packages, unavailable_package_checks, public_core_offer_state, public_core_offer_version
+			comparison_recorded, files_added, files_modified, files_removed, files_replaced, production_core_version, no_managed_changes, saved_run_status, no_change_scan_coverage, scheduled_date, plugin_versions, theme_versions, registered_core_version, prepared_packages, unmatched_packages, unavailable_package_checks, public_core_offer_state, public_core_offer_version, public_plugin_offer_state, public_theme_offer_state
 		FROM audit_reports WHERE run_id = ? AND site_id = ?`, runID, siteID))
 	if err != nil {
 		return AuditReport{}, err
@@ -208,7 +232,7 @@ func readAuditReport(row interface{ Scan(...any) error }) (AuditReport, error) {
 	var plugins, themes sql.NullString
 	var prepared, unmatched, unavailable string
 	err := row.Scan(&report.RunID, &report.SiteName, &report.ClientName, &inspected, &report.CoreVersion,
-		&report.Plugins, &report.Themes, &report.HasComparison, &report.FilesAdded, &report.FilesModified, &report.FilesRemoved, &report.FilesReplaced, &report.ProductionCoreVersion, &report.NoManagedChanges, &report.SavedRunStatus, &report.NoChangeScanCoverage, &report.ScheduledDate, &plugins, &themes, &report.RegisteredCoreVersion, &prepared, &unmatched, &unavailable, &report.PublicCoreOfferState, &report.PublicCoreOfferVersion)
+		&report.Plugins, &report.Themes, &report.HasComparison, &report.FilesAdded, &report.FilesModified, &report.FilesRemoved, &report.FilesReplaced, &report.ProductionCoreVersion, &report.NoManagedChanges, &report.SavedRunStatus, &report.NoChangeScanCoverage, &report.ScheduledDate, &plugins, &themes, &report.RegisteredCoreVersion, &prepared, &unmatched, &unavailable, &report.PublicCoreOfferState, &report.PublicCoreOfferVersion, &report.PublicPluginOfferState, &report.PublicThemeOfferState)
 	if err != nil {
 		return AuditReport{}, err
 	}

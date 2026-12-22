@@ -38,7 +38,8 @@ const retentionSelection = `
 		+ octet_length(report.no_change_scan_coverage) + octet_length(report.scheduled_date)
 		+ COALESCE(octet_length(report.plugin_versions), 0) + COALESCE(octet_length(report.theme_versions), 0)
 		+ octet_length(report.registered_core_version) + octet_length(report.prepared_packages) + octet_length(report.unmatched_packages) + octet_length(report.unavailable_package_checks)
-		+ octet_length(report.public_core_offer_state) + octet_length(report.public_core_offer_version),
+		+ octet_length(report.public_core_offer_state) + octet_length(report.public_core_offer_version)
+		+ octet_length(report.public_plugin_offer_state) + octet_length(report.public_theme_offer_state),
 		COALESCE((SELECT max(e.id) FROM run_events e
 			WHERE e.run_id = report.run_id AND e.event = 'report.audit_generated'), 0)
 		FROM audit_reports report

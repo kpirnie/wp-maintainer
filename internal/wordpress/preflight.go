@@ -60,8 +60,8 @@ func InspectionExecutor(queue *workflow.Queue, execution *broker.Client, siteRoo
 			if result.CoreVersion != "" {
 				observeRegisteredPackages(stageCtx, execution, attempt, &result)
 				if publicComponentOffers {
-					observePublicComponentOffers(stageCtx, "plugins", installed.Plugins, result.PluginVersions)
-					observePublicComponentOffers(stageCtx, "themes", installed.Themes, result.ThemeVersions)
+					result.PublicPluginOfferState = observePublicComponentOffers(stageCtx, "plugins", installed.Plugins, result.PluginVersions)
+					result.PublicThemeOfferState = observePublicComponentOffers(stageCtx, "themes", installed.Themes, result.ThemeVersions)
 				}
 				if publicCoreOffers {
 					result.PublicCoreOfferState, result.PublicCoreOfferVersion = observePublicCoreOffer(stageCtx, result.CoreVersion)

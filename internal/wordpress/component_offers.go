@@ -5,6 +5,7 @@
 package wordpress
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -19,7 +20,7 @@ import (
 var publicComponentEntry = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}(/[a-zA-Z0-9][a-zA-Z0-9._-]{0,127})?$`)
 var publicComponentVersion = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._+-]{0,63}$`)
 
-func observePublicComponentOffers(ctx context.Context, kind string, components []Component, versions []workflow.InstalledVersion) {
+func observePublicComponentOffers(ctx context.Context, kind string, components []Component, versions []workflow.InstalledVersion) workflow.PublicComponentOfferState {
 	const maxEntries = 100
 	type requestVersion struct {
 		Version string `json:"Version"`
@@ -34,7 +35,7 @@ func observePublicComponentOffers(ctx context.Context, kind string, components [
 		}
 	}
 	if len(entries) == 0 {
-		return
+		return workflow.PublicComponentOfferSkipped
 	}
 
 	var active any = ""
@@ -43,39 +44,42 @@ func observePublicComponentOffers(ctx context.Context, kind string, components [
 	}
 	payload, err := json.Marshal(map[string]any{kind: entries, "active": active})
 	if err != nil {
-		return
+		return workflow.PublicComponentOfferUnavailable
 	}
 	form := url.Values{kind: {string(payload)}, "locale": {`["en_US"]`}}
 	endpoint := "https://api.wordpress.org/" + kind + "/update-check/1.1/"
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
 	if err != nil {
-		return
+		return workflow.PublicComponentOfferUnavailable
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
 	resp, err := publicOffersClient.Do(req)
 	if err != nil {
-		return
+		return workflow.PublicComponentOfferUnavailable
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return
+		return workflow.PublicComponentOfferUnavailable
 	}
 
 	const outputLimit = 256 << 10
 	data, err := io.ReadAll(io.LimitReader(resp.Body, outputLimit+1))
 	if err != nil || len(data) > outputLimit {
-		return
+		return workflow.PublicComponentOfferUnavailable
 	}
 	var result map[string]json.RawMessage
 	if err := json.Unmarshal(data, &result); err != nil {
-		return
+		return workflow.PublicComponentOfferUnavailable
+	}
+	if bytes.Equal(bytes.TrimSpace(result[kind]), []byte("[]")) {
+		return workflow.PublicComponentOfferChecked
 	}
 	var matches map[string]struct {
 		Version string `json:"new_version"`
 	}
-	if err := json.Unmarshal(result[kind], &matches); err != nil {
-		return
+	if err := json.Unmarshal(result[kind], &matches); err != nil || matches == nil {
+		return workflow.PublicComponentOfferUnavailable
 	}
 	for i := range versions {
 		entry := versions[i].Entry
@@ -83,4 +87,5 @@ func observePublicComponentOffers(ctx context.Context, kind string, components [
 			versions[i].PublicOfferVersion = matches[entry].Version
 		}
 	}
+	return workflow.PublicComponentOfferChecked
 }

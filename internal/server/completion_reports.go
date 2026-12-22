@@ -291,6 +291,12 @@ func writePlainAudit(body *bytes.Buffer, audit workflow.AuditReport) {
 	if offer := audit.PublicCoreOffer(); offer != "" {
 		fmt.Fprintf(body, "Public WordPress.org core offer (en_US): %s\n", offer)
 	}
+	if label := audit.PublicPluginOfferState.Label(); label != "" {
+		fmt.Fprintf(body, "Public plugin update check: %s\n", label)
+	}
+	if label := audit.PublicThemeOfferState.Label(); label != "" {
+		fmt.Fprintf(body, "Public theme update check: %s\n", label)
+	}
 	if audit.ScheduledDate != "" {
 		fmt.Fprintf(body, "Scheduled maintenance date: %s\n", audit.ScheduledDate)
 	}

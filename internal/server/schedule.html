@@ -582,6 +582,8 @@
 {{if eq .PublicCoreOfferState "offered"}}<dt>Public WordPress.org core offer (en_US)</dt><dd>{{.PublicCoreOfferVersion}}</dd>
 {{else if eq .PublicCoreOfferState "no_offer"}}<dt>Public WordPress.org core offer (en_US)</dt><dd>No general upgrade offer returned.</dd>
 {{else if eq .PublicCoreOfferState "unavailable"}}<dt>Public WordPress.org core offer (en_US)</dt><dd>Could not check.</dd>{{end}}
+{{with .PublicPluginOfferState.Label}}<dt>Public plugin update check</dt><dd>{{.}}</dd>{{end}}
+{{with .PublicThemeOfferState.Label}}<dt>Public theme update check</dt><dd>{{.}}</dd>{{end}}
 {{if eq .WPCLIState "ready"}}<dt>WP-CLI runtime</dt><dd>{{.WPCLIVersion}}</dd>
 {{else if eq .WPCLIState "image_missing"}}<dt>WP-CLI runtime</dt><dd>The pinned image is missing from the broker's local Podman storage.</dd>
 {{else if eq .WPCLIState "unavailable"}}<dt>WP-CLI runtime</dt><dd>The broker could not verify the registered runtime.</dd>{{end}}
