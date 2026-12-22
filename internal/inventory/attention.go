@@ -32,12 +32,13 @@ func (s *Service) MaintenanceAttention(ctx context.Context, actorID, afterRun in
 						ELSE (SELECT CASE e.event
 							WHEN 'attempt.update_target_missing' THEN 'A registered plugin or theme is missing from the prepared checkout'
 							WHEN 'attempt.update_archive_release' THEN 'The update archive did not match the pinned release'
+							WHEN 'attempt.update_archive_missing' THEN 'A registered update archive was missing from the broker host'
 							WHEN 'attempt.update_archive_checksum' THEN 'The update archive did not match the pinned checksum'
 							WHEN 'attempt.update_packages_changed' THEN 'The broker registration changed after packages were pinned'
 							WHEN 'attempt.core_package_missing' THEN 'The broker has no registered WordPress core package'
 							WHEN 'attempt.component_packages_missing' THEN 'The broker has no registered packages for the failed stage' END
 							FROM run_events e WHERE e.run_id = r.id AND e.attempt_id = a.id AND e.event IN (
-								'attempt.update_target_missing', 'attempt.update_archive_release', 'attempt.update_archive_checksum',
+								'attempt.update_target_missing', 'attempt.update_archive_release', 'attempt.update_archive_missing', 'attempt.update_archive_checksum',
 								'attempt.update_packages_changed', 'attempt.core_package_missing', 'attempt.component_packages_missing')
 							ORDER BY e.id DESC LIMIT 1)
 					END

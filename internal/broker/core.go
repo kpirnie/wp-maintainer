@@ -27,6 +27,9 @@ const corePackageRoute = "/v1/files/core-package"
 // ErrUpdatePackagesChanged indicates that a broker registration no longer matches the pinned package request.
 var ErrUpdatePackagesChanged = errors.New("registered packages differ from the pinned update request")
 
+// ErrUpdateArchiveMissing indicates that an archive is missing from the broker host.
+var ErrUpdateArchiveMissing = errors.New("registered update archive is missing from the broker host")
+
 // ErrUpdateArchiveChecksum indicates that preparation rejected an archive that did not match its pinned checksum.
 var ErrUpdateArchiveChecksum = errors.New("update archive does not match its pinned checksum")
 
@@ -38,6 +41,8 @@ var ErrUpdateTargetMissing = errors.New("update target is missing from the prepa
 
 func packagePreparationError(err error) error {
 	switch err {
+	case responseStatusError(http.StatusGone):
+		return ErrUpdateArchiveMissing
 	case responseStatusError(http.StatusConflict):
 		return ErrUpdatePackagesChanged
 	case responseStatusError(http.StatusUnprocessableEntity):
@@ -101,6 +106,9 @@ func validateCorePackage(pkg CorePackage) error {
 		return err
 	}
 	info, err := os.Lstat(pkg.Path)
+	if errors.Is(err, os.ErrNotExist) {
+		return ErrUpdateArchiveMissing
+	}
 	if err != nil || !info.Mode().IsRegular() {
 		return errors.New("core package archive must be a regular file")
 	}

@@ -122,6 +122,8 @@ func packagePreparationIssue(err error) workflow.UpdatePackageIssue {
 	switch {
 	case errors.Is(err, broker.ErrUpdatePackagesChanged):
 		return workflow.UpdatePackagesChanged
+	case errors.Is(err, broker.ErrUpdateArchiveMissing):
+		return workflow.UpdateArchiveMissing
 	case errors.Is(err, broker.ErrUpdateArchiveChecksum):
 		return workflow.UpdateArchiveChecksum
 	case errors.Is(err, broker.ErrUpdateArchiveRelease):

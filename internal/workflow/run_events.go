@@ -34,6 +34,7 @@ var runEventLabels = map[string]string{
 	"attempt.failed":                         "Stage failed",
 	"attempt.update_target_missing":          "A registered plugin or theme entry was missing from the prepared checkout",
 	"attempt.update_archive_release":         "An update archive version or entry did not match the release pinned for this run",
+	"attempt.update_archive_missing":         "A registered update archive was missing from the broker host",
 	"attempt.update_archive_checksum":        "An update archive did not match the checksum pinned for this run",
 	"attempt.update_packages_changed":        "Broker packages no longer match the releases pinned for this run",
 	"attempt.core_package_missing":           "No WordPress core package is registered with the broker",
@@ -70,6 +71,7 @@ type UpdatePackageIssue string
 const (
 	UpdatePackagesMissing UpdatePackageIssue = "missing"
 	UpdatePackagesChanged UpdatePackageIssue = "attempt.update_packages_changed"
+	UpdateArchiveMissing  UpdatePackageIssue = "attempt.update_archive_missing"
 	UpdateArchiveChecksum UpdatePackageIssue = "attempt.update_archive_checksum"
 	UpdateArchiveRelease  UpdatePackageIssue = "attempt.update_archive_release"
 	UpdateTargetMissing   UpdatePackageIssue = "attempt.update_target_missing"
@@ -78,7 +80,7 @@ const (
 // RecordUpdatePackageIssue records a known package failure for an active update attempt.
 func (q *Queue) RecordUpdatePackageIssue(ctx context.Context, attemptID int64, issue UpdatePackageIssue) error {
 	switch issue {
-	case UpdatePackagesMissing, UpdatePackagesChanged, UpdateArchiveChecksum, UpdateArchiveRelease, UpdateTargetMissing:
+	case UpdatePackagesMissing, UpdatePackagesChanged, UpdateArchiveMissing, UpdateArchiveChecksum, UpdateArchiveRelease, UpdateTargetMissing:
 	default:
 		return ErrTransition
 	}
