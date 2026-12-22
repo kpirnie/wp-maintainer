@@ -183,6 +183,12 @@ A site registry entry can specify `wp_cli_image` as a locally available Podman i
 
 The check runs `wp --skip-packages cli version` and `wp --skip-packages cli cmd-dump` in isolated containers with networking disabled and no site mounts. Readiness requires the core update check and plugin and theme list commands. Staging inspection records the version or the failure if the registered image cannot run. Update discovery and database readiness require separate checks.
 
+## Verify a staging database identity
+
+The broker can verify the WordPress `home` and `siteurl` values over a local MySQL or MariaDB Unix socket. In the broker site registry, set `staging_database` with `socket`, `name`, `user`, `password_file`, `table_prefix`, `home_url`, and `site_url`. Use a staging-only SQL account with read access to the options table, a private password file, and the site's pinned `wp_cli_image` with PHP CLI and the mysqli extension. Keep the socket and password paths under protected host directories outside the WordPress workspaces.
+
+The authenticated `POST /v1/wordpress/staging-database` broker endpoint takes the registered `site_id` and application `path`. It returns `not_configured`, `identity_mismatch`, or `verified`. Runtime and connection errors return HTTP 502. The container has no network or site mounts. The probe reads the registered options table inside a read-only SQL transaction. Database import and refresh use separate stages.
+
 ## Observe public WordPress core offers
 
 Set `WPM_WORDPRESS_ORG_CORE_OFFERS=1` on the primary application to show the public WordPress.org English (US) core upgrade offer in staging inspection history and in newly saved updates audits. The request sends the installed core version and fixed `en_US` locale. The observation is independent of registered packages and has no effect on booking, preparation, or approval. Site-specific compatibility and other release channels require separate checks.

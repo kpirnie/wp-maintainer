@@ -76,6 +76,10 @@ func (e Engine) checkWPCLI(ctx context.Context, image string) (WPCLIReadiness, e
 }
 
 func (e Engine) runWPCLIProbe(ctx context.Context, image string, outputLimit int, command string) ([]byte, error) {
+	return e.runWordPressRuntime(ctx, image, outputLimit, nil, nil, "wp", "--skip-packages", "cli", command)
+}
+
+func (e Engine) runWordPressRuntime(ctx context.Context, image string, outputLimit int, input io.Reader, options []string, program string, arguments ...string) ([]byte, error) {
 	var suffix [12]byte
 	if _, err := rand.Read(suffix[:]); err != nil {
 		return nil, err
@@ -84,25 +88,27 @@ func (e Engine) runWPCLIProbe(ctx context.Context, image string, outputLimit int
 	uid := strconv.Itoa(os.Geteuid())
 	gid := strconv.Itoa(os.Getegid())
 	out := cappedBuffer{limit: outputLimit}
-	cmd := exec.CommandContext(ctx, e.Binary, "run", "--rm", "--name", name,
-		"--label", "io.podnest.wp-maintainer.broker="+e.Owner,
+	args := []string{"run", "--rm", "--name", name,
+		"--label", "io.podnest.wp-maintainer.broker=" + e.Owner,
 		"--pull=never", "--network=none", "--read-only", "--image-volume=ignore", "--cap-drop=ALL",
 		"--security-opt=no-new-privileges", "--pids-limit=32", "--memory=128m", "--cpus=0.50",
-		"--userns=keep-id", "--user", uid+":"+gid, "--workdir", "/",
-		"--env", "HOME=/tmp", "--env", "WP_CLI_CONFIG_PATH=/dev/null",
-		"--entrypoint", "wp", image, "--skip-packages", "cli", command)
-	cmd.Stdout, cmd.Stderr = &out, io.Discard
+		"--userns=keep-id", "--user", uid + ":" + gid, "--workdir", "/",
+		"--env", "HOME=/tmp", "--env", "WP_CLI_CONFIG_PATH=/dev/null"}
+	args = append(args, options...)
+	args = append(args, "--entrypoint", program, image)
+	cmd := exec.CommandContext(ctx, e.Binary, append(args, arguments...)...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = input, &out, io.Discard
 	cmd.WaitDelay = 2 * time.Second
 	if err := cmd.Run(); err != nil {
 		clean, stop := context.WithTimeout(context.Background(), 10*time.Second)
 		defer stop()
 		if cleanupErr := e.remove(clean, name); cleanupErr != nil {
-			return nil, fmt.Errorf("cleanup WP-CLI workload %s: %w", name, cleanupErr)
+			return nil, fmt.Errorf("cleanup WordPress workload %s: %w", name, cleanupErr)
 		}
-		return nil, fmt.Errorf("WP-CLI workload failed: %w", err)
+		return nil, fmt.Errorf("WordPress workload failed: %w", err)
 	}
 	if out.overflow {
-		return nil, errors.New("WP-CLI workload exceeded its output limit")
+		return nil, errors.New("WordPress workload exceeded its output limit")
 	}
 	return out.data.Bytes(), nil
 }
