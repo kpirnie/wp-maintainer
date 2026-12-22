@@ -395,9 +395,10 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		if !ok {
 			return
 		}
-		inventory := PackageInventory{Plugins: componentReleases(site, "plugin"), Themes: componentReleases(site, "theme")}
-		if site.Core != nil {
-			inventory.CoreVersion = site.Core.Version
+		inventory := PackageInventory{
+			CoreVersion: registeredCoreRelease(site).Version,
+			Plugins:     componentReleases(site, "plugin"),
+			Themes:      componentReleases(site, "theme"),
 		}
 		writeBrokerJSON(w, inventory)
 	})
@@ -411,11 +412,7 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		if !ok {
 			return
 		}
-		var release CoreRelease
-		if site.Core != nil && validateCorePackage(*site.Core) == nil {
-			release = CoreRelease{Version: site.Core.Version, SHA256: strings.ToLower(site.Core.SHA256)}
-		}
-		writeBrokerJSON(w, release)
+		writeBrokerJSON(w, registeredCoreRelease(site))
 	})
 	handle(corePreparationRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
 		var input corePreparationRequest

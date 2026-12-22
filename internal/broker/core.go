@@ -69,6 +69,13 @@ func (c *Client) CorePackageInfo(ctx context.Context, siteID int64, path string)
 	return result, err
 }
 
+func registeredCoreRelease(site Site) CoreRelease {
+	if site.Core == nil || validateCorePackage(*site.Core) != nil {
+		return CoreRelease{}
+	}
+	return CoreRelease{Version: site.Core.Version, SHA256: strings.ToLower(site.Core.SHA256)}
+}
+
 var coreRelease = regexp.MustCompile("^[0-9][0-9A-Za-z.+_-]{0,63}$")
 
 // CorePackage pins the host-managed archive and version allowed for a site.
