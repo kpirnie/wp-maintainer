@@ -65,7 +65,7 @@ func (e Engine) checkWPCLI(ctx context.Context, image string) (WPCLIReadiness, e
 		return WPCLIReadiness{}, errors.New("unexpected WP-CLI version output")
 	}
 
-	dump, err := e.runWPCLIProbe(ctx, image, 1024*1024, "cmd-dump")
+	dump, err := e.runWPCLIProbe(ctx, image, 2*1024*1024, "cmd-dump")
 	if err != nil {
 		return WPCLIReadiness{}, err
 	}
