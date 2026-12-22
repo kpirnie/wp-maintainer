@@ -177,6 +177,12 @@ Open the affected site and find the run in **Staging inspection** or its history
 - **Production verification blocked**. Check the latest reason on the Sites dashboard and review the saved evidence in site history. Correct the Git or deployment issue before selecting **Verify production release** again.
 - **Failed or cancelled**. Use the saved observations to see where the run ended. Before starting another run, check the current Git and deployment state if a previous step could have changed either. Cancelling a run stops local execution at a safe boundary. It does not roll back a published branch or deployment, and remote visual checks may still finish.
 
+## Check the WP-CLI runtime
+
+A site registry entry can specify `wp_cli_image` as a locally available Podman image pinned by a SHA-256 digest. The image must provide a `wp` executable on its PATH. The authenticated broker endpoint `POST /v1/wordpress/cli-ready` accepts the usual `site_id` and application `path`. It reports `not_configured`, `image_missing`, or `ready` with the CLI version. A runtime or output error returns HTTP 502.
+
+The check runs `wp --skip-packages cli version` in an isolated container with networking disabled and no site mounts. It checks the CLI executable only. Update discovery and database readiness require separate checks.
+
 ## Prepare a WordPress core update
 
 The managed-file updater can apply an operator-pinned WordPress ZIP to a disposable checkout. It verifies the archive SHA-256 and expected core version, checks required WordPress files, and bounds extraction. Core updates preserve plugins, themes, uploads, and site configuration. To enable broker preparation, register a core_package with path, sha256, and version for the site. The broker applies it to the saved staging commit in a disposable checkout and saves a separate incremental core bundle. Site managers can queue Prepare core update to run preflight and prepare the production, staging, and core bundles in order. The worker persists the selected version and SHA-256 before applying the package, and site history shows the saved core bundle result.

@@ -37,6 +37,7 @@ type Site struct {
 	Application string                    `json:"application_path"`
 	Host        string                    `json:"host_path"`
 	Source      string                    `json:"source_path,omitempty"`
+	WPCLIImage  string                    `json:"wp_cli_image,omitempty"`
 	Remote      *Remote                   `json:"remote,omitempty"`
 }
 
@@ -85,6 +86,9 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 	probes := make(map[int64]*remoteProbe)
 	health := make(map[int64]map[string]*healthProbe)
 	for _, site := range sites {
+		if site.WPCLIImage != "" && (len(site.WPCLIImage) > 255 || !wpCLIImage.MatchString(site.WPCLIImage)) {
+			return nil, fmt.Errorf("WP-CLI image for site %d must be pinned by SHA-256 digest", site.ID)
+		}
 		if err := validateComponentArchives(site); err != nil {
 			return nil, fmt.Errorf("validate component packages for site %d: %w", site.ID, err)
 		}
@@ -249,6 +253,24 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		if err != nil {
 			log.Printf("broker production comparison for site %d: %v", site.ID, err)
 			http.Error(w, "Production comparison failed", http.StatusBadGateway)
+			return
+		}
+		writeBrokerJSON(w, result)
+	})
+	handle(wpCLIReadinessRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
+		var input request
+		if err := decode(bytes.NewReader(data), &input); err != nil {
+			http.Error(w, "Invalid WP-CLI readiness request", http.StatusBadRequest)
+			return
+		}
+		site, ok := siteFor(w, input)
+		if !ok {
+			return
+		}
+		result, err := engine.checkWPCLI(r.Context(), site.WPCLIImage)
+		if err != nil {
+			log.Printf("broker WP-CLI readiness for site %d: %v", site.ID, err)
+			http.Error(w, "WP-CLI readiness check failed", http.StatusBadGateway)
 			return
 		}
 		writeBrokerJSON(w, result)
