@@ -28,10 +28,11 @@ var parentThemeName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$`)
 
 // Component holds the installed metadata declared by a plugin or theme.
 type Component struct {
-	Entry   string
-	Name    string
-	Version string
-	Parent  string
+	Entry     string
+	Name      string
+	Version   string
+	Parent    string
+	UpdateURI string
 }
 
 // Installation contains the core and component versions found on disk.
@@ -165,7 +166,7 @@ func (s *inspection) addPlugin(components []Component, entry string) ([]Componen
 		return nil, err
 	}
 	if name := wpversion.Header(header, "Plugin Name"); name != "" {
-		components = append(components, Component{Entry: entry, Name: name, Version: wpversion.Header(header, "Version")})
+		components = append(components, Component{Entry: entry, Name: name, Version: wpversion.Header(header, "Version"), UpdateURI: wpversion.Header(header, "Update URI")})
 	}
 	return components, nil
 }
@@ -203,7 +204,7 @@ func (s *inspection) themes(ctx context.Context) ([]Component, error) {
 				parent = ""
 			}
 			components = append(components, Component{Entry: item.Name(), Name: name,
-				Version: wpversion.Header(header, "Version"), Parent: parent})
+				Version: wpversion.Header(header, "Version"), Parent: parent, UpdateURI: wpversion.Header(header, "Update URI")})
 		}
 	}
 	sort.Slice(components, func(i, j int) bool { return components[i].Entry < components[j].Entry })

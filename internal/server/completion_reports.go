@@ -322,6 +322,9 @@ func writePlainAudit(body *bytes.Buffer, audit workflow.AuditReport) {
 			if component.RegisteredVersion != "" {
 				fmt.Fprintf(body, " (registered package: %s)", component.RegisteredVersion)
 			}
+			if component.PublicOfferVersion != "" {
+				fmt.Fprintf(body, " (WordPress.org offer: %s)", component.PublicOfferVersion)
+			}
 			fmt.Fprintln(body)
 		}
 		if omitted := group.total - len(group.versions); omitted > 0 {

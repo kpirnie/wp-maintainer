@@ -16,7 +16,7 @@ import (
 )
 
 // InspectionExecutor checks staging metadata, the local checkout, and approved remote branch heads.
-func InspectionExecutor(queue *workflow.Queue, execution *broker.Client, siteRoot string, publicCoreOffers bool) workflow.StageExecutor {
+func InspectionExecutor(queue *workflow.Queue, execution *broker.Client, siteRoot string, publicCoreOffers, publicComponentOffers bool) workflow.StageExecutor {
 	return workflow.StageExecutor{
 		Demand: resources.Demand{MemoryMiB: 160},
 		Execute: func(ctx context.Context, attempt workflow.Attempt) workflow.Outcome {
@@ -59,6 +59,10 @@ func InspectionExecutor(queue *workflow.Queue, execution *broker.Client, siteRoo
 			}
 			if result.CoreVersion != "" {
 				observeRegisteredPackages(stageCtx, execution, attempt, &result)
+				if publicComponentOffers {
+					observePublicComponentOffers(stageCtx, "plugins", installed.Plugins, result.PluginVersions)
+					observePublicComponentOffers(stageCtx, "themes", installed.Themes, result.ThemeVersions)
+				}
 				if publicCoreOffers {
 					result.PublicCoreOfferState, result.PublicCoreOfferVersion = observePublicCoreOffer(stageCtx, result.CoreVersion)
 				}

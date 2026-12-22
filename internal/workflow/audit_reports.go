@@ -15,12 +15,13 @@ import (
 
 // InstalledVersion is the public name and declared version of one installed component.
 type InstalledVersion struct {
-	Name              string `json:"name"`
-	Version           string `json:"version"`
-	Entry             string `json:"entry,omitempty"`
-	RegisteredVersion string `json:"registered_version,omitempty"`
-	ParentTheme       string `json:"parent_theme,omitempty"`
-	ParentVersion     string `json:"parent_version,omitempty"`
+	Name               string `json:"name"`
+	Version            string `json:"version"`
+	Entry              string `json:"entry,omitempty"`
+	RegisteredVersion  string `json:"registered_version,omitempty"`
+	PublicOfferVersion string `json:"public_offer_version,omitempty"`
+	ParentTheme        string `json:"parent_theme,omitempty"`
+	ParentVersion      string `json:"parent_version,omitempty"`
 }
 
 func encodeInstalledVersions(versions []InstalledVersion) (sql.NullString, error) {
@@ -130,13 +131,12 @@ func (q *Queue) generateAuditReport(ctx context.Context, actorID, siteID, runID 
 				ORDER BY checked.id DESC LIMIT 1), ''), COALESCE(r.scheduled_date, ''),
 			CASE WHEN i.plugin_versions IS NOT NULL THEN (
 				SELECT json_group_array(json_patch(json_object('name', json_extract(value, '$.name'), 'version', json_extract(value, '$.version')),
-					CASE WHEN json_type(value, '$.registered_version') = 'text'
-					THEN json_object('registered_version', json_extract(value, '$.registered_version')) ELSE '{}' END))
+					json_object('registered_version', json_extract(value, '$.registered_version'), 'public_offer_version', json_extract(value, '$.public_offer_version'))))
 				FROM json_each(i.plugin_versions)) END,
 			CASE WHEN i.theme_versions IS NOT NULL THEN (
 				SELECT json_group_array(json_patch(json_object('name', json_extract(value, '$.name'), 'version', json_extract(value, '$.version')),
 					json_object('registered_version', json_extract(value, '$.registered_version'), 'parent_theme', json_extract(value, '$.parent_theme'),
-						'parent_version', json_extract(value, '$.parent_version'))))
+						'parent_version', json_extract(value, '$.parent_version'), 'public_offer_version', json_extract(value, '$.public_offer_version'))))
 				FROM json_each(i.theme_versions)) END, i.registered_core_version,
 			(SELECT json_group_array(json_object('kind', kind, 'name', name, 'version', version)) FROM (
 				SELECT 'Core' AS kind, 'WordPress' AS name, core.package_version AS version WHERE core.changed_paths IS NOT NULL

@@ -19,7 +19,7 @@ const coreOffersEndpoint = "https://api.wordpress.org/core/version-check/1.7/"
 
 var numericCoreVersion = regexp.MustCompile(`^[0-9]{1,5}[.][0-9]{1,5}([.][0-9]{1,5})?$`)
 
-var coreOffersClient = &http.Client{
+var publicOffersClient = &http.Client{
 	Timeout: 4 * time.Second,
 	CheckRedirect: func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
@@ -36,7 +36,7 @@ func observePublicCoreOffer(ctx context.Context, installed string) (state, versi
 		return "unavailable", ""
 	}
 	req.Header.Set("Accept", "application/json")
-	resp, err := coreOffersClient.Do(req)
+	resp, err := publicOffersClient.Do(req)
 	if err != nil {
 		return "unavailable", ""
 	}

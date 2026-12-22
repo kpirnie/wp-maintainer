@@ -557,9 +557,9 @@ func readInspection(ctx context.Context, tx *sql.Tx, attempt int64) (*Inspection
 			comparison_state,files_added,files_modified,files_removed,files_replaced,file_paths,file_report IS NOT NULL,
 			compared_staging_core,compared_production_core,registered_core_version,git_image_missing,unmatched_packages,unavailable_package_checks,wp_cli_state,wp_cli_version,public_core_offer_state,public_core_offer_version,
 			(SELECT json_group_array(json(value)) FROM json_each(plugin_versions)
-				WHERE json_extract(value, '$.registered_version') <> ''),
+				WHERE json_extract(value, '$.registered_version') <> '' OR json_extract(value, '$.public_offer_version') <> ''),
 			(SELECT json_group_array(json(value)) FROM json_each(theme_versions)
-				WHERE json_extract(value, '$.registered_version') <> '')
+				WHERE json_extract(value, '$.registered_version') <> '' OR json_extract(value, '$.public_offer_version') <> '')
 		FROM staging_inspections WHERE attempt_id = ?`, attempt).
 		Scan(&i.CoreVersion, &i.Plugins, &i.Themes, &i.Head, &i.Branch, &i.Dirty, &i.Detached,
 			&i.Unborn, &i.Upstream, &i.Ahead, &i.Behind, &i.HasCounts, &i.Failure,

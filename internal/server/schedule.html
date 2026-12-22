@@ -586,10 +586,10 @@
 {{else if eq .WPCLIState "image_missing"}}<dt>WP-CLI runtime</dt><dd>The pinned image is missing from the broker's local Podman storage.</dd>
 {{else if eq .WPCLIState "unavailable"}}<dt>WP-CLI runtime</dt><dd>The broker could not verify the registered runtime.</dd>{{end}}
 {{if or .RegisteredCoreVersion .PluginVersions .ThemeVersions}}
-<dt>Registered packages observed</dt><dd><details><summary>Versions matched to staging inventory</summary>
+<dt>Package versions observed</dt><dd><details><summary>Registrations and public offers matched to staging inventory</summary>
 {{with .RegisteredCoreVersion}}<p>WordPress {{.}}</p>{{end}}
-{{with .PluginVersions}}<p>Plugins</p><ul>{{range .}}<li>{{.Name}} · {{if .Version}}Staging {{.Version}} · {{end}}Package {{.RegisteredVersion}}</li>{{end}}</ul>{{end}}
-{{with .ThemeVersions}}<p>Themes</p><ul>{{range .}}{{$theme := .}}<li>{{.Name}} · {{if .Version}}Staging {{.Version}} · {{end}}Package {{.RegisteredVersion}}{{with .ParentTheme}} · Declared parent {{.}}{{with $theme.ParentVersion}} {{.}}{{end}}{{end}}</li>{{end}}</ul>{{end}}
+{{with .PluginVersions}}<p>Plugins</p><ul>{{range .}}<li>{{.Name}}{{with .Version}} · Staging {{.}}{{end}}{{with .RegisteredVersion}} · Registered package {{.}}{{end}}{{with .PublicOfferVersion}} · WordPress.org offer {{.}}{{end}}</li>{{end}}</ul>{{end}}
+{{with .ThemeVersions}}<p>Themes</p><ul>{{range .}}{{$theme := .}}<li>{{.Name}}{{with .Version}} · Staging {{.}}{{end}}{{with .RegisteredVersion}} · Registered package {{.}}{{end}}{{with .PublicOfferVersion}} · WordPress.org offer {{.}}{{end}}{{with .ParentTheme}} · Declared parent {{.}}{{with $theme.ParentVersion}} {{.}}{{end}}{{end}}</li>{{end}}</ul>{{end}}
 </details></dd>
 {{end}}
 {{with .UnavailablePackageChecks}}<dt>Package registration checks unavailable</dt><dd>{{range $index, $kind := .}}{{if $index}}, {{end}}{{$kind}}{{end}}</dd>{{end}}

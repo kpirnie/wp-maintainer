@@ -187,6 +187,10 @@ The check runs `wp --skip-packages cli version` and `wp --skip-packages cli cmd-
 
 Set `WPM_WORDPRESS_ORG_CORE_OFFERS=1` on the primary application to show the public WordPress.org English (US) core upgrade offer in staging inspection history and in newly saved updates audits. The request sends the installed core version and fixed `en_US` locale. The observation is independent of registered packages and has no effect on booking, preparation, or approval. Site-specific compatibility and other release channels require separate checks.
 
+## Observe public plugin and theme offers
+
+Set `WPM_WORDPRESS_ORG_COMPONENT_OFFERS=1` on the primary application to observe public WordPress.org update offers in staging inspection history and newly saved updates audits. The primary application sends up to 100 eligible plugin file identifiers and 100 theme directory identifiers, their declared versions, and the fixed `en_US` locale. It skips components with a declared Update URI. A missing offer can reflect a private package, a skipped component, or an unavailable check. Offers do not select or download packages.
+
 ## Prepare a WordPress core update
 
 The managed-file updater can apply an operator-pinned WordPress ZIP to a disposable checkout. It verifies the archive SHA-256 and expected core version, checks required WordPress files, and bounds extraction. Core updates preserve plugins, themes, uploads, and site configuration. To enable broker preparation, register a core_package with path, sha256, and version for the site. The broker applies it to the saved staging commit in a disposable checkout and saves a separate incremental core bundle. Site managers can queue Prepare core update to run preflight and prepare the production, staging, and core bundles in order. The worker persists the selected version and SHA-256 before applying the package, and site history shows the saved core bundle result.
