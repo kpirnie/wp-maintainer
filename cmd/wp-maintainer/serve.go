@@ -85,7 +85,7 @@ func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot, broke
 	var dispatcher *workflow.Dispatcher
 	stages := make(map[string]workflow.StageExecutor)
 	if execution != nil {
-		inspection := wordpress.InspectionExecutor(inspections, execution, sitesRoot)
+		inspection := wordpress.InspectionExecutor(inspections, execution, sitesRoot, os.Getenv("WPM_WORDPRESS_ORG_CORE_OFFERS") == "1")
 		stages[workflow.StagingInspection] = inspection
 		stages[workflow.MaintenancePreflight] = inspection
 		stages[workflow.PrepareProductionSync] = wordpress.ProductionPreparationExecutor(inspections, execution)

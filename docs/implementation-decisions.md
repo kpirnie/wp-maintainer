@@ -183,6 +183,10 @@ A site registry entry can specify `wp_cli_image` as a locally available Podman i
 
 The check runs `wp --skip-packages cli version` and `wp --skip-packages cli cmd-dump` in isolated containers with networking disabled and no site mounts. Readiness requires the core update check and plugin and theme list commands. Staging inspection records the version or the failure if the registered image cannot run. Update discovery and database readiness require separate checks.
 
+## Observe public WordPress core offers
+
+Set `WPM_WORDPRESS_ORG_CORE_OFFERS=1` on the primary application to show the public WordPress.org English (US) core upgrade offer in staging inspection history. The request sends the installed core version and fixed `en_US` locale. The observation is independent of registered packages and has no effect on booking, preparation, or approval. Site-specific compatibility and other release channels require separate checks.
+
 ## Prepare a WordPress core update
 
 The managed-file updater can apply an operator-pinned WordPress ZIP to a disposable checkout. It verifies the archive SHA-256 and expected core version, checks required WordPress files, and bounds extraction. Core updates preserve plugins, themes, uploads, and site configuration. To enable broker preparation, register a core_package with path, sha256, and version for the site. The broker applies it to the saved staging commit in a disposable checkout and saves a separate incremental core bundle. Site managers can queue Prepare core update to run preflight and prepare the production, staging, and core bundles in order. The worker persists the selected version and SHA-256 before applying the package, and site history shows the saved core bundle result.
