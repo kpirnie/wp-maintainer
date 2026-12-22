@@ -24,6 +24,9 @@ import (
 
 const maxUpdateArchive = 256 << 20
 
+// ErrUpdateArchiveMissing indicates that the source package could not be found.
+var ErrUpdateArchiveMissing = errors.New("registered update archive is missing from the broker host")
+
 // ErrUpdateArchiveChecksum indicates that the archive bytes do not match the pinned checksum.
 var ErrUpdateArchiveChecksum = errors.New("WordPress package checksum mismatch")
 
@@ -89,6 +92,9 @@ func ApplyCorePackage(ctx context.Context, archive, digest, version, checkout, s
 
 func copyUpdateArchive(ctx context.Context, source, target, digest string) error {
 	input, err := os.OpenFile(source, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if errors.Is(err, os.ErrNotExist) {
+		return ErrUpdateArchiveMissing
+	}
 	if err != nil {
 		return err
 	}

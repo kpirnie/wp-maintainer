@@ -107,7 +107,7 @@ func validateCorePackage(pkg CorePackage) error {
 	}
 	info, err := os.Lstat(pkg.Path)
 	if errors.Is(err, os.ErrNotExist) {
-		return ErrUpdateArchiveMissing
+		return managedfiles.ErrUpdateArchiveMissing
 	}
 	if err != nil || !info.Mode().IsRegular() {
 		return errors.New("core package archive must be a regular file")

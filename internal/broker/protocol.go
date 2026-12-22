@@ -628,7 +628,7 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 
 func writePackagePreparationIssue(w http.ResponseWriter, err error) bool {
 	switch {
-	case errors.Is(err, ErrUpdateArchiveMissing):
+	case errors.Is(err, managedfiles.ErrUpdateArchiveMissing):
 		http.Error(w, "A registered update archive is missing from the broker host", http.StatusGone)
 	case errors.Is(err, managedfiles.ErrUpdateArchiveChecksum):
 		http.Error(w, "The update archive does not match its pinned checksum", http.StatusUnprocessableEntity)

@@ -95,7 +95,7 @@ func validateComponentArchives(site Site) error {
 		}
 		info, err := os.Lstat(pkg.Path)
 		if errors.Is(err, os.ErrNotExist) {
-			return ErrUpdateArchiveMissing
+			return managedfiles.ErrUpdateArchiveMissing
 		}
 		if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > remaining {
 			return errors.New("component archives must be regular files within the combined size limit")
