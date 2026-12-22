@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -55,34 +56,77 @@ func (e Engine) checkWPCLI(ctx context.Context, image string) (WPCLIReadiness, e
 
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
+	versionOutput, err := e.runWPCLIProbe(ctx, image, 1024, "version")
+	if err != nil {
+		return WPCLIReadiness{}, err
+	}
+	version := wpCLIVersion.FindStringSubmatch(strings.TrimSpace(string(versionOutput)))
+	if len(version) == 0 || len(version[1]) > 64 {
+		return WPCLIReadiness{}, errors.New("unexpected WP-CLI version output")
+	}
+
+	dump, err := e.runWPCLIProbe(ctx, image, 1024*1024, "cmd-dump")
+	if err != nil {
+		return WPCLIReadiness{}, err
+	}
+	if err := checkWPCLICommands(dump); err != nil {
+		return WPCLIReadiness{}, err
+	}
+	return WPCLIReadiness{State: "ready", Version: version[1]}, nil
+}
+
+func (e Engine) runWPCLIProbe(ctx context.Context, image string, outputLimit int, command string) ([]byte, error) {
 	var suffix [12]byte
 	if _, err := rand.Read(suffix[:]); err != nil {
-		return WPCLIReadiness{}, err
+		return nil, err
 	}
 	name := e.prefix() + hex.EncodeToString(suffix[:])
 	uid := strconv.Itoa(os.Geteuid())
 	gid := strconv.Itoa(os.Getegid())
-	out := cappedBuffer{limit: 1024}
+	out := cappedBuffer{limit: outputLimit}
 	cmd := exec.CommandContext(ctx, e.Binary, "run", "--rm", "--name", name,
 		"--label", "io.podnest.wp-maintainer.broker="+e.Owner,
 		"--pull=never", "--network=none", "--read-only", "--image-volume=ignore", "--cap-drop=ALL",
 		"--security-opt=no-new-privileges", "--pids-limit=32", "--memory=128m", "--cpus=0.50",
 		"--userns=keep-id", "--user", uid+":"+gid, "--workdir", "/",
 		"--env", "HOME=/tmp", "--env", "WP_CLI_CONFIG_PATH=/dev/null",
-		"--entrypoint", "wp", image, "--skip-packages", "cli", "version")
+		"--entrypoint", "wp", image, "--skip-packages", "cli", command)
 	cmd.Stdout, cmd.Stderr = &out, io.Discard
 	cmd.WaitDelay = 2 * time.Second
 	if err := cmd.Run(); err != nil {
 		clean, stop := context.WithTimeout(context.Background(), 10*time.Second)
 		defer stop()
 		if cleanupErr := e.remove(clean, name); cleanupErr != nil {
-			return WPCLIReadiness{}, fmt.Errorf("cleanup WP-CLI workload %s: %w", name, cleanupErr)
+			return nil, fmt.Errorf("cleanup WP-CLI workload %s: %w", name, cleanupErr)
 		}
-		return WPCLIReadiness{}, fmt.Errorf("WP-CLI workload failed: %w", err)
+		return nil, fmt.Errorf("WP-CLI workload failed: %w", err)
 	}
-	version := wpCLIVersion.FindStringSubmatch(strings.TrimSpace(out.data.String()))
-	if out.overflow || len(version) == 0 || len(version[1]) > 64 {
-		return WPCLIReadiness{}, errors.New("unexpected WP-CLI version output")
+	if out.overflow {
+		return nil, errors.New("WP-CLI workload exceeded its output limit")
 	}
-	return WPCLIReadiness{State: "ready", Version: version[1]}, nil
+	return out.data.Bytes(), nil
+}
+
+type wpCLICommand struct {
+	Name        string         `json:"name"`
+	Subcommands []wpCLICommand `json:"subcommands"`
+}
+
+func checkWPCLICommands(data []byte) error {
+	var root wpCLICommand
+	if err := json.Unmarshal(data, &root); err != nil || root.Name != "wp" {
+		return errors.New("unexpected WP-CLI command inventory")
+	}
+	commands := make(map[string]bool)
+	for _, group := range root.Subcommands {
+		for _, command := range group.Subcommands {
+			commands[group.Name+" "+command.Name] = true
+		}
+	}
+	for _, required := range []string{"core check-update", "plugin list", "theme list"} {
+		if !commands[required] {
+			return fmt.Errorf("WP-CLI image lacks the %q command", required)
+		}
+	}
+	return nil
 }
