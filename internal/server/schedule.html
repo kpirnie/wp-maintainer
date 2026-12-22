@@ -587,6 +587,9 @@
 {{if eq .WPCLIState "ready"}}<dt>WP-CLI runtime</dt><dd>{{.WPCLIVersion}}</dd>
 {{else if eq .WPCLIState "image_missing"}}<dt>WP-CLI runtime</dt><dd>The pinned image is missing from the broker's local Podman storage.</dd>
 {{else if eq .WPCLIState "unavailable"}}<dt>WP-CLI runtime</dt><dd>The broker could not verify the registered runtime.</dd>{{end}}
+{{if eq .StagingDatabaseState "verified"}}<dt>Staging database identity</dt><dd>WordPress home and site URLs matched the registration.</dd>
+{{else if eq .StagingDatabaseState "identity_mismatch"}}<dt>Staging database identity</dt><dd>The saved WordPress home or site URL differs from the broker registration.</dd>
+{{else if eq .StagingDatabaseState "unavailable"}}<dt>Staging database identity</dt><dd>The broker could not verify the registered database.</dd>{{end}}
 {{if or .RegisteredCoreVersion .PluginVersions .ThemeVersions}}
 <dt>Package versions observed</dt><dd><details><summary>Registrations and public offers matched to staging inventory</summary>
 {{with .RegisteredCoreVersion}}<p>WordPress {{.}}</p>{{end}}

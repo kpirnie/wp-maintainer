@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -32,6 +33,18 @@ type StagingDatabase struct {
 	TablePrefix  string `json:"table_prefix"`
 	HomeURL      string `json:"home_url"`
 	SiteURL      string `json:"site_url"`
+}
+
+// StagingDatabaseState reports the saved WordPress identity at the site's registered staging database.
+func (c *Client) StagingDatabaseState(ctx context.Context, siteID int64, workspace string) (string, error) {
+	var result struct {
+		State string `json:"state"`
+	}
+	err := c.call(ctx, stagingDatabaseRoute, request{SiteID: siteID, Path: workspace}, &result)
+	if err == responseStatusError(http.StatusNotFound) {
+		return "", nil
+	}
+	return result.State, err
 }
 
 func (d StagingDatabase) validate(site Site, artifacts string) error {
