@@ -30,16 +30,17 @@ const gitRoute = "/v1/git/preflight"
 
 // Site binds an application site and path to a dedicated host checkout.
 type Site struct {
-	Health          map[string]HealthEndpoint `json:"health_endpoints,omitempty"`
-	Components      []ComponentArchive        `json:"component_packages,omitempty"`
-	Core            *CorePackage              `json:"core_package,omitempty"`
-	ID              int64                     `json:"id"`
-	Application     string                    `json:"application_path"`
-	Host            string                    `json:"host_path"`
-	Source          string                    `json:"source_path,omitempty"`
-	WPCLIImage      string                    `json:"wp_cli_image,omitempty"`
-	StagingDatabase *StagingDatabase          `json:"staging_database,omitempty"`
-	Remote          *Remote                   `json:"remote,omitempty"`
+	Health             map[string]HealthEndpoint `json:"health_endpoints,omitempty"`
+	Components         []ComponentArchive        `json:"component_packages,omitempty"`
+	Core               *CorePackage              `json:"core_package,omitempty"`
+	ID                 int64                     `json:"id"`
+	Application        string                    `json:"application_path"`
+	Host               string                    `json:"host_path"`
+	Source             string                    `json:"source_path,omitempty"`
+	WPCLIImage         string                    `json:"wp_cli_image,omitempty"`
+	StagingDatabase    *WordPressDatabase        `json:"staging_database,omitempty"`
+	ProductionDatabase *WordPressDatabase        `json:"production_database,omitempty"`
+	Remote             *Remote                   `json:"remote,omitempty"`
 }
 
 type request struct {
@@ -90,9 +91,25 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		if site.WPCLIImage != "" && (len(site.WPCLIImage) > 255 || !wpCLIImage.MatchString(site.WPCLIImage)) {
 			return nil, fmt.Errorf("WP-CLI image for site %d must be pinned by SHA-256 digest", site.ID)
 		}
-		if site.StagingDatabase != nil {
-			if err := site.StagingDatabase.validate(site, engine.SyncArtifacts); err != nil {
-				return nil, fmt.Errorf("validate staging database for site %d: %w", site.ID, err)
+		for _, registration := range []struct {
+			scope    string
+			database *WordPressDatabase
+		}{{"staging", site.StagingDatabase}, {"production", site.ProductionDatabase}} {
+			if registration.database != nil {
+				if err := registration.database.validate(site, engine.SyncArtifacts); err != nil {
+					return nil, fmt.Errorf("validate %s database for site %d: %w", registration.scope, site.ID, err)
+				}
+			}
+		}
+		if staging, production := site.StagingDatabase, site.ProductionDatabase; staging != nil {
+			if health, ok := site.Health["production"]; ok &&
+				(sameDatabaseURL(staging.HomeURL, health.URL) || sameDatabaseURL(staging.SiteURL, health.URL)) {
+				return nil, errors.New("staging database URLs overlap the registered production health URL")
+			}
+			if production != nil && (staging.PasswordFile == production.PasswordFile ||
+				(staging.Socket == production.Socket && (strings.EqualFold(staging.Name, production.Name) || staging.User == production.User)) ||
+				sameDatabaseURL(staging.HomeURL, production.HomeURL) || sameDatabaseURL(staging.SiteURL, production.SiteURL)) {
+				return nil, errors.New("production and staging databases require distinct identities and credentials")
 			}
 		}
 		if err := validateComponentArchives(site); err != nil {
@@ -268,24 +285,30 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		}
 		writeBrokerJSON(w, result)
 	})
-	handle(stagingDatabaseRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
-		var input request
-		if err := decode(bytes.NewReader(data), &input); err != nil {
-			http.Error(w, "Invalid staging database request", http.StatusBadRequest)
-			return
-		}
-		site, ok := siteFor(w, input)
-		if !ok {
-			return
-		}
-		state, err := engine.checkStagingDatabase(r.Context(), site)
-		if err != nil {
-			log.Printf("broker staging database check for site %d: %v", site.ID, err)
-			http.Error(w, "Staging database check failed", http.StatusBadGateway)
-			return
-		}
-		writeBrokerJSON(w, map[string]string{"state": state})
-	})
+	for _, route := range []string{stagingDatabaseRoute, productionDatabaseRoute} {
+		handle(route, func(w http.ResponseWriter, r *http.Request, data []byte) {
+			var input request
+			if err := decode(bytes.NewReader(data), &input); err != nil {
+				http.Error(w, "Invalid database identity request", http.StatusBadRequest)
+				return
+			}
+			site, ok := siteFor(w, input)
+			if !ok {
+				return
+			}
+			database := site.StagingDatabase
+			if route == productionDatabaseRoute {
+				database = site.ProductionDatabase
+			}
+			state, err := engine.checkDatabaseIdentity(r.Context(), site.WPCLIImage, database)
+			if err != nil {
+				log.Printf("broker %s for site %d: %v", route, site.ID, err)
+				http.Error(w, "Database identity check failed", http.StatusBadGateway)
+				return
+			}
+			writeBrokerJSON(w, map[string]string{"state": state})
+		})
+	}
 	handle(wpCLIReadinessRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
 		var input request
 		if err := decode(bytes.NewReader(data), &input); err != nil {
