@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"regexp"
@@ -24,28 +25,39 @@ const wpCLIReadinessRoute = "/v1/wordpress/cli-ready"
 var wpCLIImage = regexp.MustCompile(`^[a-z0-9][a-z0-9./:_-]*@sha256:[a-f0-9]{64}$`)
 var wpCLIVersion = regexp.MustCompile(`^WP-CLI ([0-9]+[.][0-9]+[.][0-9]+(?:[-+][a-zA-Z0-9.+-]+)?)$`)
 
-type wpCLIReadiness struct {
+// WPCLIReadiness describes whether the local broker can run WP-CLI.
+type WPCLIReadiness struct {
 	State   string `json:"state"`
 	Version string `json:"version,omitempty"`
 }
 
-func (e Engine) checkWPCLI(ctx context.Context, image string) (wpCLIReadiness, error) {
+// WordPressCLI checks the site's registered WP-CLI image without opening WordPress.
+func (c *Client) WordPressCLI(ctx context.Context, siteID int64, workspace string) (WPCLIReadiness, error) {
+	var result WPCLIReadiness
+	err := c.call(ctx, wpCLIReadinessRoute, request{SiteID: siteID, Path: workspace}, &result)
+	if err == responseStatusError(http.StatusNotFound) {
+		return WPCLIReadiness{}, nil
+	}
+	return result, err
+}
+
+func (e Engine) checkWPCLI(ctx context.Context, image string) (WPCLIReadiness, error) {
 	if image == "" {
-		return wpCLIReadiness{State: "not_configured"}, nil
+		return WPCLIReadiness{State: "not_configured"}, nil
 	}
 	ready, err := e.imageReady(ctx, image)
 	if err != nil {
-		return wpCLIReadiness{}, err
+		return WPCLIReadiness{}, err
 	}
 	if !ready {
-		return wpCLIReadiness{State: "image_missing"}, nil
+		return WPCLIReadiness{State: "image_missing"}, nil
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	var suffix [12]byte
 	if _, err := rand.Read(suffix[:]); err != nil {
-		return wpCLIReadiness{}, err
+		return WPCLIReadiness{}, err
 	}
 	name := e.prefix() + hex.EncodeToString(suffix[:])
 	uid := strconv.Itoa(os.Geteuid())
@@ -64,13 +76,13 @@ func (e Engine) checkWPCLI(ctx context.Context, image string) (wpCLIReadiness, e
 		clean, stop := context.WithTimeout(context.Background(), 10*time.Second)
 		defer stop()
 		if cleanupErr := e.remove(clean, name); cleanupErr != nil {
-			return wpCLIReadiness{}, fmt.Errorf("cleanup WP-CLI workload %s: %w", name, cleanupErr)
+			return WPCLIReadiness{}, fmt.Errorf("cleanup WP-CLI workload %s: %w", name, cleanupErr)
 		}
-		return wpCLIReadiness{}, fmt.Errorf("WP-CLI workload failed: %w", err)
+		return WPCLIReadiness{}, fmt.Errorf("WP-CLI workload failed: %w", err)
 	}
 	version := wpCLIVersion.FindStringSubmatch(strings.TrimSpace(out.data.String()))
-	if out.overflow || len(version) == 0 {
-		return wpCLIReadiness{}, errors.New("unexpected WP-CLI version output")
+	if out.overflow || len(version) == 0 || len(version[1]) > 64 {
+		return WPCLIReadiness{}, errors.New("unexpected WP-CLI version output")
 	}
-	return wpCLIReadiness{State: "ready", Version: version[1]}, nil
+	return WPCLIReadiness{State: "ready", Version: version[1]}, nil
 }

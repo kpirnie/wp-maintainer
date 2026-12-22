@@ -59,6 +59,12 @@ func InspectionExecutor(queue *workflow.Queue, execution *broker.Client, siteRoo
 			}
 			if result.CoreVersion != "" {
 				observeRegisteredPackages(stageCtx, execution, attempt, &result)
+				cli, err := execution.WordPressCLI(stageCtx, attempt.SiteID, attempt.Workspace)
+				if err != nil {
+					result.WPCLIState = "unavailable"
+				} else {
+					result.WPCLIState, result.WPCLIVersion = cli.State, cli.Version
+				}
 			}
 			if ctx.Err() != nil {
 				return workflow.Unknown

@@ -35,6 +35,7 @@ type Inspection struct {
 	RemoteState                                            string
 	ProductionRef, StagingRef, ProductionHead, StagingHead string
 	CoreVersion, RegisteredCoreVersion                     string
+	WPCLIState, WPCLIVersion                               string
 	Plugins, Themes                                        int
 	PluginVersions, ThemeVersions                          []InstalledVersion
 	UnmatchedPackages                                      []AuditPackage
@@ -321,15 +322,15 @@ func (q *Queue) SaveInspection(ctx context.Context, attemptID int64, value Inspe
 			remote_state, production_ref, staging_ref, production_head, staging_head, staging_relation,
 			updates_branch, local_updates, remote_updates, preflight_blocked, git_operation_pending,
 			comparison_state, files_added, files_modified, files_removed, files_replaced, file_paths, file_report,
-			compared_staging_core, compared_production_core, plugin_versions, theme_versions, registered_core_version, git_image_missing, unmatched_packages, unavailable_package_checks
+			compared_staging_core, compared_production_core, plugin_versions, theme_versions, registered_core_version, git_image_missing, unmatched_packages, unavailable_package_checks, wp_cli_state, wp_cli_version
 		)
-		SELECT a.id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+		SELECT a.id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
 		FROM run_attempts a JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
 		WHERE a.id = ? AND a.status = 'running' AND s.name IN (?, ?)`,
 		value.CoreVersion, value.Plugins, value.Themes, value.Head, value.Branch, value.Dirty, value.Detached,
 		value.Unborn, value.Upstream, value.Ahead, value.Behind, value.HasCounts, value.Failure, value.RemoteState, value.ProductionRef, value.StagingRef, value.ProductionHead, value.StagingHead, value.StagingRelation, value.UpdatesBranch, value.LocalUpdates, value.RemoteUpdates, value.BlocksMaintenance(), value.OperationPending,
 		value.ComparisonState, value.FilesAdded, value.FilesModified, value.FilesRemoved, value.FilesReplaced, string(paths), []byte(value.FileReport),
-		value.ComparedStagingCore, value.ComparedProductionCore, plugins, themes, value.RegisteredCoreVersion, value.GitImageMissing, string(unmatched), string(unavailable), attemptID, StagingInspection, MaintenancePreflight)
+		value.ComparedStagingCore, value.ComparedProductionCore, plugins, themes, value.RegisteredCoreVersion, value.GitImageMissing, string(unmatched), string(unavailable), value.WPCLIState, value.WPCLIVersion, attemptID, StagingInspection, MaintenancePreflight)
 	if err != nil {
 		return err
 	}
@@ -553,7 +554,7 @@ func readInspection(ctx context.Context, tx *sql.Tx, attempt int64) (*Inspection
 			remote_state,production_ref,staging_ref,production_head,staging_head,staging_relation,
 			updates_branch,local_updates,remote_updates,git_operation_pending,
 			comparison_state,files_added,files_modified,files_removed,files_replaced,file_paths,file_report IS NOT NULL,
-			compared_staging_core,compared_production_core,registered_core_version,git_image_missing,unmatched_packages,unavailable_package_checks,
+			compared_staging_core,compared_production_core,registered_core_version,git_image_missing,unmatched_packages,unavailable_package_checks,wp_cli_state,wp_cli_version,
 			(SELECT json_group_array(json(value)) FROM json_each(plugin_versions)
 				WHERE json_extract(value, '$.registered_version') <> ''),
 			(SELECT json_group_array(json(value)) FROM json_each(theme_versions)
@@ -563,7 +564,7 @@ func readInspection(ctx context.Context, tx *sql.Tx, attempt int64) (*Inspection
 			&i.Unborn, &i.Upstream, &i.Ahead, &i.Behind, &i.HasCounts, &i.Failure,
 			&i.RemoteState, &i.ProductionRef, &i.StagingRef, &i.ProductionHead, &i.StagingHead, &i.StagingRelation, &i.UpdatesBranch, &i.LocalUpdates, &i.RemoteUpdates, &i.OperationPending,
 			&i.ComparisonState, &i.FilesAdded, &i.FilesModified, &i.FilesRemoved, &i.FilesReplaced, &paths, &i.HasFileReport,
-			&i.ComparedStagingCore, &i.ComparedProductionCore, &i.RegisteredCoreVersion, &i.GitImageMissing, &unmatched, &unavailable, &registeredPlugins, &registeredThemes)
+			&i.ComparedStagingCore, &i.ComparedProductionCore, &i.RegisteredCoreVersion, &i.GitImageMissing, &unmatched, &unavailable, &i.WPCLIState, &i.WPCLIVersion, &registeredPlugins, &registeredThemes)
 	if err != nil {
 		return nil, err
 	}
