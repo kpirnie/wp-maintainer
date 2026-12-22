@@ -288,6 +288,9 @@ func writePlainAudit(body *bytes.Buffer, audit workflow.AuditReport) {
 	if audit.RegisteredCoreVersion != "" {
 		fmt.Fprintf(body, "Registered WordPress package: %s\n", audit.RegisteredCoreVersion)
 	}
+	if offer := audit.PublicCoreOffer(); offer != "" {
+		fmt.Fprintf(body, "Public WordPress.org core offer (en_US): %s\n", offer)
+	}
 	if audit.ScheduledDate != "" {
 		fmt.Fprintf(body, "Scheduled maintenance date: %s\n", audit.ScheduledDate)
 	}
