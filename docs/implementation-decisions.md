@@ -203,6 +203,8 @@ Broker clients can supply a unique 48-character lowercase hexadecimal `key` to t
 
 Site managers can use **Prepare staging database candidate** in **Run site checks** to queue preflight and candidate preparation. The worker reserves a receipt key before requesting the copy, so queued copies require the broker’s protected sync artifact directory. On restart, the worker uses saved history or a completed broker receipt to reconcile interrupted attempts. An attempt interrupted without a recorded result stays paused for reconciliation to avoid repeating a copy with an unknown outcome.
 
+Set `database_cutover` with `previous_schema`, `user`, and `password_file` to enable cutover planning on the staging socket. The previous schema must already exist and be empty. The authenticated `POST /v1/wordpress/database-cutover-plan` endpoint requires a completed candidate receipt key. It checks for MariaDB 10.6.1 or newer, visible compatible tables, and schema-wide SELECT access for the cutover account. This endpoint does not rename tables.
+
 ## Observe public WordPress core offers
 
 Set `WPM_WORDPRESS_ORG_CORE_OFFERS=1` on the primary application to show the public WordPress.org English (US) core upgrade offer in staging inspection history and in newly saved updates audits. The request sends the installed core version and fixed `en_US` locale. The observation is independent of registered packages and has no effect on booking, preparation, or approval. Site-specific compatibility and other release channels require separate checks.

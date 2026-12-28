@@ -42,6 +42,7 @@ type Site struct {
 	StagingDatabase          *WordPressDatabase        `json:"staging_database,omitempty"`
 	ProductionDatabase       *WordPressDatabase        `json:"production_database,omitempty"`
 	DatabaseRefreshCandidate *DatabaseRefreshCandidate `json:"database_refresh_candidate,omitempty"`
+	DatabaseCutover          *DatabaseCutover          `json:"database_cutover,omitempty"`
 	Remote                   *Remote                   `json:"remote,omitempty"`
 }
 
@@ -117,6 +118,11 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		if site.DatabaseRefreshCandidate != nil {
 			if _, err := site.DatabaseRefreshCandidate.database(site, engine.SyncArtifacts); err != nil {
 				return nil, fmt.Errorf("validate database refresh candidate for site %d: %w", site.ID, err)
+			}
+		}
+		if site.DatabaseCutover != nil {
+			if _, err := site.DatabaseCutover.database(site, engine.SyncArtifacts); err != nil {
+				return nil, fmt.Errorf("validate database cutover for site %d: %w", site.ID, err)
 			}
 		}
 		if err := validateComponentArchives(site); err != nil {
@@ -348,6 +354,24 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 			}
 		}
 		writeBrokerJSON(w, result)
+	})
+	handle(databaseCutoverPlanRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
+		var input databaseCopyRequest
+		if err := decode(bytes.NewReader(data), &input); err != nil || !syncKey.MatchString(input.Key) {
+			http.Error(w, "Invalid database cutover plan request", http.StatusBadRequest)
+			return
+		}
+		site, ok := siteFor(w, input.request)
+		if !ok {
+			return
+		}
+		plan, err := engine.planDatabaseCutover(r.Context(), site, input.Key)
+		if err != nil {
+			log.Printf("broker database cutover plan for site %d: %v", site.ID, err)
+			http.Error(w, "Database cutover plan failed", http.StatusBadGateway)
+			return
+		}
+		writeBrokerJSON(w, plan)
 	})
 	handle(databaseRefreshVerifyRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
 		var input databaseCopyRequest
