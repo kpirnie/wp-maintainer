@@ -197,6 +197,8 @@ A site may register a separate `database_refresh_candidate` with `name`, `user`,
 
 Use the authenticated `POST /v1/wordpress/database-export-check` endpoint to exercise a source export on demand. The plan must pass first. The pinned image must provide `mariadb-dump` compatible with the source server. The command uses a single-transaction read through the production socket. It discards the SQL and returns only the byte count, or a limit outcome above 256 MiB. Avoid concurrent schema changes during the check. No staging database writes occur.
 
+The authenticated `POST /v1/wordpress/database-refresh-copy` endpoint streams the source into the empty candidate using separate networkless source and staging workloads. The pinned image must provide compatible `mariadb-dump` and `mariadb` clients. Give the candidate account schema-scoped SELECT, CREATE, and INSERT permissions for the copy, with no access to the active staging schema. The broker checks the candidate table count and copied source URLs before reporting `candidate_copied`. It does not switch the active database or rewrite URLs. If the copy fails partway, leave the partial candidate isolated and provision a fresh empty candidate before retrying.
+
 ## Observe public WordPress core offers
 
 Set `WPM_WORDPRESS_ORG_CORE_OFFERS=1` on the primary application to show the public WordPress.org English (US) core upgrade offer in staging inspection history and in newly saved updates audits. The request sends the installed core version and fixed `en_US` locale. The observation is independent of registered packages and has no effect on booking, preparation, or approval. Site-specific compatibility and other release channels require separate checks.

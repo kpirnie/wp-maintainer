@@ -57,16 +57,19 @@ func (e Engine) checkDatabaseExport(ctx context.Context, site Site) (databaseExp
 	return result, nil
 }
 
-const databaseExportCheckScript = `
+const databaseDumpScript = `
 [$database, $username, $secret, $limit] = json_decode(stream_get_contents(STDIN), true, 4, JSON_THROW_ON_ERROR);
 $args = ["mariadb-dump", "--no-defaults", "--protocol=socket", "--socket=/wordpress-db.sock",
     "--user=" . $username, "--single-transaction", "--quick", "--skip-lock-tables", "--skip-add-locks",
-    "--skip-triggers", "--skip-routines", "--skip-events", "--skip-add-drop-table", "--hex-blob", "--", $database];
+    "--skip-disable-keys", "--skip-triggers", "--skip-routines", "--skip-events", "--skip-add-drop-table", "--hex-blob", "--", $database];
 $child = proc_open($args, [0 => ["file", "/dev/null", "r"], 1 => ["pipe", "w"], 2 => ["file", "/dev/null", "w"]],
     $pipes, null, ["PATH" => getenv("PATH"), "MYSQL_PWD" => base64_decode($secret, true)]);
 if (!is_resource($child)) {
     exit(2);
 }
+`
+
+const databaseExportCheckScript = databaseDumpScript + `
 $count = 0;
 while (!feof($pipes[1])) {
     $data = fread($pipes[1], 65536);

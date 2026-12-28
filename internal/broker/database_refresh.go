@@ -34,6 +34,21 @@ func (c DatabaseRefreshCandidate) database(site Site, artifacts string) (WordPre
 	return database, database.validate(site, artifacts)
 }
 
+func candidateOverlapsSite(candidateSite, other Site) bool {
+	candidate := candidateSite.DatabaseRefreshCandidate
+	if candidate == nil {
+		return false
+	}
+	socket := candidateSite.StagingDatabase.Socket
+	for _, database := range []*WordPressDatabase{other.StagingDatabase, other.ProductionDatabase} {
+		if database != nil && database.Socket == socket && strings.EqualFold(database.Name, candidate.Name) {
+			return true
+		}
+	}
+	return other.DatabaseRefreshCandidate != nil && other.StagingDatabase.Socket == socket &&
+		strings.EqualFold(other.DatabaseRefreshCandidate.Name, candidate.Name)
+}
+
 type databaseRefreshPlan struct {
 	State        string `json:"state"`
 	SourceTables int    `json:"source_tables,omitempty"`

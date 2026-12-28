@@ -20,6 +20,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/kpirnie/wp-maintainer/internal/malwarescanner"
@@ -149,6 +150,9 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 			}
 		}
 		for _, previous := range registered {
+			if candidateOverlapsSite(site, previous) || candidateOverlapsSite(previous, site) {
+				return nil, errors.New("refresh candidate overlaps another site's registered database")
+			}
 			if site.StagingDatabase != nil && previous.StagingDatabase != nil &&
 				site.StagingDatabase.Socket == previous.StagingDatabase.Socket &&
 				strings.EqualFold(site.StagingDatabase.Name, previous.StagingDatabase.Name) {
@@ -287,6 +291,33 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		if err != nil {
 			log.Printf("broker production comparison for site %d: %v", site.ID, err)
 			http.Error(w, "Production comparison failed", http.StatusBadGateway)
+			return
+		}
+		writeBrokerJSON(w, result)
+	})
+	var databaseCopies sync.Map
+	handle(databaseRefreshCopyRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
+		var input request
+		if err := decode(bytes.NewReader(data), &input); err != nil {
+			http.Error(w, "Invalid database refresh copy request", http.StatusBadRequest)
+			return
+		}
+		site, ok := siteFor(w, input)
+		if !ok {
+			return
+		}
+		if site.DatabaseRefreshCandidate != nil {
+			key := site.StagingDatabase.Socket + ":" + strings.ToLower(site.DatabaseRefreshCandidate.Name)
+			if _, busy := databaseCopies.LoadOrStore(key, struct{}{}); busy {
+				http.Error(w, "Database refresh copy is already running", http.StatusConflict)
+				return
+			}
+			defer databaseCopies.Delete(key)
+		}
+		result, err := engine.copyDatabaseCandidate(r.Context(), site)
+		if err != nil {
+			log.Printf("broker database refresh copy for site %d: %v", site.ID, err)
+			http.Error(w, "Database refresh copy failed", http.StatusBadGateway)
 			return
 		}
 		writeBrokerJSON(w, result)

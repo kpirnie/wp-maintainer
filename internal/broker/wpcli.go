@@ -80,14 +80,24 @@ func (e Engine) runWPCLIProbe(ctx context.Context, image string, outputLimit int
 }
 
 func (e Engine) runWordPressRuntime(ctx context.Context, image string, outputLimit int, input io.Reader, options []string, program string, arguments ...string) ([]byte, error) {
+	out := cappedBuffer{limit: outputLimit}
+	if err := e.runWordPressCommand(ctx, image, input, &out, options, program, arguments...); err != nil {
+		return nil, err
+	}
+	if out.overflow {
+		return nil, errors.New("WordPress workload exceeded its output limit")
+	}
+	return out.data.Bytes(), nil
+}
+
+func (e Engine) runWordPressCommand(ctx context.Context, image string, input io.Reader, output io.Writer, options []string, program string, arguments ...string) error {
 	var suffix [12]byte
 	if _, err := rand.Read(suffix[:]); err != nil {
-		return nil, err
+		return err
 	}
 	name := e.prefix() + hex.EncodeToString(suffix[:])
 	uid := strconv.Itoa(os.Geteuid())
 	gid := strconv.Itoa(os.Getegid())
-	out := cappedBuffer{limit: outputLimit}
 	args := []string{"run", "--rm", "--name", name,
 		"--label", "io.podnest.wp-maintainer.broker=" + e.Owner,
 		"--pull=never", "--network=none", "--read-only", "--image-volume=ignore", "--cap-drop=ALL",
@@ -97,20 +107,17 @@ func (e Engine) runWordPressRuntime(ctx context.Context, image string, outputLim
 	args = append(args, options...)
 	args = append(args, "--entrypoint", program, image)
 	cmd := exec.CommandContext(ctx, e.Binary, append(args, arguments...)...)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = input, &out, io.Discard
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = input, output, io.Discard
 	cmd.WaitDelay = 2 * time.Second
 	if err := cmd.Run(); err != nil {
 		clean, stop := context.WithTimeout(context.Background(), 10*time.Second)
 		defer stop()
 		if cleanupErr := e.remove(clean, name); cleanupErr != nil {
-			return nil, fmt.Errorf("cleanup WordPress workload %s: %w", name, cleanupErr)
+			return fmt.Errorf("cleanup WordPress workload %s: %w", name, cleanupErr)
 		}
-		return nil, fmt.Errorf("WordPress workload failed: %w", err)
+		return fmt.Errorf("WordPress workload failed: %w", err)
 	}
-	if out.overflow {
-		return nil, errors.New("WordPress workload exceeded its output limit")
-	}
-	return out.data.Bytes(), nil
+	return nil
 }
 
 type wpCLICommand struct {
