@@ -193,6 +193,8 @@ Register a local source as `production_database` using the same fields and a pro
 
 The authenticated `POST /v1/wordpress/database-refresh-plan` endpoint checks both registrations before a refresh. The initial plan supports single-site schemas with matching table prefixes, separate local database sockets, and up to 1,024 InnoDB tables per schema. The two inspection accounts each need a direct schema-wide SELECT grant so the probe can see every table. The plan verifies the expected WordPress URLs and returns compatible table counts or a blocker. Staging inspection history records the compatibility result after both identities pass. This check performs no export or import.
 
+Use the authenticated `POST /v1/wordpress/database-export-check` endpoint to exercise a source export on demand. The plan must pass first. The pinned image must provide `mariadb-dump` compatible with the source server. The command uses a single-transaction read through the production socket. It discards the SQL and returns only the byte count, or a limit outcome above 256 MiB. Avoid concurrent schema changes during the check. No staging database writes occur.
+
 ## Observe public WordPress core offers
 
 Set `WPM_WORDPRESS_ORG_CORE_OFFERS=1` on the primary application to show the public WordPress.org English (US) core upgrade offer in staging inspection history and in newly saved updates audits. The request sends the installed core version and fixed `en_US` locale. The observation is independent of registered packages and has no effect on booking, preparation, or approval. Site-specific compatibility and other release channels require separate checks.

@@ -285,6 +285,24 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		}
 		writeBrokerJSON(w, result)
 	})
+	handle(databaseExportCheckRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
+		var input request
+		if err := decode(bytes.NewReader(data), &input); err != nil {
+			http.Error(w, "Invalid database export check request", http.StatusBadRequest)
+			return
+		}
+		site, ok := siteFor(w, input)
+		if !ok {
+			return
+		}
+		result, err := engine.checkDatabaseExport(r.Context(), site)
+		if err != nil {
+			log.Printf("broker database export check for site %d: %v", site.ID, err)
+			http.Error(w, "Database export check failed", http.StatusBadGateway)
+			return
+		}
+		writeBrokerJSON(w, result)
+	})
 	handle(databaseRefreshPlanRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
 		var input request
 		if err := decode(bytes.NewReader(data), &input); err != nil {
