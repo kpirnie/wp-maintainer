@@ -925,7 +925,7 @@ func (c *Client) request(ctx context.Context, route string, input any) (*http.Re
 		req.Header.Set(syncGitReadinessHeader, "1")
 	}
 	client := c.http
-	if route == scannerRoute {
+	if route == scannerRoute || route == databaseRefreshCopyRoute {
 		client = c.scanner
 	}
 	response, err := client.Do(req)

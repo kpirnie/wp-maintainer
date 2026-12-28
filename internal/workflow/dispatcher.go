@@ -97,6 +97,11 @@ func (d *Dispatcher) Run(ctx context.Context, stateDir string) error {
 			return fmt.Errorf("recover malware checks: %w", err)
 		}
 	}
+	if _, ok := d.stages[RefreshDatabase]; ok {
+		if err := d.queue.recoverDatabaseCandidates(ctx); err != nil {
+			return fmt.Errorf("recover staging database candidates: %w", err)
+		}
+	}
 	if _, ok := d.stages[PrepareProductionSync]; ok {
 		if err := d.queue.recoverSyncPreparations(ctx); err != nil {
 			return fmt.Errorf("recover production sync preparations: %w", err)

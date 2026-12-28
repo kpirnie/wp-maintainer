@@ -85,6 +85,9 @@ const VerifyUpdates = "verify_updates"
 // MalwareInspection is a standalone, read-only staging filesystem scan.
 const MalwareInspection = "inspect_malware"
 
+// RefreshDatabase prepares an isolated staging database candidate.
+const RefreshDatabase = "refresh_database"
+
 // StagingHealth checks HTTP availability at the saved local staging URL.
 const StagingHealth = "staging_health"
 
@@ -122,7 +125,7 @@ const AssembleUpdates = "assemble_updates"
 const PublishReview = "publish_review"
 
 var stageOrder = [...]string{
-	MaintenancePreflight, PrepareProductionSync, "production_sync", PrepareStagingSync, "stage_files", "refresh_database", StagingHealth,
+	MaintenancePreflight, PrepareProductionSync, "production_sync", PrepareStagingSync, "stage_files", RefreshDatabase, StagingHealth,
 	PreUpdateScan, UpdateCore, UpdateThemes, UpdatePlugins, "migrate_database",
 	"flush_caches", PostUpdateScan, AssembleUpdates, PublishReview, VerifyUpdates, "promote_staging", PublicStagingHealth,
 	"production_pr", "production_deploy", ProductionHealth, "report",

@@ -58,9 +58,11 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 	var err error
 	var reviewRun int64
 	switch r.PostForm.Get("action") {
-	case "start", "preflight", "visual", "malware", "staging-health", "public-staging-health", "production-health":
+	case "start", "preflight", "visual", "malware", "staging-health", "public-staging-health", "production-health", "prepare-database":
 		stage := workflow.StagingInspection
 		switch r.PostForm.Get("action") {
+		case "prepare-database":
+			stage = workflow.RefreshDatabase
 		case "preflight":
 			stage = workflow.MaintenancePreflight
 		case "staging-health":
@@ -89,6 +91,9 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 				err = workflow.ErrConfigurationChanged
 			} else {
 				steps := []workflow.Step{{Name: stage}}
+				if stage == workflow.RefreshDatabase {
+					steps = []workflow.Step{{Name: workflow.MaintenancePreflight}, {Name: stage}}
+				}
 				_, err = s.inspections.Enqueue(r.Context(), actor.ID, workflow.Plan{
 					SiteID: site.ID, Workspace: config.Workspace, ConfigurationRevision: config.Revision,
 					Steps: steps,

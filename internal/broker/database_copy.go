@@ -11,10 +11,21 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"time"
 )
 
 const databaseRefreshCopyRoute = "/v1/wordpress/database-refresh-copy"
+
+// PrepareDatabaseCandidate requests an isolated database copy and URL rewrite.
+func (c *Client) PrepareDatabaseCandidate(ctx context.Context, siteID int64, workspace string) (string, error) {
+	var result databaseExportCheck
+	err := c.call(ctx, databaseRefreshCopyRoute, request{SiteID: siteID, Path: workspace}, &result)
+	if err == responseStatusError(http.StatusNotFound) {
+		return "candidate_not_configured", nil
+	}
+	return result.State, err
+}
 
 func (e Engine) copyDatabaseCandidate(ctx context.Context, site Site) (databaseExportCheck, error) {
 	if site.DatabaseRefreshCandidate == nil {
