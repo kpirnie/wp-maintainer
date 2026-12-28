@@ -593,6 +593,16 @@
 {{if eq .ProductionDatabaseState "verified"}}<dt>Production database identity</dt><dd>WordPress home and site URLs matched the registration.</dd>
 {{else if eq .ProductionDatabaseState "identity_mismatch"}}<dt>Production database identity</dt><dd>The saved WordPress home or site URL differs from the broker registration.</dd>
 {{else if eq .ProductionDatabaseState "unavailable"}}<dt>Production database identity</dt><dd>The broker could not verify the registered database.</dd>{{end}}
+{{with .DatabaseRefreshPlanState}}<dt>Database refresh compatibility</dt><dd>
+{{if eq . "compatible"}}Source and staging passed the read-only compatibility check.
+{{else if eq . "not_configured"}}Source and staging registrations are required.
+{{else if eq . "prefix_mismatch"}}The source and staging table prefixes differ.
+{{else if eq . "shared_server"}}Source and staging share a database socket.
+{{else if eq . "source_identity_mismatch"}}The source database identity changed during preflight.
+{{else if eq . "target_identity_mismatch"}}The staging database identity changed during preflight.
+{{else if eq . "source_layout_unsupported"}}The source schema layout is unsupported.
+{{else if eq . "target_layout_unsupported"}}The staging schema layout is unsupported.
+{{else}}The broker could not check refresh compatibility.{{end}}</dd>{{end}}
 {{if or .RegisteredCoreVersion .PluginVersions .ThemeVersions}}
 <dt>Package versions observed</dt><dd><details><summary>Registrations and public offers matched to staging inventory</summary>
 {{with .RegisteredCoreVersion}}<p>WordPress {{.}}</p>{{end}}

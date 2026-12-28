@@ -17,6 +17,11 @@ type databaseRefreshPlan struct {
 	TargetTables int    `json:"target_tables,omitempty"`
 }
 
+// DatabaseRefreshPlanState reads the broker's compatibility result.
+func (c *Client) DatabaseRefreshPlanState(ctx context.Context, siteID int64, workspace string) (string, error) {
+	return c.databaseState(ctx, databaseRefreshPlanRoute, siteID, workspace)
+}
+
 func (e Engine) planDatabaseRefresh(ctx context.Context, site Site) (databaseRefreshPlan, error) {
 	source, target := site.ProductionDatabase, site.StagingDatabase
 	if source == nil || target == nil {
