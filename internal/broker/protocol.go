@@ -349,6 +349,24 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		}
 		writeBrokerJSON(w, result)
 	})
+	handle(databaseRefreshVerifyRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
+		var input databaseCopyRequest
+		if err := decode(bytes.NewReader(data), &input); err != nil || !syncKey.MatchString(input.Key) {
+			http.Error(w, "Invalid database refresh verification request", http.StatusBadRequest)
+			return
+		}
+		site, ok := siteFor(w, input.request)
+		if !ok {
+			return
+		}
+		result, err := engine.verifyDatabaseCandidate(r.Context(), site, input.Key)
+		if err != nil {
+			log.Printf("broker database refresh verification for site %d: %v", site.ID, err)
+			http.Error(w, "Database candidate could not be verified", http.StatusBadGateway)
+			return
+		}
+		writeBrokerJSON(w, result)
+	})
 	handle(databaseRefreshReceiptRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
 		var input databaseCopyRequest
 		if err := decode(bytes.NewReader(data), &input); err != nil || !syncKey.MatchString(input.Key) {

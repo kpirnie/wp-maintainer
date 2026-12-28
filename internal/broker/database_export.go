@@ -16,8 +16,9 @@ const databaseExportCheckRoute = "/v1/wordpress/database-export-check"
 const databaseExportLimit = 256 << 20
 
 type databaseExportCheck struct {
-	State string `json:"state"`
-	Bytes int64  `json:"bytes,omitempty"`
+	State  string `json:"state"`
+	Bytes  int64  `json:"bytes,omitempty"`
+	Tables int    `json:"tables,omitempty"`
 }
 
 func (e Engine) checkDatabaseExport(ctx context.Context, site Site) (databaseExportCheck, error) {

@@ -108,7 +108,7 @@ func (e Engine) copyDatabaseCandidate(ctx context.Context, site Site) (databaseE
 	if err != nil || verified != "verified" {
 		return databaseExportCheck{}, errors.New("rewritten staging candidate identity could not be verified")
 	}
-	return databaseExportCheck{State: "candidate_prepared", Bytes: stream.bytes}, nil
+	return databaseExportCheck{State: "candidate_prepared", Bytes: stream.bytes, Tables: observed.Tables}, nil
 }
 
 func databaseCopyInput(database WordPressDatabase) ([]byte, error) {

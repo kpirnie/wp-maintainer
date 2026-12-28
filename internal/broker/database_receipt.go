@@ -5,6 +5,7 @@
 package broker
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -16,6 +17,7 @@ import (
 )
 
 const databaseRefreshReceiptRoute = "/v1/wordpress/database-refresh-receipt"
+const databaseRefreshVerifyRoute = "/v1/wordpress/database-refresh-verify"
 
 type databaseCopyRequest struct {
 	request
@@ -47,7 +49,7 @@ func readDatabaseReceipt(path string) (databaseExportCheck, error) {
 	}
 	var receipt databaseExportCheck
 	if err := decode(io.LimitReader(file, 257), &receipt); err != nil ||
-		receipt.State != "candidate_prepared" || receipt.Bytes <= 0 || receipt.Bytes > databaseExportLimit {
+		receipt.State != "candidate_prepared" || receipt.Bytes <= 0 || receipt.Bytes > databaseExportLimit || receipt.Tables < 0 || receipt.Tables > 1024 {
 		return databaseExportCheck{}, errors.New("invalid database refresh receipt")
 	}
 	return receipt, nil
@@ -70,4 +72,34 @@ func saveDatabaseReceipt(path string, result databaseExportCheck) error {
 		return err
 	}
 	return syncPath(filepath.Dir(path))
+}
+
+func (e Engine) verifyDatabaseCandidate(ctx context.Context, site Site, key string) (databaseExportCheck, error) {
+	if site.DatabaseRefreshCandidate == nil {
+		return databaseExportCheck{State: "candidate_not_configured"}, nil
+	}
+	path, err := e.databaseReceiptPath(site, key)
+	if err != nil {
+		return databaseExportCheck{}, err
+	}
+	receipt, err := readDatabaseReceipt(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return databaseExportCheck{State: "receipt_missing"}, nil
+	}
+	if err != nil {
+		return databaseExportCheck{}, err
+	}
+	candidate, err := site.DatabaseRefreshCandidate.database(site, e.SyncArtifacts)
+	if err != nil {
+		return databaseExportCheck{}, err
+	}
+	current, err := e.inspectDatabase(ctx, site.WPCLIImage, &candidate, "inventory")
+	if err != nil {
+		return databaseExportCheck{}, err
+	}
+	if current.Unsupported || current.Tables == 0 || (receipt.Tables != 0 && current.Tables != receipt.Tables) ||
+		!sameDatabaseURL(current.Home, candidate.HomeURL) || !sameDatabaseURL(current.SiteURL, candidate.SiteURL) {
+		return databaseExportCheck{State: "candidate_mismatch"}, nil
+	}
+	return databaseExportCheck{State: "candidate_verified", Tables: current.Tables}, nil
 }
