@@ -189,7 +189,7 @@ The broker can verify the WordPress `home` and `siteurl` values over a local MyS
 
 The authenticated `POST /v1/wordpress/staging-database` broker endpoint takes the registered `site_id` and application `path`. It returns `not_configured`, `identity_mismatch`, or `verified`. Runtime and connection errors return HTTP 502. Staging inspection history records the verification result when the broker supports this check. The container has no network or site mounts. The probe reads the registered options table inside a read-only SQL transaction. The broker check was verified with rootless Podman, the official WordPress CLI PHP 8.3 image, and a disposable MariaDB 11.8 database. It reported an identity mismatch after the fixture’s WordPress home URL changed. Database import and refresh use separate stages.
 
-Register a local source as `production_database` using the same fields and a production read-only account. The authenticated `POST /v1/wordpress/production-database` broker endpoint verifies that source with the same read-only query. When both roles are registered, use separate credentials and WordPress identities. If they share a socket, use different database names and SQL users.
+Register a local source as `production_database` using the same fields and a production read-only account. The authenticated `POST /v1/wordpress/production-database` broker endpoint verifies that source with the same read-only query. Staging inspection history displays source and staging results separately. When both roles are registered, use separate credentials and WordPress identities. If they share a socket, use different database names and SQL users.
 
 ## Observe public WordPress core offers
 

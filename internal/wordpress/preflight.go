@@ -76,6 +76,10 @@ func InspectionExecutor(queue *workflow.Queue, execution *broker.Client, siteRoo
 				if err != nil {
 					result.StagingDatabaseState = "unavailable"
 				}
+				result.ProductionDatabaseState, err = execution.ProductionDatabaseState(stageCtx, attempt.SiteID, attempt.Workspace)
+				if err != nil {
+					result.ProductionDatabaseState = "unavailable"
+				}
 			}
 			if ctx.Err() != nil {
 				return workflow.Unknown

@@ -38,10 +38,19 @@ type WordPressDatabase struct {
 
 // StagingDatabaseState reports the saved WordPress identity at the site's registered staging database.
 func (c *Client) StagingDatabaseState(ctx context.Context, siteID int64, workspace string) (string, error) {
+	return c.databaseState(ctx, stagingDatabaseRoute, siteID, workspace)
+}
+
+// ProductionDatabaseState checks the WordPress identity of the registered production database.
+func (c *Client) ProductionDatabaseState(ctx context.Context, siteID int64, workspace string) (string, error) {
+	return c.databaseState(ctx, productionDatabaseRoute, siteID, workspace)
+}
+
+func (c *Client) databaseState(ctx context.Context, route string, siteID int64, workspace string) (string, error) {
 	var result struct {
 		State string `json:"state"`
 	}
-	err := c.call(ctx, stagingDatabaseRoute, request{SiteID: siteID, Path: workspace}, &result)
+	err := c.call(ctx, route, request{SiteID: siteID, Path: workspace}, &result)
 	if err == responseStatusError(http.StatusNotFound) {
 		return "", nil
 	}
