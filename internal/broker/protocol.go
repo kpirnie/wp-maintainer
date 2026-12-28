@@ -316,6 +316,10 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		}
 		var receiptPath string
 		if input.Key != "" && site.DatabaseRefreshCandidate != nil {
+			if engine.SyncArtifacts == "" {
+				writeBrokerJSON(w, databaseExportCheck{State: "receipts_not_configured"})
+				return
+			}
 			var err error
 			receiptPath, err = engine.databaseReceiptPath(site, input.Key)
 			if err != nil {

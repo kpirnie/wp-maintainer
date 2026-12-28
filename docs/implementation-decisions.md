@@ -201,7 +201,7 @@ The authenticated `POST /v1/wordpress/database-refresh-copy` endpoint streams th
 
 Broker clients can supply a unique 48-character lowercase hexadecimal `key` to the copy endpoint when a protected sync artifact directory is configured. The broker saves only a completed receipt with the byte count. The authenticated `POST /v1/wordpress/database-refresh-receipt` endpoint accepts the same site, path, and key and returns the completed receipt if present.
 
-Site managers can use **Prepare staging database candidate** in **Run site checks** to queue preflight and candidate preparation. The worker records the broker's verified result in run history. On restart, the worker uses saved results to reconcile interrupted attempts. An attempt interrupted without a recorded result stays paused for reconciliation to avoid repeating a copy with an unknown outcome.
+Site managers can use **Prepare staging database candidate** in **Run site checks** to queue preflight and candidate preparation. The worker reserves a receipt key before requesting the copy, so queued copies require the broker’s protected sync artifact directory. On restart, the worker uses saved history or a completed broker receipt to reconcile interrupted attempts. An attempt interrupted without a recorded result stays paused for reconciliation to avoid repeating a copy with an unknown outcome.
 
 ## Observe public WordPress core offers
 

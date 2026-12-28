@@ -16,9 +16,21 @@ import (
 // DatabaseRefreshExecutor prepares the registered candidate without activating it.
 func DatabaseRefreshExecutor(queue *workflow.Queue, execution *broker.Client) workflow.StageExecutor {
 	return workflow.StageExecutor{
-		Demand: resources.Demand{MemoryMiB: 384},
+		Demand:          resources.Demand{MemoryMiB: 384},
+		DatabaseReceipt: execution.DatabaseCandidateReceipt,
 		Execute: func(ctx context.Context, attempt workflow.Attempt) workflow.Outcome {
-			state, err := execution.PrepareDatabaseCandidate(ctx, attempt.SiteID, attempt.Workspace)
+			key, err := queue.ReserveDatabaseCandidate(ctx, attempt.ID)
+			if err != nil {
+				log.Printf("reserve database candidate for site %d: %v", attempt.SiteID, err)
+				return workflow.Unknown
+			}
+			state, err := execution.PrepareDatabaseCandidate(ctx, attempt.SiteID, attempt.Workspace, key)
+			if err != nil && ctx.Err() == nil {
+				found, receiptErr := execution.DatabaseCandidateReceipt(ctx, attempt.SiteID, attempt.Workspace, key)
+				if receiptErr == nil && found {
+					state, err = "candidate_prepared", nil
+				}
+			}
 			if err != nil {
 				log.Printf("prepare database candidate for site %d: %v", attempt.SiteID, err)
 				return workflow.Unknown

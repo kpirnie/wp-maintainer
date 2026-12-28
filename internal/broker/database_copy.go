@@ -18,13 +18,24 @@ import (
 const databaseRefreshCopyRoute = "/v1/wordpress/database-refresh-copy"
 
 // PrepareDatabaseCandidate requests an isolated database copy and URL rewrite.
-func (c *Client) PrepareDatabaseCandidate(ctx context.Context, siteID int64, workspace string) (string, error) {
+func (c *Client) PrepareDatabaseCandidate(ctx context.Context, siteID int64, workspace, key string) (string, error) {
 	var result databaseExportCheck
-	err := c.call(ctx, databaseRefreshCopyRoute, request{SiteID: siteID, Path: workspace}, &result)
+	err := c.call(ctx, databaseRefreshCopyRoute, databaseCopyRequest{request: request{SiteID: siteID, Path: workspace}, Key: key}, &result)
 	if err == responseStatusError(http.StatusNotFound) {
 		return "candidate_not_configured", nil
 	}
 	return result.State, err
+}
+
+// DatabaseCandidateReceipt checks whether a keyed candidate copy finished.
+func (c *Client) DatabaseCandidateReceipt(ctx context.Context, siteID int64, workspace, key string) (bool, error) {
+	var result databaseExportCheck
+	err := c.call(ctx, databaseRefreshReceiptRoute,
+		databaseCopyRequest{request: request{SiteID: siteID, Path: workspace}, Key: key}, &result)
+	if err == responseStatusError(http.StatusNotFound) {
+		return false, nil
+	}
+	return result.State == "candidate_prepared", err
 }
 
 func (e Engine) copyDatabaseCandidate(ctx context.Context, site Site) (databaseExportCheck, error) {

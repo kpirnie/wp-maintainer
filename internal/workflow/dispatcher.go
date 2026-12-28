@@ -20,8 +20,9 @@ import (
 // StageExecutor executes one approved stage and classifies its outcome.
 // Implementations must stop or return Unknown when the context is cancelled.
 type StageExecutor struct {
-	Demand  resources.Demand
-	Execute func(context.Context, Attempt) Outcome
+	Demand          resources.Demand
+	Execute         func(context.Context, Attempt) Outcome
+	DatabaseReceipt databaseReceiptLookup
 }
 
 // Dispatcher runs configured stages from the queue while capacity is available.
@@ -97,8 +98,8 @@ func (d *Dispatcher) Run(ctx context.Context, stateDir string) error {
 			return fmt.Errorf("recover malware checks: %w", err)
 		}
 	}
-	if _, ok := d.stages[RefreshDatabase]; ok {
-		if err := d.queue.recoverDatabaseCandidates(ctx); err != nil {
+	if executor, ok := d.stages[RefreshDatabase]; ok {
+		if err := d.queue.recoverDatabaseCandidates(ctx, executor.DatabaseReceipt); err != nil {
 			return fmt.Errorf("recover staging database candidates: %w", err)
 		}
 	}
