@@ -34,19 +34,28 @@ func (c DatabaseRefreshCandidate) database(site Site, artifacts string) (WordPre
 	return database, database.validate(site, artifacts)
 }
 
-func candidateOverlapsSite(candidateSite, other Site) bool {
-	candidate := candidateSite.DatabaseRefreshCandidate
-	if candidate == nil {
+func refreshSchemaOverlapsSite(candidateSite, other Site) bool {
+	if candidateSite.DatabaseRefreshCandidate == nil {
 		return false
 	}
 	socket := candidateSite.StagingDatabase.Socket
-	for _, database := range []*WordPressDatabase{other.StagingDatabase, other.ProductionDatabase} {
-		if database != nil && database.Socket == socket && strings.EqualFold(database.Name, candidate.Name) {
+	names := []string{candidateSite.DatabaseRefreshCandidate.Name}
+	if candidateSite.DatabaseCutover != nil {
+		names = append(names, candidateSite.DatabaseCutover.PreviousSchema)
+	}
+	for _, name := range names {
+		for _, database := range []*WordPressDatabase{other.StagingDatabase, other.ProductionDatabase} {
+			if database != nil && database.Socket == socket && strings.EqualFold(database.Name, name) {
+				return true
+			}
+		}
+		if other.DatabaseRefreshCandidate != nil && other.StagingDatabase.Socket == socket &&
+			(strings.EqualFold(other.DatabaseRefreshCandidate.Name, name) ||
+				(other.DatabaseCutover != nil && strings.EqualFold(other.DatabaseCutover.PreviousSchema, name))) {
 			return true
 		}
 	}
-	return other.DatabaseRefreshCandidate != nil && other.StagingDatabase.Socket == socket &&
-		strings.EqualFold(other.DatabaseRefreshCandidate.Name, candidate.Name)
+	return false
 }
 
 type databaseRefreshPlan struct {

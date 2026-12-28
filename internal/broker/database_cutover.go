@@ -9,11 +9,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 )
 
 const databaseCutoverPlanRoute = "/v1/wordpress/database-cutover-plan"
+const databaseCutoverRoute = "/v1/wordpress/database-cutover"
 
 // DatabaseCutover registers a dedicated staging account and a schema for the displaced tables.
 type DatabaseCutover struct {
@@ -44,9 +46,11 @@ type databaseCutoverPlan struct {
 	State           string `json:"state"`
 	ActiveTables    int    `json:"active_tables,omitempty"`
 	CandidateTables int    `json:"candidate_tables,omitempty"`
+	PreviousTables  int    `json:"previous_tables,omitempty"`
+	SQLCode         int    `json:"sql_code,omitempty"`
 }
 
-func (e Engine) planDatabaseCutover(ctx context.Context, site Site, key string) (databaseCutoverPlan, error) {
+func (e Engine) databaseCutover(ctx context.Context, site Site, key string, activate bool) (databaseCutoverPlan, error) {
 	if site.DatabaseCutover == nil {
 		return databaseCutoverPlan{State: "cutover_not_configured"}, nil
 	}
@@ -75,7 +79,7 @@ func (e Engine) planDatabaseCutover(ctx context.Context, site Site, key string) 
 	defer clear(password)
 	staging := site.StagingDatabase
 	input, err := json.Marshal([]any{staging.Name, site.DatabaseRefreshCandidate.Name, previous.Name, previous.User,
-		password, staging.TablePrefix, verified.Tables})
+		password, staging.TablePrefix, verified.Tables, activate, staging.HomeURL, staging.SiteURL})
 	if err != nil {
 		return databaseCutoverPlan{}, err
 	}
@@ -91,11 +95,14 @@ func (e Engine) planDatabaseCutover(ctx context.Context, site Site, key string) 
 	if err := json.Unmarshal(data, &result); err != nil {
 		return databaseCutoverPlan{}, errors.New("invalid database cutover plan response")
 	}
+	if result.SQLCode != 0 {
+		return databaseCutoverPlan{}, fmt.Errorf("staging table rename returned SQL code %d", result.SQLCode)
+	}
 	return result, nil
 }
 
 const databaseCutoverPlanScript = `
-[$active, $candidate, $previous, $user, $secret, $prefix, $expected] =
+[$active, $candidate, $previous, $user, $secret, $prefix, $expected, $activate, $home, $site] =
     json_decode(stream_get_contents(STDIN), true, 4, JSON_THROW_ON_ERROR);
 function report_state($state) {
     echo json_encode(["state" => $state], JSON_THROW_ON_ERROR);
@@ -105,6 +112,13 @@ mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 $db = mysqli_init();
 $db->options(MYSQLI_OPT_CONNECT_TIMEOUT, 4);
 $db->real_connect("localhost", $user, base64_decode($secret, true), $previous, 0, "/wordpress-db.sock");
+if ($activate) {
+    $lock = "wpm-db-" . substr(hash("sha256", $active), 0, 48);
+    $locked = $db->query("SELECT GET_LOCK('" . $lock . "', 0)")->fetch_row()[0];
+    if ($locked !== "1" && $locked !== 1) {
+        report_state("cutover_busy");
+    }
+}
 $version = $db->query("SELECT VERSION()")->fetch_row()[0];
 if (!preg_match('/^([0-9]+\.[0-9]+\.[0-9]+)-MariaDB(?:-|$)/i', $version, $match) ||
     version_compare($match[1], "10.6.1", "<")) {
@@ -151,6 +165,46 @@ $objects = $db->query("SELECT
     EXISTS (SELECT 1 FROM information_schema.EVENTS WHERE EVENT_SCHEMA IN (" . $schemas . "))");
 if ((int) $objects->fetch_row()[0] !== 0) {
     report_state("schema_unsupported");
+}
+function identity_matches(mysqli $db, string $schema, string $prefix, string $home, string $site): bool {
+    $rows = $db->query("SELECT option_name, LEFT(option_value, 2049) FROM \x60" . $schema . "\x60.\x60" .
+        $prefix . "options\x60 WHERE option_name IN ('home','siteurl') LIMIT 3");
+    $map = [];
+    while ($row = $rows->fetch_row()) {
+        if (isset($map[$row[0]])) {
+            return false;
+        }
+        $map[$row[0]] = $row[1];
+    }
+    return rtrim($map["home"] ?? "", "/") === rtrim($home, "/") &&
+        rtrim($map["siteurl"] ?? "", "/") === rtrim($site, "/");
+}
+if (!identity_matches($db, $active, $prefix, $home, $site) ||
+    !identity_matches($db, $candidate, $prefix, $home, $site)) {
+    report_state("identity_changed");
+}
+if ($activate) {
+    $moves = [];
+    foreach ($live as $name) {
+        $moves[] = "\x60" . $active . "\x60.\x60" . $name . "\x60 TO \x60" . $previous . "\x60.\x60" . $name . "\x60";
+    }
+    foreach ($next as $name) {
+        $moves[] = "\x60" . $candidate . "\x60.\x60" . $name . "\x60 TO \x60" . $active . "\x60.\x60" . $name . "\x60";
+    }
+    $db->query("SET SESSION lock_wait_timeout = 5");
+    try {
+        $db->query("RENAME TABLE " . implode(", ", $moves));
+    } catch (mysqli_sql_exception $failure) {
+        echo json_encode(["sql_code" => $failure->getCode()], JSON_THROW_ON_ERROR);
+        exit;
+    }
+    if (table_names($db, $active, $prefix) !== $next || table_names($db, $previous, $prefix) !== $live ||
+        table_names($db, $candidate, $prefix) !== [] || !identity_matches($db, $active, $prefix, $home, $site)) {
+        exit(2);
+    }
+    echo json_encode(["state" => "cutover_applied", "active_tables" => count($next),
+        "previous_tables" => count($live)], JSON_THROW_ON_ERROR);
+    exit;
 }
 echo json_encode(["state" => "cutover_compatible", "active_tables" => count($live),
     "candidate_tables" => count($next)], JSON_THROW_ON_ERROR);

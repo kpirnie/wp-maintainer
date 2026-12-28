@@ -156,8 +156,8 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 			}
 		}
 		for _, previous := range registered {
-			if candidateOverlapsSite(site, previous) || candidateOverlapsSite(previous, site) {
-				return nil, errors.New("refresh candidate overlaps another site's registered database")
+			if refreshSchemaOverlapsSite(site, previous) || refreshSchemaOverlapsSite(previous, site) {
+				return nil, errors.New("refresh schema overlaps another site's registered database")
 			}
 			if site.StagingDatabase != nil && previous.StagingDatabase != nil &&
 				site.StagingDatabase.Socket == previous.StagingDatabase.Socket &&
@@ -355,24 +355,35 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		}
 		writeBrokerJSON(w, result)
 	})
-	handle(databaseCutoverPlanRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
-		var input databaseCopyRequest
-		if err := decode(bytes.NewReader(data), &input); err != nil || !syncKey.MatchString(input.Key) {
-			http.Error(w, "Invalid database cutover plan request", http.StatusBadRequest)
-			return
-		}
-		site, ok := siteFor(w, input.request)
-		if !ok {
-			return
-		}
-		plan, err := engine.planDatabaseCutover(r.Context(), site, input.Key)
-		if err != nil {
-			log.Printf("broker database cutover plan for site %d: %v", site.ID, err)
-			http.Error(w, "Database cutover plan failed", http.StatusBadGateway)
-			return
-		}
-		writeBrokerJSON(w, plan)
-	})
+	for _, route := range []string{databaseCutoverPlanRoute, databaseCutoverRoute} {
+		handle(route, func(w http.ResponseWriter, r *http.Request, data []byte) {
+			var input databaseCopyRequest
+			if err := decode(bytes.NewReader(data), &input); err != nil || !syncKey.MatchString(input.Key) {
+				http.Error(w, "Invalid database cutover plan request", http.StatusBadRequest)
+				return
+			}
+			site, ok := siteFor(w, input.request)
+			if !ok {
+				return
+			}
+			activate := route == databaseCutoverRoute
+			if activate && site.DatabaseCutover != nil {
+				key := site.StagingDatabase.Socket + ":" + strings.ToLower(site.DatabaseRefreshCandidate.Name)
+				if _, busy := databaseCopies.LoadOrStore(key, struct{}{}); busy {
+					http.Error(w, "Database candidate operation is already running", http.StatusConflict)
+					return
+				}
+				defer databaseCopies.Delete(key)
+			}
+			plan, err := engine.databaseCutover(r.Context(), site, input.Key, activate)
+			if err != nil {
+				log.Printf("broker database cutover plan for site %d: %v", site.ID, err)
+				http.Error(w, "Database cutover plan failed", http.StatusBadGateway)
+				return
+			}
+			writeBrokerJSON(w, plan)
+		})
+	}
 	handle(databaseRefreshVerifyRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
 		var input databaseCopyRequest
 		if err := decode(bytes.NewReader(data), &input); err != nil || !syncKey.MatchString(input.Key) {
