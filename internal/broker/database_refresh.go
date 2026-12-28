@@ -6,10 +6,33 @@ package broker
 
 import (
 	"context"
+	"errors"
 	"os"
+	"strings"
 )
 
 const databaseRefreshPlanRoute = "/v1/wordpress/database-refresh-plan"
+
+// DatabaseRefreshCandidate registers a separate, initially empty staging schema.
+type DatabaseRefreshCandidate struct {
+	Name         string `json:"name"`
+	User         string `json:"user"`
+	PasswordFile string `json:"password_file"`
+}
+
+func (c DatabaseRefreshCandidate) database(site Site, artifacts string) (WordPressDatabase, error) {
+	staging, source := site.StagingDatabase, site.ProductionDatabase
+	if staging == nil || source == nil {
+		return WordPressDatabase{}, errors.New("a refresh candidate requires staging and production registrations")
+	}
+	if strings.EqualFold(c.Name, staging.Name) || c.User == staging.User ||
+		c.PasswordFile == staging.PasswordFile || c.PasswordFile == source.PasswordFile {
+		return WordPressDatabase{}, errors.New("refresh candidate requires a distinct staging schema, user, and password file")
+	}
+	database := *staging
+	database.Name, database.User, database.PasswordFile = c.Name, c.User, c.PasswordFile
+	return database, database.validate(site, artifacts)
+}
 
 type databaseRefreshPlan struct {
 	State        string `json:"state"`
@@ -46,7 +69,7 @@ func (e Engine) planDatabaseRefresh(ctx context.Context, site Site) (databaseRef
 	if os.SameFile(sourceSocket, targetSocket) {
 		return databaseRefreshPlan{State: "shared_server"}, nil
 	}
-	production, err := e.inspectDatabase(ctx, site.WPCLIImage, source, true)
+	production, err := e.inspectDatabase(ctx, site.WPCLIImage, source, "inventory")
 	if err != nil {
 		return databaseRefreshPlan{}, err
 	}
@@ -56,7 +79,7 @@ func (e Engine) planDatabaseRefresh(ctx context.Context, site Site) (databaseRef
 	if production.Unsupported || production.Tables == 0 {
 		return databaseRefreshPlan{State: "source_layout_unsupported"}, nil
 	}
-	staging, err := e.inspectDatabase(ctx, site.WPCLIImage, target, true)
+	staging, err := e.inspectDatabase(ctx, site.WPCLIImage, target, "inventory")
 	if err != nil {
 		return databaseRefreshPlan{}, err
 	}
@@ -65,6 +88,19 @@ func (e Engine) planDatabaseRefresh(ctx context.Context, site Site) (databaseRef
 	}
 	if staging.Unsupported || staging.Tables == 0 {
 		return databaseRefreshPlan{State: "target_layout_unsupported"}, nil
+	}
+	if site.DatabaseRefreshCandidate != nil {
+		candidate, err := site.DatabaseRefreshCandidate.database(site, e.SyncArtifacts)
+		if err != nil {
+			return databaseRefreshPlan{}, err
+		}
+		layout, err := e.inspectDatabase(ctx, site.WPCLIImage, &candidate, "candidate")
+		if err != nil {
+			return databaseRefreshPlan{}, err
+		}
+		if layout.Tables != 0 || layout.Unsupported {
+			return databaseRefreshPlan{State: "target_layout_unsupported"}, nil
+		}
 	}
 	return databaseRefreshPlan{State: "compatible", SourceTables: production.Tables, TargetTables: staging.Tables}, nil
 }

@@ -30,17 +30,18 @@ const gitRoute = "/v1/git/preflight"
 
 // Site binds an application site and path to a dedicated host checkout.
 type Site struct {
-	Health             map[string]HealthEndpoint `json:"health_endpoints,omitempty"`
-	Components         []ComponentArchive        `json:"component_packages,omitempty"`
-	Core               *CorePackage              `json:"core_package,omitempty"`
-	ID                 int64                     `json:"id"`
-	Application        string                    `json:"application_path"`
-	Host               string                    `json:"host_path"`
-	Source             string                    `json:"source_path,omitempty"`
-	WPCLIImage         string                    `json:"wp_cli_image,omitempty"`
-	StagingDatabase    *WordPressDatabase        `json:"staging_database,omitempty"`
-	ProductionDatabase *WordPressDatabase        `json:"production_database,omitempty"`
-	Remote             *Remote                   `json:"remote,omitempty"`
+	Health                   map[string]HealthEndpoint `json:"health_endpoints,omitempty"`
+	Components               []ComponentArchive        `json:"component_packages,omitempty"`
+	Core                     *CorePackage              `json:"core_package,omitempty"`
+	ID                       int64                     `json:"id"`
+	Application              string                    `json:"application_path"`
+	Host                     string                    `json:"host_path"`
+	Source                   string                    `json:"source_path,omitempty"`
+	WPCLIImage               string                    `json:"wp_cli_image,omitempty"`
+	StagingDatabase          *WordPressDatabase        `json:"staging_database,omitempty"`
+	ProductionDatabase       *WordPressDatabase        `json:"production_database,omitempty"`
+	DatabaseRefreshCandidate *DatabaseRefreshCandidate `json:"database_refresh_candidate,omitempty"`
+	Remote                   *Remote                   `json:"remote,omitempty"`
 }
 
 type request struct {
@@ -110,6 +111,11 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 				(staging.Socket == production.Socket && (strings.EqualFold(staging.Name, production.Name) || staging.User == production.User)) ||
 				sameDatabaseURL(staging.HomeURL, production.HomeURL) || sameDatabaseURL(staging.SiteURL, production.SiteURL)) {
 				return nil, errors.New("production and staging databases require distinct identities and credentials")
+			}
+		}
+		if site.DatabaseRefreshCandidate != nil {
+			if _, err := site.DatabaseRefreshCandidate.database(site, engine.SyncArtifacts); err != nil {
+				return nil, fmt.Errorf("validate database refresh candidate for site %d: %w", site.ID, err)
 			}
 		}
 		if err := validateComponentArchives(site); err != nil {

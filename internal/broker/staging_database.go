@@ -107,7 +107,7 @@ func (e Engine) checkDatabaseIdentity(ctx context.Context, image string, d *Word
 	if d == nil {
 		return "not_configured", nil
 	}
-	data, err := e.inspectDatabase(ctx, image, d, false)
+	data, err := e.inspectDatabase(ctx, image, d, "identity")
 	if err != nil {
 		return "", err
 	}
@@ -124,7 +124,7 @@ type databaseInspection struct {
 	Unsupported bool   `json:"unsupported"`
 }
 
-func (e Engine) inspectDatabase(ctx context.Context, image string, d *WordPressDatabase, inventory bool) (databaseInspection, error) {
+func (e Engine) inspectDatabase(ctx context.Context, image string, d *WordPressDatabase, mode string) (databaseInspection, error) {
 	var result databaseInspection
 	if err := d.checkPaths(); err != nil {
 		return result, err
@@ -134,7 +134,7 @@ func (e Engine) inspectDatabase(ctx context.Context, image string, d *WordPressD
 		return result, err
 	}
 	defer clear(password)
-	input, err := json.Marshal([]any{d.Name, d.User, password, d.TablePrefix, inventory})
+	input, err := json.Marshal([]any{d.Name, d.User, password, d.TablePrefix, mode})
 	if err != nil {
 		return result, err
 	}
@@ -161,12 +161,28 @@ func sameDatabaseURL(value, expected string) bool {
 }
 
 const databaseIdentityScript = `
-[$database, $username, $secret, $prefix, $inventory] = json_decode(stream_get_contents(STDIN), true, 4, JSON_THROW_ON_ERROR);
+[$database, $username, $secret, $prefix, $mode] = json_decode(stream_get_contents(STDIN), true, 4, JSON_THROW_ON_ERROR);
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 $db = mysqli_init();
 $db->options(MYSQLI_OPT_CONNECT_TIMEOUT, 4);
 $db->real_connect("localhost", $username, base64_decode($secret, true), $database, 0, "/wordpress-db.sock");
 $db->begin_transaction(MYSQLI_TRANS_START_READ_ONLY);
+if ($mode !== "identity") {
+    $grant = $db->query("SELECT 1 FROM information_schema.SCHEMA_PRIVILEGES WHERE TABLE_SCHEMA = DATABASE() AND PRIVILEGE_TYPE = 'SELECT' AND GRANTEE = CONCAT(QUOTE(SUBSTRING_INDEX(CURRENT_USER(), '@', 1)), '@', QUOTE(SUBSTRING_INDEX(CURRENT_USER(), '@', -1))) LIMIT 1");
+    if ($grant->num_rows !== 1) {
+        exit(3);
+    }
+}
+if ($mode === "candidate") {
+    $result = $db->query("SELECT
+        (SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()) +
+        (SELECT COUNT(*) FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = DATABASE()) +
+        (SELECT COUNT(*) FROM information_schema.EVENTS WHERE EVENT_SCHEMA = DATABASE())");
+    $count = (int) $result->fetch_row()[0];
+    $db->rollback();
+    echo json_encode(["tables" => $count], JSON_THROW_ON_ERROR);
+    exit;
+}
 $result = $db->query("SELECT option_name, LEFT(option_value, 2049) FROM \x60" . $prefix . "options\x60 WHERE option_name IN ('home', 'siteurl') LIMIT 3");
 $identity = [];
 while ($row = $result->fetch_row()) {
@@ -175,11 +191,7 @@ while ($row = $result->fetch_row()) {
     }
     $identity[$row[0]] = $row[1];
 }
-if ($inventory) {
-    $grant = $db->query("SELECT 1 FROM information_schema.SCHEMA_PRIVILEGES WHERE TABLE_SCHEMA = DATABASE() AND PRIVILEGE_TYPE = 'SELECT' AND GRANTEE = CONCAT(QUOTE(SUBSTRING_INDEX(CURRENT_USER(), '@', 1)), '@', QUOTE(SUBSTRING_INDEX(CURRENT_USER(), '@', -1))) LIMIT 1");
-    if ($grant->num_rows !== 1) {
-        exit(3);
-    }
+if ($mode === "inventory") {
     $tables = $db->query("SELECT TABLE_NAME, TABLE_TYPE, ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() LIMIT 1025");
     $identity["tables"] = $tables->num_rows;
     $identity["unsupported"] = $tables->num_rows > 1024;

@@ -601,7 +601,7 @@
 {{else if eq . "source_identity_mismatch"}}The source database identity changed during preflight.
 {{else if eq . "target_identity_mismatch"}}The staging database identity changed during preflight.
 {{else if eq . "source_layout_unsupported"}}The source schema layout is unsupported.
-{{else if eq . "target_layout_unsupported"}}The staging schema layout is unsupported.
+{{else if eq . "target_layout_unsupported"}}The staging schema layout is unsupported or the refresh candidate schema is occupied.
 {{else}}The broker could not check refresh compatibility.{{end}}</dd>{{end}}
 {{if or .RegisteredCoreVersion .PluginVersions .ThemeVersions}}
 <dt>Package versions observed</dt><dd><details><summary>Registrations and public offers matched to staging inventory</summary>
