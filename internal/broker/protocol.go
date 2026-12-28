@@ -285,6 +285,24 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		}
 		writeBrokerJSON(w, result)
 	})
+	handle(databaseRefreshPlanRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
+		var input request
+		if err := decode(bytes.NewReader(data), &input); err != nil {
+			http.Error(w, "Invalid database refresh plan request", http.StatusBadRequest)
+			return
+		}
+		site, ok := siteFor(w, input)
+		if !ok {
+			return
+		}
+		plan, err := engine.planDatabaseRefresh(r.Context(), site)
+		if err != nil {
+			log.Printf("broker database refresh plan for site %d: %v", site.ID, err)
+			http.Error(w, "Database refresh plan failed", http.StatusBadGateway)
+			return
+		}
+		writeBrokerJSON(w, plan)
+	})
 	for _, route := range []string{stagingDatabaseRoute, productionDatabaseRoute} {
 		handle(route, func(w http.ResponseWriter, r *http.Request, data []byte) {
 			var input request

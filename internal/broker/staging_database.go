@@ -107,17 +107,36 @@ func (e Engine) checkDatabaseIdentity(ctx context.Context, image string, d *Word
 	if d == nil {
 		return "not_configured", nil
 	}
-	if err := d.checkPaths(); err != nil {
+	data, err := e.inspectDatabase(ctx, image, d, false)
+	if err != nil {
 		return "", err
+	}
+	if !sameDatabaseURL(data.Home, d.HomeURL) || !sameDatabaseURL(data.SiteURL, d.SiteURL) {
+		return "identity_mismatch", nil
+	}
+	return "verified", nil
+}
+
+type databaseInspection struct {
+	Home        string `json:"home"`
+	SiteURL     string `json:"siteurl"`
+	Tables      int    `json:"tables"`
+	Unsupported bool   `json:"unsupported"`
+}
+
+func (e Engine) inspectDatabase(ctx context.Context, image string, d *WordPressDatabase, inventory bool) (databaseInspection, error) {
+	var result databaseInspection
+	if err := d.checkPaths(); err != nil {
+		return result, err
 	}
 	password, err := readPrivateCredential(d.PasswordFile, 32)
 	if err != nil {
-		return "", err
+		return result, err
 	}
 	defer clear(password)
-	input, err := json.Marshal([]any{d.Name, d.User, password, d.TablePrefix})
+	input, err := json.Marshal([]any{d.Name, d.User, password, d.TablePrefix, inventory})
 	if err != nil {
-		return "", err
+		return result, err
 	}
 	defer clear(input)
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
@@ -126,16 +145,12 @@ func (e Engine) checkDatabaseIdentity(ctx context.Context, image string, d *Word
 	data, err := e.runWordPressRuntime(ctx, image, 8192, bytes.NewReader(input),
 		[]string{"--interactive", "--mount", mount}, "php", "-r", databaseIdentityScript)
 	if err != nil {
-		return "", err
+		return result, err
 	}
-	var identity map[string]string
-	if err := json.Unmarshal(data, &identity); err != nil {
-		return "", errors.New("invalid WordPress database identity response")
+	if err := json.Unmarshal(data, &result); err != nil {
+		return result, errors.New("invalid WordPress database identity response")
 	}
-	if !sameDatabaseURL(identity["home"], d.HomeURL) || !sameDatabaseURL(identity["siteurl"], d.SiteURL) {
-		return "identity_mismatch", nil
-	}
-	return "verified", nil
+	return result, nil
 }
 
 func sameDatabaseURL(value, expected string) bool {
@@ -146,7 +161,7 @@ func sameDatabaseURL(value, expected string) bool {
 }
 
 const databaseIdentityScript = `
-[$database, $username, $secret, $prefix] = json_decode(stream_get_contents(STDIN), true, 4, JSON_THROW_ON_ERROR);
+[$database, $username, $secret, $prefix, $inventory] = json_decode(stream_get_contents(STDIN), true, 4, JSON_THROW_ON_ERROR);
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 $db = mysqli_init();
 $db->options(MYSQLI_OPT_CONNECT_TIMEOUT, 4);
@@ -159,6 +174,22 @@ while ($row = $result->fetch_row()) {
         exit(2);
     }
     $identity[$row[0]] = $row[1];
+}
+if ($inventory) {
+    $grant = $db->query("SELECT 1 FROM information_schema.SCHEMA_PRIVILEGES WHERE TABLE_SCHEMA = DATABASE() AND PRIVILEGE_TYPE = 'SELECT' AND GRANTEE = CONCAT(QUOTE(SUBSTRING_INDEX(CURRENT_USER(), '@', 1)), '@', QUOTE(SUBSTRING_INDEX(CURRENT_USER(), '@', -1))) LIMIT 1");
+    if ($grant->num_rows !== 1) {
+        exit(3);
+    }
+    $tables = $db->query("SELECT TABLE_NAME, TABLE_TYPE, ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() LIMIT 1025");
+    $identity["tables"] = $tables->num_rows;
+    $identity["unsupported"] = $tables->num_rows > 1024;
+    while ($table = $tables->fetch_row()) {
+        if ($table[1] !== "BASE TABLE" || $table[2] !== "InnoDB" ||
+            !str_starts_with($table[0], $prefix) || !preg_match('/^[a-zA-Z0-9_]{1,64}$/D', $table[0]) ||
+            in_array($table[0], [$prefix . "blogs", $prefix . "site", $prefix . "sitemeta"], true)) {
+            $identity["unsupported"] = true;
+        }
+    }
 }
 $db->rollback();
 echo json_encode((object) $identity, JSON_THROW_ON_ERROR);

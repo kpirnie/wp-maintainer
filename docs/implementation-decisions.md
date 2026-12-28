@@ -191,6 +191,8 @@ The authenticated `POST /v1/wordpress/staging-database` broker endpoint takes th
 
 Register a local source as `production_database` using the same fields and a production read-only account. The authenticated `POST /v1/wordpress/production-database` broker endpoint verifies that source with the same read-only query. Staging inspection history displays source and staging results separately. When both roles are registered, use separate credentials and WordPress identities. If they share a socket, use different database names and SQL users.
 
+The authenticated `POST /v1/wordpress/database-refresh-plan` endpoint checks both registrations before a refresh. The initial plan supports single-site schemas with matching table prefixes, separate local database sockets, and up to 1,024 InnoDB tables per schema. The two inspection accounts each need a direct schema-wide SELECT grant so the probe can see every table. The plan verifies the expected WordPress URLs and returns compatible table counts or a blocker. This check performs no export or import.
+
 ## Observe public WordPress core offers
 
 Set `WPM_WORDPRESS_ORG_CORE_OFFERS=1` on the primary application to show the public WordPress.org English (US) core upgrade offer in staging inspection history and in newly saved updates audits. The request sends the installed core version and fixed `en_US` locale. The observation is independent of registered packages and has no effect on booking, preparation, or approval. Site-specific compatibility and other release channels require separate checks.
