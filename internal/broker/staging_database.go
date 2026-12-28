@@ -194,7 +194,10 @@ while ($row = $result->fetch_row()) {
 if ($mode === "inventory") {
     $tables = $db->query("SELECT TABLE_NAME, TABLE_TYPE, ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() LIMIT 1025");
     $identity["tables"] = $tables->num_rows;
-    $identity["unsupported"] = $tables->num_rows > 1024;
+    $without_keys = $db->query("SELECT 1 FROM information_schema.TABLES AS t WHERE t.TABLE_SCHEMA = DATABASE()
+        AND NOT EXISTS (SELECT 1 FROM information_schema.STATISTICS AS i WHERE i.TABLE_SCHEMA = t.TABLE_SCHEMA
+            AND i.TABLE_NAME = t.TABLE_NAME AND i.INDEX_NAME = 'PRIMARY') LIMIT 1");
+    $identity["unsupported"] = $tables->num_rows > 1024 || $without_keys->num_rows > 0;
     while ($table = $tables->fetch_row()) {
         if ($table[1] !== "BASE TABLE" || $table[2] !== "InnoDB" ||
             !str_starts_with($table[0], $prefix) || !preg_match('/^[a-zA-Z0-9_]{1,64}$/D', $table[0]) ||

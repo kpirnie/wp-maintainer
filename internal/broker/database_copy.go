@@ -40,6 +40,7 @@ func (e Engine) copyDatabaseCandidate(ctx context.Context, site Site) (databaseE
 	}
 	defer clear(targetInput)
 
+	requestContext := ctx
 	ctx, cancel := context.WithTimeout(ctx, 55*time.Second)
 	defer cancel()
 	read, write := io.Pipe()
@@ -78,7 +79,14 @@ func (e Engine) copyDatabaseCandidate(ctx context.Context, site Site) (databaseE
 		!sameDatabaseURL(observed.Home, source.HomeURL) || !sameDatabaseURL(observed.SiteURL, source.SiteURL) {
 		return databaseExportCheck{}, errors.New("database copy failed candidate verification")
 	}
-	return databaseExportCheck{State: "candidate_copied", Bytes: stream.bytes}, nil
+	if err := e.rewriteCandidateURLs(requestContext, site, candidate, observed); err != nil {
+		return databaseExportCheck{}, fmt.Errorf("rewrite staging candidate URLs: %w", err)
+	}
+	verified, err := e.checkDatabaseIdentity(requestContext, site.WPCLIImage, &candidate)
+	if err != nil || verified != "verified" {
+		return databaseExportCheck{}, errors.New("rewritten staging candidate identity could not be verified")
+	}
+	return databaseExportCheck{State: "candidate_prepared", Bytes: stream.bytes}, nil
 }
 
 func databaseCopyInput(database WordPressDatabase) ([]byte, error) {
