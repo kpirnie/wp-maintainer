@@ -297,12 +297,12 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 	})
 	var databaseCopies sync.Map
 	handle(databaseRefreshCopyRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
-		var input request
-		if err := decode(bytes.NewReader(data), &input); err != nil {
+		var input databaseCopyRequest
+		if err := decode(bytes.NewReader(data), &input); err != nil || (input.Key != "" && !syncKey.MatchString(input.Key)) {
 			http.Error(w, "Invalid database refresh copy request", http.StatusBadRequest)
 			return
 		}
-		site, ok := siteFor(w, input)
+		site, ok := siteFor(w, input.request)
 		if !ok {
 			return
 		}
@@ -314,13 +314,62 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 			}
 			defer databaseCopies.Delete(key)
 		}
+		var receiptPath string
+		if input.Key != "" && site.DatabaseRefreshCandidate != nil {
+			var err error
+			receiptPath, err = engine.databaseReceiptPath(site, input.Key)
+			if err != nil {
+				http.Error(w, "Database copy receipts are unavailable", http.StatusBadGateway)
+				return
+			}
+			if saved, err := readDatabaseReceipt(receiptPath); err == nil {
+				writeBrokerJSON(w, saved)
+				return
+			} else if !errors.Is(err, os.ErrNotExist) {
+				http.Error(w, "Database copy receipt could not be read", http.StatusBadGateway)
+				return
+			}
+		}
 		result, err := engine.copyDatabaseCandidate(r.Context(), site)
 		if err != nil {
 			log.Printf("broker database refresh copy for site %d: %v", site.ID, err)
 			http.Error(w, "Database refresh copy failed", http.StatusBadGateway)
 			return
 		}
+		if receiptPath != "" && result.State == "candidate_prepared" {
+			if err := saveDatabaseReceipt(receiptPath, result); err != nil {
+				log.Printf("broker database refresh receipt for site %d: %v", site.ID, err)
+				http.Error(w, "Database copy receipt could not be saved", http.StatusBadGateway)
+				return
+			}
+		}
 		writeBrokerJSON(w, result)
+	})
+	handle(databaseRefreshReceiptRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
+		var input databaseCopyRequest
+		if err := decode(bytes.NewReader(data), &input); err != nil || !syncKey.MatchString(input.Key) {
+			http.Error(w, "Invalid database refresh receipt request", http.StatusBadRequest)
+			return
+		}
+		site, ok := siteFor(w, input.request)
+		if !ok {
+			return
+		}
+		path, err := engine.databaseReceiptPath(site, input.Key)
+		if err != nil {
+			http.Error(w, "Database copy receipts are unavailable", http.StatusBadGateway)
+			return
+		}
+		saved, err := readDatabaseReceipt(path)
+		if errors.Is(err, os.ErrNotExist) {
+			http.NotFound(w, r)
+			return
+		}
+		if err != nil {
+			http.Error(w, "Database copy receipt could not be read", http.StatusBadGateway)
+			return
+		}
+		writeBrokerJSON(w, saved)
 	})
 	handle(databaseExportCheckRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
 		var input request
