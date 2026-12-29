@@ -205,6 +205,54 @@ Site managers can use **Prepare staging database candidate** in **Run site check
 
 Set `database_cutover` with `previous_schema`, `user`, and `password_file` to enable cutover planning on the staging socket. The previous schema must already exist and be empty. Runs that include cutover check the staging schemas before beginning the production copy and check them again at approval and activation. The authenticated `POST /v1/wordpress/database-cutover-plan` endpoint requires a completed candidate receipt key. It checks for MariaDB 10.6.1 or newer, visible compatible tables, and schema-wide SELECT access for the cutover account. The separate authenticated `POST /v1/wordpress/database-cutover` endpoint executes the swap after the operator approves it and quiesces staging writes. The cutover account needs schema-scoped SELECT and ALTER and DROP on the schemas from which tables move, and CREATE and INSERT on their destinations. The broker uses one atomic rename statement to move the active tables to the empty previous schema and the candidate tables into the original staging schema. It checks table names and WordPress URLs before and after the swap. The previous tables remain available for recovery. A completed swap writes a protected cutover receipt. The authenticated cutover receipt endpoint accepts the same site, path, and key. Replaying a completed key returns the saved result without renaming tables again.
 
+## Register the database refresh accounts
+
+Use one protected Unix socket for the source and a different socket for staging. The candidate and previous schemas share the staging server. Add the following database fields to the site's existing broker registry entry, using the actual WordPress URLs, socket paths, table prefix, and credential file paths.
+
+~~~json
+{
+  "production_database": {
+    "socket": "/srv/wp-maintainer/db/production.sock",
+    "name": "wordpress",
+    "user": "refresh_source",
+    "password_file": "/srv/wp-maintainer/credentials/refresh-source",
+    "table_prefix": "wp_",
+    "home_url": "https://www.example.com",
+    "site_url": "https://www.example.com"
+  },
+  "staging_database": {
+    "socket": "/srv/wp-maintainer/db/staging.sock",
+    "name": "wordpress_stage",
+    "user": "refresh_staging_reader",
+    "password_file": "/srv/wp-maintainer/credentials/refresh-staging-reader",
+    "table_prefix": "wp_",
+    "home_url": "https://staging.example.com",
+    "site_url": "https://staging.example.com"
+  },
+  "database_refresh_candidate": {
+    "name": "wordpress_stage_candidate",
+    "user": "refresh_candidate",
+    "password_file": "/srv/wp-maintainer/credentials/refresh-candidate"
+  },
+  "database_cutover": {
+    "previous_schema": "wordpress_stage_previous",
+    "user": "refresh_cutover",
+    "password_file": "/srv/wp-maintainer/credentials/refresh-cutover"
+  }
+}
+~~~
+
+The example uses direct schema grants. The application serving staging keeps its existing account and schema name.
+
+| Account | Schema | Grants |
+| --- | --- | --- |
+| `refresh_source` | Production `wordpress` | SELECT |
+| `refresh_staging_reader` | `wordpress_stage` | SELECT |
+| `refresh_candidate` | `wordpress_stage_candidate` | SELECT, CREATE, INSERT, UPDATE |
+| `refresh_cutover` | `wordpress_stage` | SELECT, ALTER, CREATE, DROP, INSERT |
+| `refresh_cutover` | `wordpress_stage_candidate` | SELECT, ALTER, DROP |
+| `refresh_cutover` | `wordpress_stage_previous` | SELECT, CREATE, INSERT |
+
 ## Run a staging database refresh
 
 The application approval and audit routes were exercised with the real broker, disposable WordPress, and two separate MariaDB 11.8 instances under rootless Podman. The fixture supplied a successful Git preflight result. The run verified URL rewriting inside a serialized option, preservation of previous staging tables, unchanged source data, and both broker receipts. Use a single-site installation with compatible InnoDB tables. The production and staging servers use distinct local sockets. The candidate and previous schemas live on the staging server, use distinct names, and start empty.
