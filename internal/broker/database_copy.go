@@ -94,6 +94,9 @@ func (e Engine) copyDatabaseCandidate(ctx context.Context, site Site) (databaseE
 		cancel()
 	}
 	exportErr := <-exported
+	if stream.limitExceeded {
+		return databaseExportCheck{State: "copy_size_limit"}, nil
+	}
 	if err != nil {
 		return databaseExportCheck{}, fmt.Errorf("import into staging candidate: %w", err)
 	}
@@ -140,12 +143,14 @@ func databaseCopyMount(socket string) []string {
 }
 
 type databaseCopyStream struct {
-	output io.Writer
-	bytes  int64
+	output        io.Writer
+	bytes         int64
+	limitExceeded bool
 }
 
 func (s *databaseCopyStream) Write(data []byte) (int, error) {
 	if s.bytes+int64(len(data)) > databaseExportLimit {
+		s.limitExceeded = true
 		return 0, errors.New("database copy exceeded its byte limit")
 	}
 	n, err := s.output.Write(data)

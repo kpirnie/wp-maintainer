@@ -35,6 +35,7 @@ var runEventLabels = map[string]string{
 	"attempt.started":                                   "Stage started",
 	"attempt.succeeded":                                 "Stage succeeded",
 	"attempt.failed":                                    "Stage failed",
+	"attempt.database_candidate_size_limit":             "The database copy exceeded its size limit. The staging candidate may contain a partial export.",
 	"attempt.database_candidate_uncertain":              "Candidate preparation could not be confirmed. Check the broker receipt before retrying.",
 	"attempt.database_candidate_prepared":               "Staging database candidate prepared and verified",
 	"attempt.database_candidate_blocked":                "Database candidate preparation was blocked by the broker",
