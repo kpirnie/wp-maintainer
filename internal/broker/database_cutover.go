@@ -50,6 +50,22 @@ type databaseCutoverPlan struct {
 	SQLCode         int    `json:"sql_code,omitempty"`
 }
 
+// CheckDatabaseCutover revalidates the candidate without moving any tables.
+func (c *Client) CheckDatabaseCutover(ctx context.Context, siteID int64, workspace, key string) (string, error) {
+	return c.requestDatabaseCutover(ctx, databaseCutoverPlanRoute, siteID, workspace, key)
+}
+
+// ApplyDatabaseCutover moves the prepared candidate into the existing staging schema.
+func (c *Client) ApplyDatabaseCutover(ctx context.Context, siteID int64, workspace, key string) (string, error) {
+	return c.requestDatabaseCutover(ctx, databaseCutoverRoute, siteID, workspace, key)
+}
+
+func (c *Client) requestDatabaseCutover(ctx context.Context, route string, siteID int64, workspace, key string) (string, error) {
+	var result databaseCutoverPlan
+	err := c.call(ctx, route, databaseCopyRequest{request: request{SiteID: siteID, Path: workspace}, Key: key}, &result)
+	return result.State, err
+}
+
 func (e Engine) databaseCutover(ctx context.Context, site Site, key string, activate bool) (databaseCutoverPlan, error) {
 	if site.DatabaseCutover == nil {
 		return databaseCutoverPlan{State: "cutover_not_configured"}, nil

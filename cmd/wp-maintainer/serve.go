@@ -90,6 +90,7 @@ func serve(addr, origin, cert, certKey, dataDir, encryptionKey, sitesRoot, broke
 		stages[workflow.MaintenancePreflight] = inspection
 		stages[workflow.PrepareProductionSync] = wordpress.ProductionPreparationExecutor(inspections, execution)
 		stages[workflow.RefreshDatabase] = wordpress.DatabaseRefreshExecutor(inspections, execution)
+		stages[workflow.CutoverDatabase] = wordpress.DatabaseCutoverExecutor(inspections, execution)
 		stages[workflow.PrepareStagingSync] = wordpress.StagingPreparationExecutor(inspections, execution)
 		stages[workflow.UpdateCore] = wordpress.CorePreparationExecutor(inspections, execution)
 		stages[workflow.UpdateThemes] = wordpress.ComponentPreparationExecutor(inspections, execution, "theme")

@@ -195,6 +195,14 @@
 <button name="action" value="approve-local-staging" type="submit">Approve local staging</button>
 </form>
 {{end}}
+{{if and .InspectionBroker (eq .Inspection.CurrentStage "refresh_database") (eq .Inspection.PauseReason "approval")}}
+<form method="post" action="/sites/{{.SiteInfo.ID}}/inspection">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="run" value="{{.Inspection.ID}}">
+<label><input type="checkbox" name="staging_quiesced" value="yes" required>Staging writes are paused</label>
+<button name="action" value="approve-database-cutover" type="submit">Approve staging database cutover</button>
+</form>
+{{end}}
 {{if .Inspection.ReviewApproval}}<button type="button" data-dialog="approve-review">{{template "icon" "check"}}Approve review branch</button>{{end}}
 {{if or (eq .Inspection.State "queued") (eq .Inspection.State "running") (eq .Inspection.PauseReason "operator") (and .VisualEnabled .Inspection.VisualPollingResumable)}}
 <form method="post" action="/sites/{{.SiteInfo.ID}}/inspection">
@@ -372,6 +380,7 @@
 <button class="secondary" name="action" value="public-staging-health" type="submit">{{template "icon" "check"}}Check public staging HTTP availability</button>
 <button class="secondary" name="action" value="production-health" type="submit">{{template "icon" "check"}}Check production HTTP availability</button>
 <button class="secondary" name="action" value="prepare-database" type="submit">{{template "icon" "check"}}Prepare staging database candidate</button>
+<button class="secondary" name="action" value="prepare-database-cutover" type="submit">{{template "icon" "check"}}Prepare database refresh for approval</button>
 <button class="secondary" name="action" value="prepare-sync" type="submit">{{template "icon" "check"}}Prepare sync bundles</button>
 <button class="secondary" name="action" value="prepare-and-scan" type="submit">{{template "icon" "check"}}Prepare and scan staging</button>
 <button class="secondary" name="action" value="prepare-core" type="submit">{{template "icon" "check"}}Prepare core update</button>

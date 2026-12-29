@@ -275,6 +275,7 @@ var inspectionStageLabels = map[string]string{
 	MaintenancePreflight:  "Maintenance preflight",
 	PrepareProductionSync: "Prepare production sync bundle",
 	RefreshDatabase:       "Prepare staging database candidate",
+	CutoverDatabase:       "Activate staging database candidate",
 	PrepareStagingSync:    "Prepare staging bundle",
 	PreUpdateScan:         "Scan before updates",
 	UpdateCore:            "Prepare WordPress core update",

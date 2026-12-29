@@ -58,10 +58,10 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 	var err error
 	var reviewRun int64
 	switch r.PostForm.Get("action") {
-	case "start", "preflight", "visual", "malware", "staging-health", "public-staging-health", "production-health", "prepare-database":
+	case "start", "preflight", "visual", "malware", "staging-health", "public-staging-health", "production-health", "prepare-database", "prepare-database-cutover":
 		stage := workflow.StagingInspection
 		switch r.PostForm.Get("action") {
-		case "prepare-database":
+		case "prepare-database", "prepare-database-cutover":
 			stage = workflow.RefreshDatabase
 		case "preflight":
 			stage = workflow.MaintenancePreflight
@@ -93,6 +93,10 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 				steps := []workflow.Step{{Name: stage}}
 				if stage == workflow.RefreshDatabase {
 					steps = []workflow.Step{{Name: workflow.MaintenancePreflight}, {Name: stage}}
+					if r.PostForm.Get("action") == "prepare-database-cutover" {
+						steps[1].ApprovalRequired = true
+						steps = append(steps, workflow.Step{Name: workflow.CutoverDatabase})
+					}
 				}
 				_, err = s.inspections.Enqueue(r.Context(), actor.ID, workflow.Plan{
 					SiteID: site.ID, Workspace: config.Workspace, ConfigurationRevision: config.Revision,
@@ -181,6 +185,29 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		err = s.inspections.ApproveLocalStaging(r.Context(), actor.ID, runID, attemptID, result.Status)
+	case "approve-database-cutover":
+		runID, parseErr := strconv.ParseInt(r.PostForm.Get("run"), 10, 64)
+		if s.broker == nil || parseErr != nil || runID <= 0 || r.PostForm.Get("staging_quiesced") != "yes" {
+			err = workflow.ErrTransition
+			break
+		}
+		attemptID, workspace, key, lookupErr := s.inspections.DatabaseCutoverApprovalInput(r.Context(), actor.ID, site.ID, runID)
+		if lookupErr != nil {
+			err = lookupErr
+			break
+		}
+		probe, cancel := context.WithTimeout(r.Context(), 45*time.Second)
+		state, checkErr := s.broker.CheckDatabaseCutover(probe, site.ID, workspace, key)
+		cancel()
+		if checkErr != nil {
+			http.Error(w, "The broker could not verify the staging database cutover", http.StatusBadGateway)
+			return
+		}
+		if state != "cutover_compatible" {
+			http.Error(w, "The staging database did not pass the cutover checks", http.StatusConflict)
+			return
+		}
+		err = s.inspections.ApproveDatabaseCutover(r.Context(), actor.ID, runID, attemptID)
 	case "approve-review":
 		runID, parseErr := strconv.ParseInt(r.PostForm.Get("run"), 10, 64)
 		if s.broker == nil || parseErr != nil || runID <= 0 {

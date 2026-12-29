@@ -227,7 +227,7 @@ func (q *Queue) Transition(ctx context.Context, actorID, runID int64, action Con
 
 // ApproveVerified releases the gate for the exact successful attempt revalidated by the stage adapter.
 func (q *Queue) ApproveVerified(ctx context.Context, actorID, runID, attemptID int64) error {
-	return q.approveVerified(ctx, actorID, runID, attemptID, 0)
+	return q.approveVerified(ctx, actorID, runID, attemptID, AssembleUpdates, 0)
 }
 
 // ApproveLocalStaging releases the local gate and records the fresh HTTP status.
@@ -235,10 +235,10 @@ func (q *Queue) ApproveLocalStaging(ctx context.Context, actorID, runID, attempt
 	if status < http.StatusOK || status >= http.StatusMultipleChoices {
 		return ErrTransition
 	}
-	return q.approveVerified(ctx, actorID, runID, attemptID, status)
+	return q.approveVerified(ctx, actorID, runID, attemptID, StagingHealth, status)
 }
 
-func (q *Queue) approveVerified(ctx context.Context, actorID, runID, attemptID int64, localStatus int) error {
+func (q *Queue) approveVerified(ctx context.Context, actorID, runID, attemptID int64, expectedStage string, localStatus int) error {
 	tx, err := q.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -263,16 +263,20 @@ func (q *Queue) approveVerified(ctx context.Context, actorID, runID, attemptID i
 	if err := authorize(ctx, tx, actorID, siteID); err != nil {
 		return err
 	}
-	if (stage == StagingHealth) != (localStatus != 0) {
+	if stage != expectedStage {
 		return ErrTransition
 	}
 	now := time.Now().Unix()
 	if err := advance(ctx, tx, runID, step+1, false, now); err != nil {
 		return err
 	}
+	name := "run.approve"
+	if stage == RefreshDatabase {
+		name = "run.approve_database_cutover"
+	}
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO run_events (run_id, actor_id, event, attempt_id, occurred_at, local_staging_http_status)
-		VALUES (?, ?, 'run.approve', ?, ?, NULLIF(?, 0))`, runID, actorID, attemptID, now, localStatus); err != nil {
+		VALUES (?, ?, ?, ?, ?, NULLIF(?, 0))`, runID, actorID, name, attemptID, now, localStatus); err != nil {
 		return err
 	}
 	return tx.Commit()

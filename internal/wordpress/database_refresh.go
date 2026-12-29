@@ -46,3 +46,27 @@ func DatabaseRefreshExecutor(queue *workflow.Queue, execution *broker.Client) wo
 		},
 	}
 }
+
+// DatabaseCutoverExecutor activates the candidate bound to the recorded approval.
+func DatabaseCutoverExecutor(queue *workflow.Queue, execution *broker.Client) workflow.StageExecutor {
+	return workflow.StageExecutor{
+		Demand: resources.Demand{MemoryMiB: 256},
+		Execute: func(ctx context.Context, attempt workflow.Attempt) workflow.Outcome {
+			key, err := queue.ApprovedDatabaseCandidate(ctx, attempt.ID)
+			if err != nil {
+				log.Printf("read approved database candidate for site %d: %v", attempt.SiteID, err)
+				return workflow.Unknown
+			}
+			state, err := execution.ApplyDatabaseCutover(ctx, attempt.SiteID, attempt.Workspace, key)
+			if err != nil {
+				log.Printf("apply staging database cutover for site %d: %v", attempt.SiteID, err)
+				return workflow.Unknown
+			}
+			if state == "cutover_applied" {
+				return workflow.Succeeded
+			}
+			log.Printf("staging database cutover blocked for site %d: %s", attempt.SiteID, state)
+			return workflow.Failed
+		},
+	}
+}

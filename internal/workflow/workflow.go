@@ -88,6 +88,9 @@ const MalwareInspection = "inspect_malware"
 // RefreshDatabase prepares an isolated staging database candidate.
 const RefreshDatabase = "refresh_database"
 
+// CutoverDatabase activates the approved staging database candidate.
+const CutoverDatabase = "cutover_database"
+
 // StagingHealth checks HTTP availability at the saved local staging URL.
 const StagingHealth = "staging_health"
 
@@ -125,7 +128,7 @@ const AssembleUpdates = "assemble_updates"
 const PublishReview = "publish_review"
 
 var stageOrder = [...]string{
-	MaintenancePreflight, PrepareProductionSync, "production_sync", PrepareStagingSync, "stage_files", RefreshDatabase, StagingHealth,
+	MaintenancePreflight, PrepareProductionSync, "production_sync", PrepareStagingSync, "stage_files", RefreshDatabase, CutoverDatabase, StagingHealth,
 	PreUpdateScan, UpdateCore, UpdateThemes, UpdatePlugins, "migrate_database",
 	"flush_caches", PostUpdateScan, AssembleUpdates, PublishReview, VerifyUpdates, "promote_staging", PublicStagingHealth,
 	"production_pr", "production_deploy", ProductionHealth, "report",
@@ -274,6 +277,10 @@ func validatePlan(plan Plan) error {
 	baselineScan := false
 	reviewPublication := false
 	for position, step := range plan.Steps {
+		if step.Name == CutoverDatabase && (position == 0 || step.ApprovalRequired ||
+			plan.Steps[position-1].Name != RefreshDatabase || !plan.Steps[position-1].ApprovalRequired) {
+			return fmt.Errorf("database cutover requires approved candidate preparation")
+		}
 		if step.Name == PreUpdateScan {
 			baselineScan = true
 		}

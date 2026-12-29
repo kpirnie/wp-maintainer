@@ -7,6 +7,7 @@ package workflow
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 	"log"
@@ -109,4 +110,55 @@ func (q *Queue) recoverDatabaseCandidates(ctx context.Context, lookup databaseRe
 		}
 	}
 	return nil
+}
+
+// DatabaseCutoverApprovalInput returns the exact candidate for a manager's recheck.
+func (q *Queue) DatabaseCutoverApprovalInput(ctx context.Context, actorID, siteID, runID int64) (int64, string, string, error) {
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, "", "", err
+	}
+	defer tx.Rollback()
+	if err := authorize(ctx, tx, actorID, siteID); err != nil {
+		return 0, "", "", err
+	}
+	var attempt int64
+	var workspace, key string
+	err = tx.QueryRowContext(ctx, `
+		SELECT a.id, r.workspace, d.request_key
+		FROM runs r JOIN run_steps s ON s.run_id = r.id AND s.position = r.current_step
+		JOIN run_steps next ON next.run_id = r.id AND next.position = s.position + 1 AND next.name = ?
+		JOIN run_attempts a ON a.run_id = r.id AND a.step = s.position AND a.status = 'succeeded'
+		JOIN database_refresh_requests d ON d.attempt_id = a.id
+		WHERE r.id = ? AND r.site_id = ? AND r.status = 'paused' AND r.pause_reason = 'approval'
+			AND s.name = ? AND s.approval_required = 1
+		ORDER BY a.id DESC LIMIT 1`, CutoverDatabase, runID, siteID, RefreshDatabase).Scan(&attempt, &workspace, &key)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, "", "", ErrTransition
+	}
+	if err != nil {
+		return 0, "", "", err
+	}
+	return attempt, workspace, key, tx.Commit()
+}
+
+// ApproveDatabaseCutover releases the gate for the candidate the manager rechecked.
+func (q *Queue) ApproveDatabaseCutover(ctx context.Context, actorID, runID, attemptID int64) error {
+	return q.approveVerified(ctx, actorID, runID, attemptID, RefreshDatabase, 0)
+}
+
+// ApprovedDatabaseCandidate returns the key bound to the recorded manager approval.
+func (q *Queue) ApprovedDatabaseCandidate(ctx context.Context, attemptID int64) (string, error) {
+	var key string
+	err := q.db.QueryRowContext(ctx, `
+		SELECT d.request_key
+		FROM run_attempts a JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
+		JOIN run_attempts previous ON previous.run_id = a.run_id AND previous.step = a.step - 1
+			AND previous.status = 'succeeded'
+		JOIN database_refresh_requests d ON d.attempt_id = previous.id
+		WHERE a.id = ? AND a.status = 'running' AND s.name = ?
+			AND EXISTS (SELECT 1 FROM run_events e WHERE e.run_id = a.run_id AND e.attempt_id = previous.id
+				AND e.event = 'run.approve_database_cutover')
+		ORDER BY previous.id DESC LIMIT 1`, attemptID, CutoverDatabase).Scan(&key)
+	return key, err
 }

@@ -28,6 +28,7 @@ var runEventLabels = map[string]string{
 	"run.resume":                             "Resume requested",
 	"run.cancel":                             "Cancellation requested",
 	"run.approve":                            "Review publication approved",
+	"run.approve_database_cutover":           "Staging database cutover approved",
 	"run.blackout_override":                  "Blackout overridden",
 	"attempt.started":                        "Stage started",
 	"attempt.succeeded":                      "Stage succeeded",
