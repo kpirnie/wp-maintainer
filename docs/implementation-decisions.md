@@ -227,6 +227,10 @@ Host wp-maintainer-production-db
 
 Run `ssh -NT wp-maintainer-production-db` under an operator-managed service. Keep the tunnel available for the full export. A missing or unreachable source socket detected before copying blocks the run. Reconnect the tunnel and verify production identity before queuing a fresh attempt. If the tunnel drops during copying, the interrupted run may require receipt reconciliation and inspection of the candidate. Use the production identity check and the on-demand export check after starting or reconnecting the tunnel. The staging database keeps its separate local socket. The disposable end-to-end fixture completed the app-approved refresh with an OpenSSH client forwarding the source socket through a host-key-pinned SSH test server. [OpenSSH local forwarding settings](https://man.openbsd.org/ssh_config#LocalForward)
 
+If the database listens on the remote host’s loopback TCP port, use `LocalForward /srv/wp-maintainer/db/production.sock 127.0.0.1:3306` instead. The remote SSH account must be allowed to forward to that destination. The broker still opens the same local Unix socket. Keep the SQL listener on loopback when the SSH host and database host are the same. The tunnel protects traffic across the SSH connection.
+
+The export check can verify a production-only registration before staging is ready. The app records the measured byte count after a successful export. A refresh still requires staging compatibility and separate approval for cutover.
+
 ## Register the database refresh accounts
 
 Use one protected Unix socket for the source and a different socket for staging. The candidate and previous schemas share the staging server. Add the following database fields to the site's existing broker registry entry, using the actual WordPress URLs, socket paths, table prefix, and credential file paths.
