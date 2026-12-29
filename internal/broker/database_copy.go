@@ -14,7 +14,6 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"time"
 )
 
 const databaseRefreshCopyRoute = "/v1/wordpress/database-refresh-copy"
@@ -68,7 +67,7 @@ func (e Engine) copyDatabaseCandidate(ctx context.Context, site Site) (databaseE
 	defer clear(targetInput)
 
 	requestContext := ctx
-	ctx, cancel := context.WithTimeout(ctx, 55*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, databaseTransferTimeout(site))
 	defer cancel()
 	read, write := io.Pipe()
 	defer read.Close()

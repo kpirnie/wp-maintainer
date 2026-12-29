@@ -31,19 +31,20 @@ const gitRoute = "/v1/git/preflight"
 
 // Site binds an application site and path to a dedicated host checkout.
 type Site struct {
-	Health                   map[string]HealthEndpoint `json:"health_endpoints,omitempty"`
-	Components               []ComponentArchive        `json:"component_packages,omitempty"`
-	Core                     *CorePackage              `json:"core_package,omitempty"`
-	ID                       int64                     `json:"id"`
-	Application              string                    `json:"application_path"`
-	Host                     string                    `json:"host_path"`
-	Source                   string                    `json:"source_path,omitempty"`
-	WPCLIImage               string                    `json:"wp_cli_image,omitempty"`
-	StagingDatabase          *WordPressDatabase        `json:"staging_database,omitempty"`
-	ProductionDatabase       *WordPressDatabase        `json:"production_database,omitempty"`
-	DatabaseRefreshCandidate *DatabaseRefreshCandidate `json:"database_refresh_candidate,omitempty"`
-	DatabaseCutover          *DatabaseCutover          `json:"database_cutover,omitempty"`
-	Remote                   *Remote                   `json:"remote,omitempty"`
+	Health                         map[string]HealthEndpoint `json:"health_endpoints,omitempty"`
+	Components                     []ComponentArchive        `json:"component_packages,omitempty"`
+	Core                           *CorePackage              `json:"core_package,omitempty"`
+	ID                             int64                     `json:"id"`
+	Application                    string                    `json:"application_path"`
+	Host                           string                    `json:"host_path"`
+	Source                         string                    `json:"source_path,omitempty"`
+	WPCLIImage                     string                    `json:"wp_cli_image,omitempty"`
+	StagingDatabase                *WordPressDatabase        `json:"staging_database,omitempty"`
+	ProductionDatabase             *WordPressDatabase        `json:"production_database,omitempty"`
+	DatabaseRefreshCandidate       *DatabaseRefreshCandidate `json:"database_refresh_candidate,omitempty"`
+	DatabaseCutover                *DatabaseCutover          `json:"database_cutover,omitempty"`
+	DatabaseTransferTimeoutSeconds int                       `json:"database_transfer_timeout_seconds,omitempty"`
+	Remote                         *Remote                   `json:"remote,omitempty"`
 }
 
 type request struct {
@@ -91,6 +92,9 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 	probes := make(map[int64]*remoteProbe)
 	health := make(map[int64]map[string]*healthProbe)
 	for _, site := range sites {
+		if site.DatabaseTransferTimeoutSeconds < 0 || site.DatabaseTransferTimeoutSeconds > maxDatabaseTransferSeconds {
+			return nil, fmt.Errorf("database transfer timeout for site %d must be between 0 and %d seconds", site.ID, maxDatabaseTransferSeconds)
+		}
 		if site.WPCLIImage != "" && (len(site.WPCLIImage) > 255 || !wpCLIImage.MatchString(site.WPCLIImage)) {
 			return nil, fmt.Errorf("WP-CLI image for site %d must be pinned by SHA-256 digest", site.ID)
 		}
@@ -340,6 +344,10 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 				return
 			}
 		}
+		if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(databaseTransferTimeout(site) + stagingCheckoutTimeout + 85*time.Second)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+			http.Error(w, "Database transfer deadline could not be set", http.StatusInternalServerError)
+			return
+		}
 		result, err := engine.copyDatabaseCandidate(r.Context(), site)
 		if err != nil {
 			log.Printf("broker database refresh copy for site %d: %v", site.ID, err)
@@ -468,6 +476,10 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		}
 		site, ok := siteFor(w, input)
 		if !ok {
+			return
+		}
+		if err := http.NewResponseController(w).SetWriteDeadline(time.Now().Add(databaseTransferTimeout(site) + stagingCheckoutTimeout + 85*time.Second)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+			http.Error(w, "Database transfer deadline could not be set", http.StatusInternalServerError)
 			return
 		}
 		result, err := engine.checkDatabaseExport(r.Context(), site)
@@ -1078,7 +1090,7 @@ func (c *Client) request(ctx context.Context, route string, input any) (*http.Re
 		req.Header.Set(databaseRefreshPlanDetailHeader, "1")
 	}
 	client := c.http
-	if route == scannerRoute || route == databaseRefreshCopyRoute {
+	if route == scannerRoute || route == databaseRefreshCopyRoute || route == databaseExportCheckRoute {
 		client = c.scanner
 	}
 	response, err := client.Do(req)

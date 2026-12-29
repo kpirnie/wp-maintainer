@@ -15,6 +15,14 @@ import (
 
 const databaseExportCheckRoute = "/v1/wordpress/database-export-check"
 const databaseExportLimit = 256 << 20
+const maxDatabaseTransferSeconds = 180
+
+func databaseTransferTimeout(site Site) time.Duration {
+	if site.DatabaseTransferTimeoutSeconds == 0 {
+		return 55 * time.Second
+	}
+	return time.Duration(site.DatabaseTransferTimeoutSeconds) * time.Second
+}
 
 type databaseExportCheck struct {
 	State  string `json:"state"`
@@ -46,7 +54,7 @@ func (e Engine) checkDatabaseExport(ctx context.Context, site Site) (databaseExp
 		return databaseExportCheck{}, err
 	}
 	defer clear(input)
-	ctx, cancel := context.WithTimeout(ctx, 55*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, databaseTransferTimeout(site))
 	defer cancel()
 	mount := "type=bind,source=" + source.Socket + ",target=/wordpress-db.sock,readonly,bind-nonrecursive"
 	data, err := e.runWordPressRuntime(ctx, site.WPCLIImage, 256, bytes.NewReader(input),
