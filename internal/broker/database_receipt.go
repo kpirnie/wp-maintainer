@@ -37,25 +37,57 @@ func (e Engine) databaseReceiptPath(site Site, key string) (string, error) {
 	return filepath.Join(e.SyncArtifacts, "database-refresh-"+hex.EncodeToString(digest[:])+".json"), nil
 }
 
-func readDatabaseReceipt(path string) (databaseExportCheck, error) {
+func (e Engine) cutoverReceiptPath(site Site, key string) (string, error) {
+	path, err := e.databaseReceiptPath(site, key)
+	if err != nil {
+		return "", err
+	}
+	data, err := json.Marshal([]any{filepath.Base(path), site.DatabaseCutover})
+	if err != nil {
+		return "", err
+	}
+	digest := sha256.Sum256(data)
+	return filepath.Join(e.SyncArtifacts, "database-cutover-"+hex.EncodeToString(digest[:])+".json"), nil
+}
+
+func readDatabaseReceiptJSON(path string, receipt any) error {
 	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return databaseExportCheck{}, err
+		return err
 	}
 	defer file.Close()
 	info, err := file.Stat()
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0600 || info.Size() > 256 {
-		return databaseExportCheck{}, errors.New("invalid database refresh receipt file")
+		return errors.New("invalid database receipt file")
 	}
+	return decode(io.LimitReader(file, 257), receipt)
+}
+
+func readDatabaseReceipt(path string) (databaseExportCheck, error) {
 	var receipt databaseExportCheck
-	if err := decode(io.LimitReader(file, 257), &receipt); err != nil ||
-		receipt.State != "candidate_prepared" || receipt.Bytes <= 0 || receipt.Bytes > databaseExportLimit || receipt.Tables < 0 || receipt.Tables > 1024 {
+	if err := readDatabaseReceiptJSON(path, &receipt); err != nil {
+		return databaseExportCheck{}, err
+	}
+	if receipt.State != "candidate_prepared" || receipt.Bytes <= 0 || receipt.Bytes > databaseExportLimit ||
+		receipt.Tables < 0 || receipt.Tables > 1024 {
 		return databaseExportCheck{}, errors.New("invalid database refresh receipt")
 	}
 	return receipt, nil
 }
 
-func saveDatabaseReceipt(path string, result databaseExportCheck) error {
+func readCutoverReceipt(path string) (databaseCutoverPlan, error) {
+	var receipt databaseCutoverPlan
+	if err := readDatabaseReceiptJSON(path, &receipt); err != nil {
+		return databaseCutoverPlan{}, err
+	}
+	if receipt.State != "cutover_applied" || receipt.ActiveTables <= 0 || receipt.ActiveTables > 1024 ||
+		receipt.PreviousTables <= 0 || receipt.PreviousTables > 1024 || receipt.CandidateTables != 0 || receipt.SQLCode != 0 {
+		return databaseCutoverPlan{}, errors.New("invalid database cutover receipt")
+	}
+	return receipt, nil
+}
+
+func saveDatabaseReceipt(path string, result any) error {
 	temp, err := os.CreateTemp(filepath.Dir(path), ".database-refresh-")
 	if err != nil {
 		return err

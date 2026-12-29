@@ -16,6 +16,7 @@ import (
 
 const databaseCutoverPlanRoute = "/v1/wordpress/database-cutover-plan"
 const databaseCutoverRoute = "/v1/wordpress/database-cutover"
+const databaseCutoverReceiptRoute = "/v1/wordpress/database-cutover-receipt"
 
 // DatabaseCutover registers a dedicated staging account and a schema for the displaced tables.
 type DatabaseCutover struct {

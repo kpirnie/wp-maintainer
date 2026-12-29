@@ -355,7 +355,7 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		}
 		writeBrokerJSON(w, result)
 	})
-	for _, route := range []string{databaseCutoverPlanRoute, databaseCutoverRoute} {
+	for _, route := range []string{databaseCutoverPlanRoute, databaseCutoverRoute, databaseCutoverReceiptRoute} {
 		handle(route, func(w http.ResponseWriter, r *http.Request, data []byte) {
 			var input databaseCopyRequest
 			if err := decode(bytes.NewReader(data), &input); err != nil || !syncKey.MatchString(input.Key) {
@@ -367,6 +367,8 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 				return
 			}
 			activate := route == databaseCutoverRoute
+			receiptOnly := route == databaseCutoverReceiptRoute
+			var receiptPath string
 			if activate && site.DatabaseCutover != nil {
 				key := site.StagingDatabase.Socket + ":" + strings.ToLower(site.DatabaseRefreshCandidate.Name)
 				if _, busy := databaseCopies.LoadOrStore(key, struct{}{}); busy {
@@ -375,11 +377,39 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 				}
 				defer databaseCopies.Delete(key)
 			}
+			if (activate || receiptOnly) && site.DatabaseCutover != nil {
+				var err error
+				receiptPath, err = engine.cutoverReceiptPath(site, input.Key)
+				if err != nil {
+					http.Error(w, "Database cutover receipts are unavailable", http.StatusBadGateway)
+					return
+				}
+				saved, err := readCutoverReceipt(receiptPath)
+				if err == nil {
+					writeBrokerJSON(w, saved)
+					return
+				}
+				if !errors.Is(err, os.ErrNotExist) {
+					http.Error(w, "Database cutover receipt could not be read", http.StatusBadGateway)
+					return
+				}
+			}
+			if receiptOnly {
+				http.NotFound(w, r)
+				return
+			}
 			plan, err := engine.databaseCutover(r.Context(), site, input.Key, activate)
 			if err != nil {
 				log.Printf("broker database cutover plan for site %d: %v", site.ID, err)
 				http.Error(w, "Database cutover plan failed", http.StatusBadGateway)
 				return
+			}
+			if activate && plan.State == "cutover_applied" {
+				if err := saveDatabaseReceipt(receiptPath, plan); err != nil {
+					log.Printf("broker database cutover receipt for site %d: %v", site.ID, err)
+					http.Error(w, "Database cutover receipt could not be saved", http.StatusBadGateway)
+					return
+				}
 			}
 			writeBrokerJSON(w, plan)
 		})
