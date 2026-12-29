@@ -79,14 +79,8 @@ func PreparationPlan(ctx context.Context, execution *broker.Client, siteID int64
 			}
 		}
 		if options.RequireLocalApproval {
-			probe, cancel := context.WithTimeout(ctx, 3*time.Second)
-			registration, err := execution.HealthRegistration(probe, siteID, workspace, "local", options.LocalURL)
-			cancel()
-			if err != nil {
-				return nil, fmt.Errorf("could not check local staging health registration: %w", err)
-			}
-			if !registration.Configured {
-				return nil, workflow.MissingLocalHealth
+			if err := RequireLocalStagingHealth(ctx, execution, siteID, workspace, options.LocalURL); err != nil {
+				return nil, err
 			}
 			steps = append(steps, workflow.Step{Name: workflow.StagingHealth, ApprovalRequired: true})
 		}
@@ -154,6 +148,20 @@ func requireScannerReady(ctx context.Context, execution *broker.Client, siteID i
 	}
 	if !ready {
 		return workflow.MissingScannerImage
+	}
+	return nil
+}
+
+// RequireLocalStagingHealth checks that the broker can probe the configured local URL.
+func RequireLocalStagingHealth(ctx context.Context, execution *broker.Client, siteID int64, workspace, localURL string) error {
+	probe, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	registration, err := execution.HealthRegistration(probe, siteID, workspace, "local", localURL)
+	if err != nil {
+		return fmt.Errorf("could not check local staging health registration: %w", err)
+	}
+	if !registration.Configured {
+		return workflow.MissingLocalHealth
 	}
 	return nil
 }

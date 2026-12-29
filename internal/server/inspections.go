@@ -96,6 +96,18 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 					if r.PostForm.Get("action") == "prepare-database-cutover" {
 						steps[1].ApprovalRequired = true
 						steps = append(steps, workflow.Step{Name: workflow.CutoverDatabase})
+						if s.requireLocalApproval {
+							if err := wordpress.RequireLocalStagingHealth(r.Context(), s.broker, site.ID, config.Workspace, config.LocalURL); err != nil {
+								var missing workflow.MissingPreparation
+								if errors.As(err, &missing) {
+									http.Error(w, missing.Error(), http.StatusConflict)
+								} else {
+									http.Error(w, "Could not check local staging health registration", http.StatusBadGateway)
+								}
+								return
+							}
+							steps = append(steps, workflow.Step{Name: workflow.StagingHealth, ApprovalRequired: true})
+						}
 					}
 				}
 				_, err = s.inspections.Enqueue(r.Context(), actor.ID, workflow.Plan{
