@@ -455,7 +455,7 @@
 <dl class="profile" id="inspection-run-{{.ID}}"><dt>Check</dt><dd>{{if .HealthEnvironment}}{{.HealthEnvironment}} HTTP availability{{else if .Malware}}Filesystem malware scan{{else if .ReviewVisualSource}}Review visual check{{else if .Visual}}Visual check{{else if .SyncPreparation}}Production sync preparation{{else if .Preflight}}Maintenance preflight{{else}}Inspection{{end}}</dd><dt>Status</dt><dd><span class="badge">{{.State}}</span>{{if .Blackout}} · Held by a blackout{{end}}</dd>
 <dt>Queued</dt><dd><time datetime="{{.QueuedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{.QueuedAt.Format "Jan 2, 2006 15:04:05 MST"}}</time></dd>
 {{with .StageLabel}}<dt>Stage</dt><dd>{{.}}</dd>{{end}}
-{{with .StageFailure}}<dt>{{if eq $.CurrentStage "cutover_database"}}Database cutover blocked{{else}}Package preparation failure{{end}}</dt><dd>{{.}}</dd>{{end}}
+{{with .StageFailure}}<dt>{{if or (eq $.CurrentStage "cutover_database") (eq $.CurrentStage "refresh_database")}}Database refresh blocked{{else}}Package preparation failure{{end}}</dt><dd>{{.}}</dd>{{end}}
 {{if .PauseReason}}<dt>Pause reason</dt><dd>
 {{if eq .PauseReason "operator"}}Paused by an operator
 {{else if eq .PauseReason "approval"}}Awaiting approval

@@ -15,6 +15,7 @@ import (
 	"time"
 )
 
+const databaseCutoverReadinessRoute = "/v1/wordpress/database-cutover-readiness"
 const databaseCutoverPlanRoute = "/v1/wordpress/database-cutover-plan"
 const databaseCutoverRoute = "/v1/wordpress/database-cutover"
 const databaseCutoverReceiptRoute = "/v1/wordpress/database-cutover-receipt"
@@ -50,6 +51,11 @@ type databaseCutoverPlan struct {
 	CandidateTables int    `json:"candidate_tables,omitempty"`
 	PreviousTables  int    `json:"previous_tables,omitempty"`
 	SQLCode         int    `json:"sql_code,omitempty"`
+}
+
+// DatabaseCutoverReadiness checks staging capacity before candidate preparation.
+func (c *Client) DatabaseCutoverReadiness(ctx context.Context, siteID int64, workspace string) (string, error) {
+	return c.requestDatabaseCutover(ctx, databaseCutoverReadinessRoute, siteID, workspace, "")
 }
 
 // CheckDatabaseCutover revalidates the candidate without moving any tables.
@@ -88,9 +94,15 @@ func (e Engine) databaseCutover(ctx context.Context, site Site, key string, acti
 	if active != "verified" {
 		return databaseCutoverPlan{State: "active_identity_mismatch"}, nil
 	}
-	verified, err := e.verifyDatabaseCandidate(ctx, site, key)
-	if err != nil || verified.State != "candidate_verified" {
-		return databaseCutoverPlan{State: verified.State}, err
+	var expectedTables int
+	if key != "" {
+		verified, err := e.verifyDatabaseCandidate(ctx, site, key)
+		if err != nil || verified.State != "candidate_verified" {
+			return databaseCutoverPlan{State: verified.State}, err
+		}
+		expectedTables = verified.Tables
+	} else if activate {
+		return databaseCutoverPlan{}, errors.New("database cutover requires a prepared candidate receipt")
 	}
 	previous, err := site.DatabaseCutover.database(site, e.SyncArtifacts)
 	if err != nil {
@@ -106,7 +118,7 @@ func (e Engine) databaseCutover(ctx context.Context, site Site, key string, acti
 	defer clear(password)
 	staging := site.StagingDatabase
 	input, err := json.Marshal([]any{staging.Name, site.DatabaseRefreshCandidate.Name, previous.Name, previous.User,
-		password, staging.TablePrefix, verified.Tables, activate, staging.HomeURL, staging.SiteURL})
+		password, staging.TablePrefix, expectedTables, activate, staging.HomeURL, staging.SiteURL})
 	if err != nil {
 		return databaseCutoverPlan{}, err
 	}
@@ -180,6 +192,9 @@ if (table_names($db, $previous, $prefix) !== []) {
 }
 $live = table_names($db, $active, $prefix);
 $next = table_names($db, $candidate, $prefix);
+if ($expected === 0 && $next !== []) {
+    report_state("candidate_occupied");
+}
 if ($live === [] || count($next) !== $expected) {
     report_state("schema_changed");
 }
@@ -205,6 +220,12 @@ function identity_matches(mysqli $db, string $schema, string $prefix, string $ho
     }
     return rtrim($map["home"] ?? "", "/") === rtrim($home, "/") &&
         rtrim($map["siteurl"] ?? "", "/") === rtrim($site, "/");
+}
+if ($expected === 0) {
+    if (!identity_matches($db, $active, $prefix, $home, $site)) {
+        report_state("identity_changed");
+    }
+    report_state("cutover_ready");
 }
 if (!identity_matches($db, $active, $prefix, $home, $site) ||
     !identity_matches($db, $candidate, $prefix, $home, $site)) {

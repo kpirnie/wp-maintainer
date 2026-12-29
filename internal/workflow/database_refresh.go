@@ -296,8 +296,8 @@ func (q *Queue) RecordDatabaseCutoverBlocker(ctx context.Context, attemptID int6
 		INSERT INTO run_events (run_id, event, attempt_id, occurred_at)
 		SELECT a.run_id, ?, a.id, ?
 		FROM run_attempts a JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
-		WHERE a.id = ? AND a.status = 'running' AND s.name = ?`,
-		"attempt.database_cutover_"+state, time.Now().Unix(), attemptID, CutoverDatabase))
+		WHERE a.id = ? AND a.status = 'running' AND s.name IN (?, ?)`,
+		"attempt.database_cutover_"+state, time.Now().Unix(), attemptID, RefreshDatabase, CutoverDatabase))
 }
 
 // DatabaseRefreshReportState is the observed staging database outcome at report creation.

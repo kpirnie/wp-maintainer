@@ -40,6 +40,7 @@ var runEventLabels = map[string]string{
 	"attempt.database_cutover_candidate_not_configured": "The staging candidate is not registered with the broker.",
 	"attempt.database_cutover_receipt_missing":          "The prepared candidate receipt is missing or its registration changed.",
 	"attempt.database_cutover_candidate_mismatch":       "The candidate no longer matches the saved staging URLs or table layout.",
+	"attempt.database_cutover_candidate_occupied":       "The candidate schema already contains tables.",
 	"attempt.database_cutover_active_identity_mismatch": "The active staging database no longer matches its registered WordPress URLs.",
 	"attempt.database_cutover_server_unsupported":       "This cutover requires MariaDB 10.6.1 or newer.",
 	"attempt.database_cutover_schema_access_missing":    "The cutover account lacks schema-wide SELECT access to a required schema.",

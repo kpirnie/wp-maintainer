@@ -355,10 +355,12 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		}
 		writeBrokerJSON(w, result)
 	})
-	for _, route := range []string{databaseCutoverPlanRoute, databaseCutoverRoute, databaseCutoverReceiptRoute} {
+	for _, route := range []string{databaseCutoverReadinessRoute, databaseCutoverPlanRoute, databaseCutoverRoute, databaseCutoverReceiptRoute} {
 		handle(route, func(w http.ResponseWriter, r *http.Request, data []byte) {
 			var input databaseCopyRequest
-			if err := decode(bytes.NewReader(data), &input); err != nil || !syncKey.MatchString(input.Key) {
+			readiness := route == databaseCutoverReadinessRoute
+			if err := decode(bytes.NewReader(data), &input); err != nil ||
+				(readiness && input.Key != "") || (!readiness && !syncKey.MatchString(input.Key)) {
 				http.Error(w, "Invalid database cutover plan request", http.StatusBadRequest)
 				return
 			}

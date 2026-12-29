@@ -19,6 +19,20 @@ func DatabaseRefreshExecutor(queue *workflow.Queue, execution *broker.Client) wo
 		Demand:          resources.Demand{MemoryMiB: 384},
 		DatabaseReceipt: execution.DatabaseCandidateReceipt,
 		Execute: func(ctx context.Context, attempt workflow.Attempt) workflow.Outcome {
+			if attempt.Step.ApprovalRequired {
+				state, err := execution.DatabaseCutoverReadiness(ctx, attempt.SiteID, attempt.Workspace)
+				if err != nil {
+					log.Printf("check staging database cutover readiness for site %d: %v", attempt.SiteID, err)
+					return workflow.Failed
+				}
+				if state != "cutover_ready" {
+					if err := queue.RecordDatabaseCutoverBlocker(ctx, attempt.ID, state); err != nil {
+						log.Printf("record database cutover readiness for site %d: %v", attempt.SiteID, err)
+						return workflow.Unknown
+					}
+					return workflow.Failed
+				}
+			}
 			key, err := queue.ReserveDatabaseCandidate(ctx, attempt.ID)
 			if err != nil {
 				log.Printf("reserve database candidate for site %d: %v", attempt.SiteID, err)
