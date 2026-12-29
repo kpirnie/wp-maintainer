@@ -100,15 +100,15 @@ func DatabaseExportCheckExecutor(queue *workflow.Queue, execution *broker.Client
 	return workflow.StageExecutor{
 		Demand: resources.Demand{MemoryMiB: 160},
 		Execute: func(ctx context.Context, attempt workflow.Attempt) workflow.Outcome {
-			state, err := execution.CheckDatabaseExport(ctx, attempt.SiteID, attempt.Workspace)
+			state, bytes, err := execution.CheckDatabaseExport(ctx, attempt.SiteID, attempt.Workspace)
 			if ctx.Err() != nil {
 				return workflow.Unknown
 			}
 			if err != nil {
 				log.Printf("check production export for site %d: %v", attempt.SiteID, err)
-				state = "unavailable"
+				state, bytes = "unavailable", 0
 			}
-			if err := queue.RecordDatabaseExportCheck(ctx, attempt.ID, state); err != nil {
+			if err := queue.RecordDatabaseExportCheck(ctx, attempt.ID, state, bytes); err != nil {
 				log.Printf("save production export check for site %d: %v", attempt.SiteID, err)
 				return workflow.Unknown
 			}

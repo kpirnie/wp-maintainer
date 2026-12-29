@@ -23,13 +23,13 @@ type databaseExportCheck struct {
 }
 
 // CheckDatabaseExport verifies that the registered production database can be exported.
-func (c *Client) CheckDatabaseExport(ctx context.Context, siteID int64, workspace string) (string, error) {
+func (c *Client) CheckDatabaseExport(ctx context.Context, siteID int64, workspace string) (string, int64, error) {
 	var result databaseExportCheck
 	err := c.call(ctx, databaseExportCheckRoute, request{SiteID: siteID, Path: workspace}, &result)
 	if err == responseStatusError(http.StatusNotFound) {
-		return "not_configured", nil
+		return "not_configured", 0, nil
 	}
-	return result.State, err
+	return result.State, result.Bytes, err
 }
 
 func (e Engine) checkDatabaseExport(ctx context.Context, site Site) (databaseExportCheck, error) {

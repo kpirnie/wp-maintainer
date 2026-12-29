@@ -333,17 +333,17 @@ const reportDatabaseRefreshState = `COALESCE((
 ), '')`
 
 // RecordDatabaseExportCheck saves the production export observation in run history.
-func (q *Queue) RecordDatabaseExportCheck(ctx context.Context, attemptID int64, state string) error {
+func (q *Queue) RecordDatabaseExportCheck(ctx context.Context, attemptID int64, state string, bytes int64) error {
 	label := "attempt.database_export_" + state
-	if runEventLabels[label] == "" {
+	if runEventLabels[label] == "" || (state == "exported" && bytes <= 0) || (state != "exported" && bytes != 0) {
 		return ErrTransition
 	}
 	return requireAttemptUpdate(q.db.ExecContext(ctx, `
-		INSERT INTO run_events (run_id, event, attempt_id, occurred_at)
-		SELECT a.run_id, ?, a.id, ?
+		INSERT INTO run_events (run_id, event, attempt_id, occurred_at, database_export_bytes)
+		SELECT a.run_id, ?, a.id, ?, NULLIF(?, 0)
 		FROM run_attempts a JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
 		WHERE a.id = ? AND a.status = 'running' AND s.name = ?`,
-		label, time.Now().Unix(), attemptID, CheckDatabaseExport))
+		label, time.Now().Unix(), bytes, attemptID, CheckDatabaseExport))
 }
 
 func (q *Queue) recoverDatabaseExportChecks(ctx context.Context) error {
