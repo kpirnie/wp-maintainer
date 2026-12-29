@@ -207,6 +207,8 @@ Set `database_cutover` with `previous_schema`, `user`, and `password_file` to en
 
 Site managers can select **Prepare database refresh for approval** to run preflight, prepare the candidate, and pause before cutover. Pause writes to staging and confirm that in the approval form. Approval rechecks the exact candidate and queues the database swap. Run history records who approved it. The worker checks the broker cutover receipt after a lost response or restart. An interrupted swap that lacks a completed receipt stays paused for reconciliation.
 
+Set `WPM_SCHEDULED_DATABASE_REFRESH=1` together with `WPM_SCHEDULED_REVIEW=1` to include database refresh in scheduled reviews for sites with a broker cutover registration. The worker prepares the candidate and pauses for manager approval before swapping tables. Other sites follow their usual review plan. Provision an empty previous schema again after its tables have been handled through the staging recovery process.
+
 ## Observe public WordPress core offers
 
 Set `WPM_WORDPRESS_ORG_CORE_OFFERS=1` on the primary application to show the public WordPress.org English (US) core upgrade offer in staging inspection history and in newly saved updates audits. The request sends the installed core version and fixed `en_US` locale. The observation is independent of registered packages and has no effect on booking, preparation, or approval. Site-specific compatibility and other release channels require separate checks.

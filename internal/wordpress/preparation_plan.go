@@ -18,6 +18,7 @@ import (
 type PreparationOptions struct {
 	LocalURL, PublicStagingURL string
 	RequireLocalApproval       bool
+	ScheduleDatabaseRefresh    bool
 	RequireReviewVisual        bool
 	VisualConfigured           bool
 }
@@ -66,6 +67,15 @@ func PreparationPlan(ctx context.Context, execution *broker.Client, siteID int64
 			}
 			if !registration.Configured || !registration.ReportsRevision {
 				return nil, workflow.MissingVisualStagingEndpoint
+			}
+		}
+		if options.ScheduleDatabaseRefresh {
+			if readiness.DatabaseCutoverReady == nil {
+				return nil, fmt.Errorf("broker does not report database cutover registration")
+			}
+			if *readiness.DatabaseCutoverReady {
+				steps = append(steps, workflow.Step{Name: workflow.RefreshDatabase, ApprovalRequired: true},
+					workflow.Step{Name: workflow.CutoverDatabase})
 			}
 		}
 		if options.RequireLocalApproval {

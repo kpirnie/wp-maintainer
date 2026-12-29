@@ -595,6 +595,10 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		}
 		ready := SyncReadiness{Ready: site.Source != "" && site.Remote != nil &&
 			engine.SyncArtifacts != "" && safeArtifactRoot(engine.SyncArtifacts) == nil && safeDirectory(site.Source) == nil}
+		if r.Header.Get(syncDatabaseReadinessHeader) == "1" {
+			databaseCutoverReady := site.DatabaseCutover != nil && engine.SyncArtifacts != ""
+			ready.DatabaseCutoverReady = &databaseCutoverReady
+		}
 		if ready.Ready {
 			ready.ReviewPrefix = probes[site.ID].reviewPrefix
 		}
@@ -1059,6 +1063,7 @@ func (c *Client) request(ctx context.Context, route string, input any) (*http.Re
 	req.Header.Set("Content-Type", "application/json")
 	if route == syncReadyRoute {
 		req.Header.Set(syncGitReadinessHeader, "1")
+		req.Header.Set(syncDatabaseReadinessHeader, "1")
 	}
 	client := c.http
 	if route == scannerRoute || route == databaseRefreshCopyRoute {

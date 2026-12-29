@@ -21,14 +21,16 @@ import (
 const syncPreviewRoute = "/v1/files/sync-preview"
 const syncReadyRoute = "/v1/files/sync-ready"
 const syncGitReadinessHeader = "X-WP-Maintainer-Git-Readiness"
+const syncDatabaseReadinessHeader = "X-WP-Maintainer-Database-Readiness"
 
 var syncKey = regexp.MustCompile("^[a-f0-9]{48}$")
 
 // SyncReadiness describes the broker's production sync and review publishing registration.
 type SyncReadiness struct {
-	ReviewPrefix  string `json:"review_prefix,omitempty"`
-	GitImageReady *bool  `json:"git_image_ready,omitempty"`
-	Ready         bool   `json:"ready"`
+	ReviewPrefix         string `json:"review_prefix,omitempty"`
+	DatabaseCutoverReady *bool  `json:"database_cutover_ready,omitempty"`
+	GitImageReady        *bool  `json:"git_image_ready,omitempty"`
+	Ready                bool   `json:"ready"`
 }
 
 // SyncReadiness reads production sync readiness and the enabled review prefix together.
