@@ -38,17 +38,10 @@ func (e Engine) checkDatabaseExport(ctx context.Context, site Site) (databaseExp
 		return databaseExportCheck{State: plan.State}, err
 	}
 	source := site.ProductionDatabase
-	if err := source.checkPaths(); errors.Is(err, ErrDatabaseSocketUnavailable) {
+	input, err := databaseCopyInput(*source)
+	if errors.Is(err, ErrDatabaseSocketUnavailable) {
 		return databaseExportCheck{State: "source_socket_unavailable"}, nil
-	} else if err != nil {
-		return databaseExportCheck{}, err
 	}
-	password, err := readPrivateCredential(source.PasswordFile, 32)
-	if err != nil {
-		return databaseExportCheck{}, err
-	}
-	defer clear(password)
-	input, err := json.Marshal([]any{source.Name, source.User, password, databaseExportLimit})
 	if err != nil {
 		return databaseExportCheck{}, err
 	}
@@ -72,7 +65,35 @@ func (e Engine) checkDatabaseExport(ctx context.Context, site Site) (databaseExp
 }
 
 const databaseDumpScript = `
-[$database, $username, $secret, $limit] = json_decode(stream_get_contents(STDIN), true, 4, JSON_THROW_ON_ERROR);
+[$database, $username, $secret, $limit, $prefix, $home, $site] =
+    json_decode(stream_get_contents(STDIN), true, 4, JSON_THROW_ON_ERROR);
+function normalized_export_url(string $url): array|false {
+    $parts = parse_url($url);
+    if ($parts === false || !isset($parts["scheme"], $parts["host"])) {
+        return false;
+    }
+    $parts["host"] = strtolower($parts["host"]);
+    $parts["path"] = rtrim($parts["path"] ?? "", "/");
+    return $parts;
+}
+mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+$identityConnection = mysqli_init();
+$identityConnection->options(MYSQLI_OPT_CONNECT_TIMEOUT, 4);
+$identityConnection->real_connect("localhost", $username, base64_decode($secret, true), $database, 0, "/wordpress-db.sock");
+$rows = $identityConnection->query("SELECT option_name, LEFT(option_value, 2049) FROM \x60" . $prefix .
+    "options\x60 WHERE option_name IN ('home', 'siteurl') LIMIT 3");
+$identity = [];
+while ($row = $rows->fetch_row()) {
+    if (isset($identity[$row[0]])) {
+        exit(2);
+    }
+    $identity[$row[0]] = $row[1];
+}
+$identityConnection->close();
+if (normalized_export_url($identity["home"] ?? "") !== normalized_export_url($home) ||
+    normalized_export_url($identity["siteurl"] ?? "") !== normalized_export_url($site)) {
+    exit(2);
+}
 $args = ["mariadb-dump", "--no-defaults", "--protocol=socket", "--socket=/wordpress-db.sock",
     "--user=" . $username, "--single-transaction", "--quick", "--skip-lock-tables", "--skip-add-locks",
     "--skip-disable-keys", "--skip-triggers", "--skip-routines", "--skip-events", "--skip-add-drop-table", "--hex-blob", "--", $database];

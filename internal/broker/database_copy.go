@@ -123,7 +123,7 @@ func databaseCopyInput(database WordPressDatabase) ([]byte, error) {
 		return nil, err
 	}
 	defer clear(password)
-	data, err := json.Marshal([]any{database.Name, database.User, password, databaseExportLimit})
+	data, err := json.Marshal([]any{database.Name, database.User, password, databaseExportLimit, database.TablePrefix, database.HomeURL, database.SiteURL})
 	return append(data, '\n'), err
 }
 
