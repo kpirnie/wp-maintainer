@@ -57,7 +57,7 @@ func (q *Queue) recoverDatabaseCandidates(ctx context.Context, lookup databaseRe
 	rows, err := q.db.QueryContext(ctx, `
 		SELECT a.id, r.site_id, r.workspace, COALESCE(d.request_key, ''), COALESCE((
 			SELECT e.event FROM run_events e WHERE e.attempt_id = a.id AND e.run_id = a.run_id
-				AND e.event IN ('attempt.database_candidate_prepared', 'attempt.database_candidate_blocked')
+				AND e.event IN ('attempt.database_candidate_prepared', 'attempt.database_candidate_blocked', 'attempt.database_receipt_confirmed')
 			ORDER BY e.id DESC LIMIT 1), '')
 		FROM run_attempts a JOIN runs r ON r.id = a.run_id
 		JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
@@ -102,7 +102,7 @@ func (q *Queue) recoverDatabaseCandidates(ctx context.Context, lookup databaseRe
 			item.event = "attempt.database_candidate_prepared"
 		}
 		outcome := Failed
-		if item.event == "attempt.database_candidate_prepared" {
+		if item.event == "attempt.database_candidate_prepared" || item.event == "attempt.database_receipt_confirmed" {
 			outcome = Succeeded
 		}
 		if err := q.Resolve(ctx, item.attempt, outcome); err != nil {
@@ -171,7 +171,9 @@ func (q *Queue) recoverDatabaseCutovers(ctx context.Context, lookup databaseRece
 		return nil
 	}
 	rows, err := q.db.QueryContext(ctx, `
-		SELECT a.id, r.site_id, r.workspace, d.request_key `+approvedDatabaseCandidateJoins+`
+		SELECT a.id, r.site_id, r.workspace, d.request_key, EXISTS (
+			SELECT 1 FROM run_events e WHERE e.run_id = a.run_id AND e.attempt_id = a.id
+				AND e.event = 'attempt.database_receipt_confirmed') `+approvedDatabaseCandidateJoins+`
 		AND a.status = 'unknown'
 		ORDER BY a.id`, CutoverDatabase)
 	if err != nil {
@@ -181,11 +183,12 @@ func (q *Queue) recoverDatabaseCutovers(ctx context.Context, lookup databaseRece
 	type cutover struct {
 		attempt, site  int64
 		workspace, key string
+		confirmed      bool
 	}
 	var interrupted []cutover
 	for rows.Next() {
 		var item cutover
-		if err := rows.Scan(&item.attempt, &item.site, &item.workspace, &item.key); err != nil {
+		if err := rows.Scan(&item.attempt, &item.site, &item.workspace, &item.key, &item.confirmed); err != nil {
 			return err
 		}
 		interrupted = append(interrupted, item)
@@ -194,13 +197,17 @@ func (q *Queue) recoverDatabaseCutovers(ctx context.Context, lookup databaseRece
 		return err
 	}
 	for _, item := range interrupted {
-		complete, err := lookup(ctx, item.site, item.workspace, item.key)
-		if err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
+		complete := item.confirmed
+		if !complete {
+			var err error
+			complete, err = lookup(ctx, item.site, item.workspace, item.key)
+			if err != nil {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				log.Printf("look up database cutover receipt for attempt %d: %v", item.attempt, err)
+				continue
 			}
-			log.Printf("look up database cutover receipt for attempt %d: %v", item.attempt, err)
-			continue
 		}
 		if complete {
 			if err := q.Resolve(ctx, item.attempt, Succeeded); err != nil {
@@ -209,4 +216,68 @@ func (q *Queue) recoverDatabaseCutovers(ctx context.Context, lookup databaseRece
 		}
 	}
 	return nil
+}
+
+// DatabaseReconciliationInput identifies an interrupted database operation and its receipt key.
+func (q *Queue) DatabaseReconciliationInput(ctx context.Context, actorID, siteID, runID int64) (int64, string, string, string, error) {
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, "", "", "", err
+	}
+	defer tx.Rollback()
+	if err := authorize(ctx, tx, actorID, siteID); err != nil {
+		return 0, "", "", "", err
+	}
+	var attempt int64
+	var stage, workspace, key string
+	err = tx.QueryRowContext(ctx, `
+		SELECT a.id, s.name, r.workspace, d.request_key
+		FROM runs r JOIN run_attempts a ON a.run_id = r.id AND a.step = r.current_step AND a.status = 'unknown'
+		JOIN run_steps s ON s.run_id = r.id AND s.position = a.step
+		JOIN database_refresh_requests d ON d.attempt_id = CASE WHEN s.name = ? THEN a.id ELSE (
+			SELECT p.id FROM run_attempts p JOIN run_events e ON e.attempt_id = p.id AND e.run_id = r.id
+			WHERE p.run_id = r.id AND p.step = a.step - 1 AND p.status = 'succeeded'
+				AND e.event = 'run.approve_database_cutover'
+			ORDER BY p.id DESC LIMIT 1) END
+		WHERE r.id = ? AND r.site_id = ? AND r.status = 'paused' AND r.pause_reason = 'reconciliation'
+			AND s.name IN (?, ?)`, RefreshDatabase, runID, siteID, RefreshDatabase, CutoverDatabase).
+		Scan(&attempt, &stage, &workspace, &key)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, "", "", "", ErrTransition
+	}
+	if err != nil {
+		return 0, "", "", "", err
+	}
+	return attempt, stage, workspace, key, tx.Commit()
+}
+
+// RecordReconciledDatabase records a manager's receipt verification before resolving the attempt.
+func (q *Queue) RecordReconciledDatabase(ctx context.Context, actorID, siteID, attemptID int64, stage string) error {
+	if stage != RefreshDatabase && stage != CutoverDatabase {
+		return ErrTransition
+	}
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := authorize(ctx, tx, actorID, siteID); err != nil {
+		return err
+	}
+	if err := requireAttemptUpdate(tx.ExecContext(ctx, `
+		INSERT INTO run_events (run_id, actor_id, event, attempt_id, occurred_at)
+		SELECT r.id, ?, 'attempt.database_receipt_confirmed', a.id, ?
+		FROM run_attempts a JOIN runs r ON r.id = a.run_id AND r.current_step = a.step
+		JOIN run_steps s ON s.run_id = r.id AND s.position = a.step
+		WHERE a.id = ? AND r.site_id = ? AND s.name = ? AND a.status = 'unknown'
+			AND r.status = 'paused' AND r.pause_reason = 'reconciliation'
+			AND NOT EXISTS (SELECT 1 FROM run_events e WHERE e.run_id = r.id AND e.attempt_id = a.id
+				AND e.event = 'attempt.database_receipt_confirmed')`,
+		actorID, time.Now().Unix(), attemptID, siteID, stage)); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return q.Resolve(ctx, attemptID, Succeeded)
 }

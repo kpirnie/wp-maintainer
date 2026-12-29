@@ -35,6 +35,7 @@ var runEventLabels = map[string]string{
 	"attempt.failed":                         "Stage failed",
 	"attempt.database_candidate_prepared":    "Staging database candidate prepared and verified",
 	"attempt.database_candidate_blocked":     "Database candidate preparation was blocked by the broker",
+	"attempt.database_receipt_confirmed":     "Completed database operation verified from broker receipt",
 	"attempt.update_target_missing":          "A registered plugin or theme entry was missing from the prepared checkout",
 	"attempt.update_archive_release":         "An update archive version or entry did not match the release pinned for this run",
 	"attempt.update_archive_missing":         "A registered update archive was missing from the broker host",

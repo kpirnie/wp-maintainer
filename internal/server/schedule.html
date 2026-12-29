@@ -186,6 +186,13 @@
 {{if .Inspection}}
 {{if or (eq .Inspection.State "queued") (eq .Inspection.State "running") (eq .Inspection.State "paused") (eq .Inspection.State "pausing") (eq .Inspection.State "cancelling")}}
 <a class="button secondary" href="/sites/{{.SiteInfo.ID}}#staging-inspection">{{template "icon" "check"}}Refresh status</a>
+{{if and .InspectionBroker (eq .Inspection.PauseReason "reconciliation") (or (eq .Inspection.CurrentStage "refresh_database") (eq .Inspection.CurrentStage "cutover_database"))}}
+<form method="post" action="/sites/{{.SiteInfo.ID}}/inspection">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="run" value="{{.Inspection.ID}}">
+<button type="submit" name="action" value="reconcile-database">Recheck database operation receipt</button>
+</form>
+{{end}}
 {{if .Inspection.ReviewReconciliation}}<button type="button" data-dialog="reconcile-review">{{template "icon" "check"}}Verify review branch</button>{{end}}
 {{if .Inspection.VisualBookingUncertain}}<button class="secondary" type="button" data-dialog="abandon-visual-booking">Abandon visual check</button>{{end}}
 {{if and .Inspection.LocalStagingApproval .InspectionBroker}}
@@ -199,7 +206,7 @@
 <form method="post" action="/sites/{{.SiteInfo.ID}}/inspection">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <input type="hidden" name="run" value="{{.Inspection.ID}}">
-<label><input type="checkbox" name="staging_quiesced" value="yes" required>Staging writes are paused</label>
+<label><input type="checkbox" name="staging_quiesced" value="yes" required>Staging writes are paused and will stay paused until the cutover finishes</label>
 <button name="action" value="approve-database-cutover" type="submit">Approve staging database cutover</button>
 </form>
 {{end}}

@@ -228,6 +228,29 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		err = s.inspections.ApproveVerified(r.Context(), actor.ID, runID, attemptID)
+	case "reconcile-database":
+		runID, parseErr := strconv.ParseInt(r.PostForm.Get("run"), 10, 64)
+		if s.broker == nil || parseErr != nil || runID <= 0 {
+			err = workflow.ErrTransition
+			break
+		}
+		attemptID, stage, workspace, key, lookupErr := s.inspections.DatabaseReconciliationInput(r.Context(), actor.ID, site.ID, runID)
+		if lookupErr != nil {
+			err = lookupErr
+			break
+		}
+		lookup := s.broker.DatabaseCandidateReceipt
+		if stage == workflow.CutoverDatabase {
+			lookup = s.broker.DatabaseCutoverReceipt
+		}
+		probe, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+		confirmed, verifyErr := lookup(probe, site.ID, workspace, key)
+		cancel()
+		if verifyErr != nil || !confirmed {
+			http.Error(w, "The broker could not confirm a completed database operation. The run remains paused.", http.StatusConflict)
+			return
+		}
+		err = s.inspections.RecordReconciledDatabase(r.Context(), actor.ID, site.ID, attemptID, stage)
 	case "reconcile-review":
 		runID, parseErr := strconv.ParseInt(r.PostForm.Get("run"), 10, 64)
 		if s.broker == nil || parseErr != nil || runID <= 0 {
