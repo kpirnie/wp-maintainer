@@ -8,7 +8,7 @@ Use SQLite WAL, foreign keys on every connection, versioned migrations, short wr
 
 The primary process owns no container runtime socket. A separate authenticated broker provides typed operations for disposable workloads. Restrict image digests, command arguments, mount roots, network access, and resources per operation. Give child workloads access only to their approved run inputs and output paths. Reconcile abandoned workloads on restart.
 
-The module requires Go 1.26.11 and pins **mattn/go-sqlite3 v1.14.53** for SQLite (CGO, matching PodNest). The SQLite driver was released November 5, 2026. **golang.org/x/crypto v0.59.0**, released November 11, 2026, provides Argon2id. WebSocket, SSH/SFTP, Tailwind, and execution image dependencies are deferred until their implementation milestones.
+The module requires the Go version specified in go.mod and pins **mattn/go-sqlite3 v1.14.53** for SQLite (CGO, matching PodNest). The SQLite driver was released November 5, 2026. **golang.org/x/crypto v0.59.0**, released November 11, 2026, provides Argon2id. WebSocket, SSH/SFTP, Tailwind, and execution image dependencies are deferred until their implementation milestones.
 
 ## Maintenance boundaries
 
@@ -374,5 +374,8 @@ Set WPM_VISUAL_REGRESSOR_ORIGIN to the trusted HTTPS origin and WPM_VISUAL_REGRE
 - Complete — Linux and cgroup v2 capacity sampling, administrator-configurable limits, conservative per-stage reservations, and a restart-safe dispatcher for registered executors.
 - Complete — bounded source and staging comparison for managed WordPress paths with immutable SHA-256 fingerprints and protected-path preservation.
 - Complete — queued read-only staging inspections with WordPress inventory, isolated local Git status, and optional Git HTTPS branch verification. The dispatcher starts when an execution broker is configured.
-- Complete — read-only maintenance preflight gate for WordPress inventory, checkout readiness, unfinished Git operations, and dated branch collisions. Later maintenance stages remain unavailable until their executors are wired.
-- Next — remaining remote preflight, production and staging maintenance executors, integration wiring, reporting, and retention.
+- Complete — read-only maintenance preflight gate for WordPress inventory, checkout readiness, unfinished Git operations, and dated branch collisions. The dispatcher runs each enabled stage through its registered executor.
+- Complete — staged update bundles, broker review publication, public staging approval, production release handoff and verification, and approved code rollback handoff.
+- Complete — Visual Regressor worker integration, broker malware scanning, saved reports, and retention.
+- Complete — approved single-site database refresh with support for an operator-managed SSH tunnel.
+- Remaining — Multisite database refresh and acceptance testing against the deployment's registered integrations.
