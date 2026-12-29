@@ -80,12 +80,14 @@ func InspectionExecutor(queue *workflow.Queue, execution *broker.Client, siteRoo
 				if err != nil {
 					result.ProductionDatabaseState = "unavailable"
 					result.ProductionDatabaseSocketUnavailable = errors.Is(err, broker.ErrDatabaseSocketUnavailable)
+					result.ProductionDatabaseAccessDenied = errors.Is(err, broker.ErrDatabaseAccessDenied)
 				}
 				if result.StagingDatabaseState == "verified" && result.ProductionDatabaseState == "verified" {
 					plan, planErr := execution.DatabaseRefreshCompatibility(stageCtx, attempt.SiteID, attempt.Workspace)
 					if planErr != nil || plan.State == "source_socket_unavailable" || plan.State == "source_access_denied" {
 						result.DatabaseRefreshPlanState = "unavailable"
 						result.ProductionDatabaseSocketUnavailable = plan.State == "source_socket_unavailable"
+						result.ProductionDatabaseAccessDenied = plan.State == "source_access_denied"
 					} else {
 						result.DatabaseRefreshPlanState, result.DatabaseRefreshPlanDetail = plan.State, plan.Detail
 					}

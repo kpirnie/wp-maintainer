@@ -23,7 +23,9 @@ const productionDatabaseRoute = "/v1/wordpress/production-database"
 
 // ErrDatabaseSocketUnavailable indicates that a registered database socket could not be reached.
 var ErrDatabaseSocketUnavailable = errors.New("WordPress database socket is unavailable")
-var errDatabaseAccessDenied = errors.New("WordPress database access was denied")
+
+// ErrDatabaseAccessDenied indicates that database credentials or read grants were refused.
+var ErrDatabaseAccessDenied = errors.New("WordPress database access was denied")
 
 var stagingDatabaseName = regexp.MustCompile(`^[A-Za-z0-9_]{1,64}$`)
 var stagingDatabaseUser = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,80}$`)
@@ -60,6 +62,9 @@ func (c *Client) databaseState(ctx context.Context, route string, siteID int64, 
 	}
 	if err == responseStatusError(http.StatusFailedDependency) {
 		return "", ErrDatabaseSocketUnavailable
+	}
+	if err == responseStatusError(http.StatusUnprocessableEntity) {
+		return "", ErrDatabaseAccessDenied
 	}
 	return result.State, err
 }
@@ -167,7 +172,7 @@ func (e Engine) inspectDatabase(ctx context.Context, image string, d *WordPressD
 		return result, ErrDatabaseSocketUnavailable
 	}
 	if result.AccessDenied {
-		return result, errDatabaseAccessDenied
+		return result, ErrDatabaseAccessDenied
 	}
 	return result, nil
 }

@@ -543,6 +543,10 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 				http.Error(w, "Database socket is unavailable", http.StatusFailedDependency)
 				return
 			}
+			if errors.Is(err, ErrDatabaseAccessDenied) {
+				http.Error(w, "Database read access was denied", http.StatusUnprocessableEntity)
+				return
+			}
 			if err != nil {
 				log.Printf("broker %s for site %d: %v", route, site.ID, err)
 				http.Error(w, "Database identity check failed", http.StatusBadGateway)

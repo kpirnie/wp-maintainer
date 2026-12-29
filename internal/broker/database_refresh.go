@@ -147,7 +147,7 @@ func (e Engine) inspectRefreshSource(ctx context.Context, site Site) (DatabaseRe
 		return DatabaseRefreshPlan{State: "not_configured"}, nil
 	}
 	production, err := e.inspectDatabase(ctx, site.WPCLIImage, source, "inventory")
-	if errors.Is(err, errDatabaseAccessDenied) {
+	if errors.Is(err, ErrDatabaseAccessDenied) {
 		return DatabaseRefreshPlan{State: "source_access_denied"}, nil
 	}
 	if errors.Is(err, ErrDatabaseSocketUnavailable) {
