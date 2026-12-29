@@ -281,3 +281,21 @@ func (q *Queue) RecordReconciledDatabase(ctx context.Context, actorID, siteID, a
 	}
 	return q.Resolve(ctx, attemptID, Succeeded)
 }
+
+// DatabaseCutoverBlocker describes a definite pre-swap refusal reported by the broker.
+func DatabaseCutoverBlocker(state string) string {
+	return runEventLabels["attempt.database_cutover_"+state]
+}
+
+// RecordDatabaseCutoverBlocker saves a definite cutover refusal in run history.
+func (q *Queue) RecordDatabaseCutoverBlocker(ctx context.Context, attemptID int64, state string) error {
+	if DatabaseCutoverBlocker(state) == "" {
+		return ErrTransition
+	}
+	return requireAttemptUpdate(q.db.ExecContext(ctx, `
+		INSERT INTO run_events (run_id, event, attempt_id, occurred_at)
+		SELECT a.run_id, ?, a.id, ?
+		FROM run_attempts a JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
+		WHERE a.id = ? AND a.status = 'running' AND s.name = ?`,
+		"attempt.database_cutover_"+state, time.Now().Unix(), attemptID, CutoverDatabase))
+}

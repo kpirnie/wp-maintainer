@@ -204,7 +204,11 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if state != "cutover_compatible" {
-			http.Error(w, "The staging database did not pass the cutover checks", http.StatusConflict)
+			reason := workflow.DatabaseCutoverBlocker(state)
+			if reason == "" {
+				reason = "The staging database did not pass the cutover checks"
+			}
+			http.Error(w, reason, http.StatusConflict)
 			return
 		}
 		err = s.inspections.ApproveDatabaseCutover(r.Context(), actor.ID, runID, attemptID)

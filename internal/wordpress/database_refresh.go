@@ -72,7 +72,10 @@ func DatabaseCutoverExecutor(queue *workflow.Queue, execution *broker.Client) wo
 			if state == "cutover_applied" {
 				return workflow.Succeeded
 			}
-			log.Printf("staging database cutover blocked for site %d: %s", attempt.SiteID, state)
+			if err := queue.RecordDatabaseCutoverBlocker(ctx, attempt.ID, state); err != nil {
+				log.Printf("record staging database cutover result for site %d: %v", attempt.SiteID, err)
+				return workflow.Unknown
+			}
 			return workflow.Failed
 		},
 	}
