@@ -151,14 +151,62 @@ func (q *Queue) ApproveDatabaseCutover(ctx context.Context, actorID, runID, atte
 func (q *Queue) ApprovedDatabaseCandidate(ctx context.Context, attemptID int64) (string, error) {
 	var key string
 	err := q.db.QueryRowContext(ctx, `
-		SELECT d.request_key
-		FROM run_attempts a JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
-		JOIN run_attempts previous ON previous.run_id = a.run_id AND previous.step = a.step - 1
-			AND previous.status = 'succeeded'
-		JOIN database_refresh_requests d ON d.attempt_id = previous.id
-		WHERE a.id = ? AND a.status = 'running' AND s.name = ?
-			AND EXISTS (SELECT 1 FROM run_events e WHERE e.run_id = a.run_id AND e.attempt_id = previous.id
-				AND e.event = 'run.approve_database_cutover')
-		ORDER BY previous.id DESC LIMIT 1`, attemptID, CutoverDatabase).Scan(&key)
+		SELECT d.request_key `+approvedDatabaseCandidateJoins+`
+		AND a.id = ? AND a.status = 'running'
+		ORDER BY previous.id DESC LIMIT 1`, CutoverDatabase, attemptID).Scan(&key)
 	return key, err
+}
+
+const approvedDatabaseCandidateJoins = `
+	FROM run_attempts a JOIN runs r ON r.id = a.run_id
+	JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
+	JOIN run_attempts previous ON previous.run_id = a.run_id AND previous.step = a.step - 1
+		AND previous.status = 'succeeded'
+	JOIN database_refresh_requests d ON d.attempt_id = previous.id
+	WHERE s.name = ? AND EXISTS (SELECT 1 FROM run_events e WHERE e.run_id = a.run_id AND e.attempt_id = previous.id
+		AND e.event = 'run.approve_database_cutover')`
+
+func (q *Queue) recoverDatabaseCutovers(ctx context.Context, lookup databaseReceiptLookup) error {
+	if lookup == nil {
+		return nil
+	}
+	rows, err := q.db.QueryContext(ctx, `
+		SELECT a.id, r.site_id, r.workspace, d.request_key `+approvedDatabaseCandidateJoins+`
+		AND a.status = 'unknown'
+		ORDER BY a.id`, CutoverDatabase)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	type cutover struct {
+		attempt, site  int64
+		workspace, key string
+	}
+	var interrupted []cutover
+	for rows.Next() {
+		var item cutover
+		if err := rows.Scan(&item.attempt, &item.site, &item.workspace, &item.key); err != nil {
+			return err
+		}
+		interrupted = append(interrupted, item)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, item := range interrupted {
+		complete, err := lookup(ctx, item.site, item.workspace, item.key)
+		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			log.Printf("look up database cutover receipt for attempt %d: %v", item.attempt, err)
+			continue
+		}
+		if complete {
+			if err := q.Resolve(ctx, item.attempt, Succeeded); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

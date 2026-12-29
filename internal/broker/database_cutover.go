@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 )
@@ -59,6 +60,15 @@ func (c *Client) CheckDatabaseCutover(ctx context.Context, siteID int64, workspa
 // ApplyDatabaseCutover moves the prepared candidate into the existing staging schema.
 func (c *Client) ApplyDatabaseCutover(ctx context.Context, siteID int64, workspace, key string) (string, error) {
 	return c.requestDatabaseCutover(ctx, databaseCutoverRoute, siteID, workspace, key)
+}
+
+// DatabaseCutoverReceipt reports whether the broker recorded a completed swap.
+func (c *Client) DatabaseCutoverReceipt(ctx context.Context, siteID int64, workspace, key string) (bool, error) {
+	state, err := c.requestDatabaseCutover(ctx, databaseCutoverReceiptRoute, siteID, workspace, key)
+	if err == responseStatusError(http.StatusNotFound) {
+		return false, nil
+	}
+	return state == "cutover_applied", err
 }
 
 func (c *Client) requestDatabaseCutover(ctx context.Context, route string, siteID int64, workspace, key string) (string, error) {

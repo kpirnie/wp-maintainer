@@ -103,6 +103,11 @@ func (d *Dispatcher) Run(ctx context.Context, stateDir string) error {
 			return fmt.Errorf("recover staging database candidates: %w", err)
 		}
 	}
+	if executor, ok := d.stages[CutoverDatabase]; ok {
+		if err := d.queue.recoverDatabaseCutovers(ctx, executor.DatabaseReceipt); err != nil {
+			return fmt.Errorf("recover staging database cutovers: %w", err)
+		}
+	}
 	if _, ok := d.stages[PrepareProductionSync]; ok {
 		if err := d.queue.recoverSyncPreparations(ctx); err != nil {
 			return fmt.Errorf("recover production sync preparations: %w", err)
