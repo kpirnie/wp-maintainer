@@ -54,12 +54,15 @@ func (e Engine) checkDatabaseExport(ctx context.Context, site Site) (databaseExp
 		return databaseExportCheck{}, err
 	}
 	defer clear(input)
-	ctx, cancel := context.WithTimeout(ctx, databaseTransferTimeout(site))
+	transfer, cancel := context.WithTimeout(ctx, databaseTransferTimeout(site))
 	defer cancel()
 	mount := "type=bind,source=" + source.Socket + ",target=/wordpress-db.sock,readonly,bind-nonrecursive"
-	data, err := e.runWordPressRuntime(ctx, site.WPCLIImage, 256, bytes.NewReader(input),
+	data, err := e.runWordPressRuntime(transfer, site.WPCLIImage, 256, bytes.NewReader(input),
 		[]string{"--interactive", "--mount", mount}, "php", "-r", databaseExportCheckScript)
 	if err != nil {
+		if ctx.Err() == nil && errors.Is(transfer.Err(), context.DeadlineExceeded) {
+			return databaseExportCheck{State: "transfer_timeout"}, nil
+		}
 		return databaseExportCheck{}, err
 	}
 	var result databaseExportCheck
