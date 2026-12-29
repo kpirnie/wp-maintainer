@@ -182,7 +182,7 @@ $db->options(MYSQLI_OPT_CONNECT_TIMEOUT, 4);
 try {
     $db->real_connect("localhost", $username, base64_decode($secret, true), $database, 0, "/wordpress-db.sock");
 } catch (mysqli_sql_exception $failure) {
-    if (in_array($failure->getCode(), [2002, 2003], true)) {
+    if (in_array($failure->getCode(), [2002, 2003, 2006, 2013, 2055], true)) {
         echo '{"socket_unavailable":true}';
         exit;
     }
