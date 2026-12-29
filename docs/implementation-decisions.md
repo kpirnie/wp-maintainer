@@ -290,7 +290,7 @@ The application approval and audit routes were exercised with the real broker, d
 
 Set `WPM_SCHEDULED_DATABASE_REFRESH=1` with `WPM_SCHEDULED_REVIEW=1` to include database refresh in scheduled reviews for sites with a broker cutover registration. The scheduled run uses the same approval gate. Other sites follow their usual review plan.
 
-If the broker connection drops, the worker checks the completed operation receipt. On a paused run, a site manager can select **Recheck database operation receipt** to repeat that read-only check. With no completed receipt, keep the run and staging writes paused. Inspect the active, candidate, and previous schemas before attempting another copy or swap.
+If the broker connection drops, the worker checks the completed operation receipt. On a paused run, a site manager can select **Recheck database operation receipt** to repeat that read-only check. With no completed receipt, keep the run and staging writes paused. Inspect the active, candidate, and previous schemas before attempting another copy or swap. After the broker is idle and you have inspected the schemas, **Close unconfirmed database run** releases the site for a new run while keeping the unknown outcome in history. Closing the run makes no database changes.
 
 
 ## Observe public WordPress core offers

@@ -66,7 +66,7 @@ func (q *Queue) recoverDatabaseCandidates(ctx context.Context, lookup databaseRe
 		FROM run_attempts a JOIN runs r ON r.id = a.run_id
 		JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
 		LEFT JOIN database_refresh_requests d ON d.attempt_id = a.id
-		WHERE a.status = 'unknown' AND s.name = ?
+		WHERE a.status = 'unknown' AND s.name = ? AND r.status = 'paused' AND r.pause_reason = 'reconciliation'
 		ORDER BY a.id`, RefreshDatabase)
 	if err != nil {
 		return err
@@ -178,7 +178,7 @@ func (q *Queue) recoverDatabaseCutovers(ctx context.Context, lookup databaseRece
 		SELECT a.id, r.site_id, r.workspace, d.request_key, EXISTS (
 			SELECT 1 FROM run_events e WHERE e.run_id = a.run_id AND e.attempt_id = a.id
 				AND e.event = 'attempt.database_receipt_confirmed') `+approvedDatabaseCandidateJoins+`
-		AND a.status = 'unknown'
+		AND a.status = 'unknown' AND r.status = 'paused' AND r.pause_reason = 'reconciliation'
 		ORDER BY a.id`, CutoverDatabase)
 	if err != nil {
 		return err
@@ -382,4 +382,40 @@ func (q *Queue) recoverDatabaseExportChecks(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// CloseUnconfirmedDatabase releases the run while preserving its unknown database outcome.
+func (q *Queue) CloseUnconfirmedDatabase(ctx context.Context, actorID, siteID, attemptID int64) error {
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := authorize(ctx, tx, actorID, siteID); err != nil {
+		return err
+	}
+	var runID int64
+	var step int
+	err = tx.QueryRowContext(ctx, `
+		SELECT r.id, a.step FROM run_attempts a JOIN runs r ON r.id = a.run_id AND r.current_step = a.step
+		JOIN run_steps s ON s.run_id = r.id AND s.position = a.step
+		WHERE a.id = ? AND r.site_id = ? AND s.name IN (?, ?) AND a.status = 'unknown'
+			AND r.status = 'paused' AND r.pause_reason = 'reconciliation'
+			AND NOT EXISTS (SELECT 1 FROM run_events e WHERE e.run_id = r.id AND e.attempt_id = a.id
+				AND e.event IN ('attempt.database_candidate_prepared', 'attempt.database_receipt_confirmed'))`,
+		attemptID, siteID, RefreshDatabase, CutoverDatabase).Scan(&runID, &step)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrTransition
+	}
+	if err != nil {
+		return err
+	}
+	now := time.Now().Unix()
+	if err := move(ctx, tx, runID, "cancelled", "", step, now); err != nil {
+		return err
+	}
+	if err := event(ctx, tx, runID, actorID, attemptID, "run.database_operation_closed", now); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

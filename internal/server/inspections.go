@@ -246,7 +246,12 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		err = s.inspections.ApproveVerified(r.Context(), actor.ID, runID, attemptID)
-	case "reconcile-database":
+	case "reconcile-database", "close-unconfirmed-database":
+		closeUnconfirmed := r.PostForm.Get("action") == "close-unconfirmed-database"
+		if closeUnconfirmed && r.PostForm.Get("database_inspected") != "yes" {
+			err = workflow.ErrTransition
+			break
+		}
 		runID, parseErr := strconv.ParseInt(r.PostForm.Get("run"), 10, 64)
 		if s.broker == nil || parseErr != nil || runID <= 0 {
 			err = workflow.ErrTransition
@@ -264,6 +269,18 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 		probe, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 		confirmed, verifyErr := lookup(probe, site.ID, workspace, key)
 		cancel()
+		if closeUnconfirmed {
+			if verifyErr != nil {
+				http.Error(w, "The broker could not confirm that the database operation is idle. The run remains paused.", http.StatusConflict)
+				return
+			}
+			if confirmed {
+				http.Error(w, "A completed database receipt exists. Recheck the receipt to resolve this run.", http.StatusConflict)
+				return
+			}
+			err = s.inspections.CloseUnconfirmedDatabase(r.Context(), actor.ID, site.ID, attemptID)
+			break
+		}
 		if verifyErr != nil || !confirmed {
 			http.Error(w, "The broker could not confirm a completed database operation. The run remains paused.", http.StatusConflict)
 			return

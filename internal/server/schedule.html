@@ -192,6 +192,12 @@
 <input type="hidden" name="run" value="{{.Inspection.ID}}">
 <button type="submit" name="action" value="reconcile-database">Recheck database operation receipt</button>
 </form>
+<form method="post" action="/sites/{{.SiteInfo.ID}}/inspection">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="run" value="{{.Inspection.ID}}">
+<label><input type="checkbox" name="database_inspected" value="yes" required>I inspected the staging schemas and confirmed the operation has stopped</label>
+<button type="submit" name="action" value="close-unconfirmed-database" class="secondary">Close unconfirmed database run</button>
+</form>
 {{end}}
 {{if .Inspection.ReviewReconciliation}}<button type="button" data-dialog="reconcile-review">{{template "icon" "check"}}Verify review branch</button>{{end}}
 {{if .Inspection.VisualBookingUncertain}}<button class="secondary" type="button" data-dialog="abandon-visual-booking">Abandon visual check</button>{{end}}

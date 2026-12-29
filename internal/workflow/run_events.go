@@ -30,6 +30,7 @@ var runEventLabels = map[string]string{
 	"run.cancel":                                        "Cancellation requested",
 	"run.approve":                                       "Review publication approved",
 	"run.approve_database_cutover":                      "Staging database cutover approved",
+	"run.database_operation_closed":                     "Unconfirmed database operation closed after operator inspection",
 	"run.blackout_override":                             "Blackout overridden",
 	"attempt.started":                                   "Stage started",
 	"attempt.succeeded":                                 "Stage succeeded",
