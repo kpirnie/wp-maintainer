@@ -86,12 +86,18 @@ func (e Engine) planDatabaseRefresh(ctx context.Context, site Site) (DatabaseRef
 	if source.TablePrefix != target.TablePrefix {
 		return DatabaseRefreshPlan{State: "prefix_mismatch"}, nil
 	}
-	for _, registration := range []*WordPressDatabase{source, target} {
-		if err := registration.checkPaths(); err != nil {
-			return DatabaseRefreshPlan{}, err
-		}
+	if err := source.checkPaths(); errors.Is(err, errDatabaseSocketUnavailable) {
+		return DatabaseRefreshPlan{State: "source_socket_unavailable"}, nil
+	} else if err != nil {
+		return DatabaseRefreshPlan{}, err
+	}
+	if err := target.checkPaths(); err != nil {
+		return DatabaseRefreshPlan{}, err
 	}
 	sourceSocket, err := os.Lstat(source.Socket)
+	if errors.Is(err, os.ErrNotExist) {
+		return DatabaseRefreshPlan{State: "source_socket_unavailable"}, nil
+	}
 	if err != nil {
 		return DatabaseRefreshPlan{}, err
 	}
@@ -103,6 +109,9 @@ func (e Engine) planDatabaseRefresh(ctx context.Context, site Site) (DatabaseRef
 		return DatabaseRefreshPlan{State: "shared_server"}, nil
 	}
 	production, err := e.inspectDatabase(ctx, site.WPCLIImage, source, "inventory")
+	if errors.Is(err, errDatabaseSocketUnavailable) {
+		return DatabaseRefreshPlan{State: "source_socket_unavailable"}, nil
+	}
 	if err != nil {
 		return DatabaseRefreshPlan{}, err
 	}

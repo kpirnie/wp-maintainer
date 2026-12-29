@@ -82,7 +82,7 @@ func InspectionExecutor(queue *workflow.Queue, execution *broker.Client, siteRoo
 				}
 				if result.StagingDatabaseState == "verified" && result.ProductionDatabaseState == "verified" {
 					plan, planErr := execution.DatabaseRefreshCompatibility(stageCtx, attempt.SiteID, attempt.Workspace)
-					if planErr != nil {
+					if planErr != nil || plan.State == "source_socket_unavailable" {
 						result.DatabaseRefreshPlanState = "unavailable"
 					} else {
 						result.DatabaseRefreshPlanState, result.DatabaseRefreshPlanDetail = plan.State, plan.Detail

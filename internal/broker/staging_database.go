@@ -21,6 +21,8 @@ import (
 const stagingDatabaseRoute = "/v1/wordpress/staging-database"
 const productionDatabaseRoute = "/v1/wordpress/production-database"
 
+var errDatabaseSocketUnavailable = errors.New("WordPress database socket is unavailable")
+
 var stagingDatabaseName = regexp.MustCompile(`^[A-Za-z0-9_]{1,64}$`)
 var stagingDatabaseUser = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,80}$`)
 var stagingOptionsPrefix = regexp.MustCompile(`^[A-Za-z0-9_]{1,57}$`)
@@ -97,8 +99,11 @@ func (d WordPressDatabase) checkPaths() error {
 		}
 	}
 	info, err := os.Lstat(d.Socket)
-	if err != nil || info.Mode()&os.ModeSocket == 0 {
-		return errors.New("WordPress database requires a real Unix socket")
+	if errors.Is(err, os.ErrNotExist) || (err == nil && info.Mode()&os.ModeSocket == 0) {
+		return errDatabaseSocketUnavailable
+	}
+	if err != nil {
+		return err
 	}
 	return nil
 }
@@ -118,11 +123,12 @@ func (e Engine) checkDatabaseIdentity(ctx context.Context, image string, d *Word
 }
 
 type databaseInspection struct {
-	Home        string `json:"home"`
-	SiteURL     string `json:"siteurl"`
-	Tables      int    `json:"tables"`
-	Unsupported bool   `json:"unsupported"`
-	Multisite   bool   `json:"multisite"`
+	Home              string `json:"home"`
+	SiteURL           string `json:"siteurl"`
+	Tables            int    `json:"tables"`
+	Unsupported       bool   `json:"unsupported"`
+	Multisite         bool   `json:"multisite"`
+	SocketUnavailable bool   `json:"socket_unavailable"`
 }
 
 func (e Engine) inspectDatabase(ctx context.Context, image string, d *WordPressDatabase, mode string) (databaseInspection, error) {
@@ -151,6 +157,9 @@ func (e Engine) inspectDatabase(ctx context.Context, image string, d *WordPressD
 	if err := json.Unmarshal(data, &result); err != nil {
 		return result, errors.New("invalid WordPress database identity response")
 	}
+	if result.SocketUnavailable {
+		return result, errDatabaseSocketUnavailable
+	}
 	return result, nil
 }
 
@@ -166,7 +175,15 @@ const databaseIdentityScript = `
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 $db = mysqli_init();
 $db->options(MYSQLI_OPT_CONNECT_TIMEOUT, 4);
-$db->real_connect("localhost", $username, base64_decode($secret, true), $database, 0, "/wordpress-db.sock");
+try {
+    $db->real_connect("localhost", $username, base64_decode($secret, true), $database, 0, "/wordpress-db.sock");
+} catch (mysqli_sql_exception $failure) {
+    if (in_array($failure->getCode(), [2002, 2003], true)) {
+        echo '{"socket_unavailable":true}';
+        exit;
+    }
+    throw $failure;
+}
 $db->begin_transaction(MYSQLI_TRANS_START_READ_ONLY);
 if ($mode !== "identity") {
     $grant = $db->query("SELECT 1 FROM information_schema.SCHEMA_PRIVILEGES WHERE TABLE_SCHEMA = DATABASE() AND PRIVILEGE_TYPE = 'SELECT' AND GRANTEE = CONCAT(QUOTE(SUBSTRING_INDEX(CURRENT_USER(), '@', 1)), '@', QUOTE(SUBSTRING_INDEX(CURRENT_USER(), '@', -1))) LIMIT 1");

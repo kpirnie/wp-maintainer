@@ -225,7 +225,7 @@ Host wp-maintainer-production-db
     LocalForward /srv/wp-maintainer/db/production.sock /run/mysqld/mysqld.sock
 ~~~
 
-Run `ssh -NT wp-maintainer-production-db` under an operator-managed service. Keep the tunnel available for the full export. Use the production identity check and the on-demand export check after starting or reconnecting the tunnel. The staging database keeps its separate local socket. The disposable end-to-end fixture completed the app-approved refresh with an OpenSSH client forwarding the source socket through a host-key-pinned SSH test server. [OpenSSH local forwarding settings](https://man.openbsd.org/ssh_config#LocalForward)
+Run `ssh -NT wp-maintainer-production-db` under an operator-managed service. Keep the tunnel available for the full export. A missing or unreachable source socket detected before copying blocks the run. Reconnect the tunnel and verify production identity before queuing a fresh attempt. If the tunnel drops during copying, the interrupted run may require receipt reconciliation and inspection of the candidate. Use the production identity check and the on-demand export check after starting or reconnecting the tunnel. The staging database keeps its separate local socket. The disposable end-to-end fixture completed the app-approved refresh with an OpenSSH client forwarding the source socket through a host-key-pinned SSH test server. [OpenSSH local forwarding settings](https://man.openbsd.org/ssh_config#LocalForward)
 
 ## Register the database refresh accounts
 
