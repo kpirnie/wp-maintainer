@@ -47,6 +47,11 @@ func DatabaseRefreshExecutor(queue *workflow.Queue, execution *broker.Client) wo
 			}
 			if err != nil {
 				log.Printf("prepare database candidate for site %d: %v", attempt.SiteID, err)
+				if ctx.Err() == nil {
+					if saveErr := queue.RecordDatabaseCandidate(ctx, attempt.ID, "candidate_uncertain"); saveErr != nil {
+						log.Printf("record uncertain database candidate for site %d: %v", attempt.SiteID, saveErr)
+					}
+				}
 				return workflow.Unknown
 			}
 			if err := queue.RecordDatabaseCandidate(ctx, attempt.ID, state); err != nil {

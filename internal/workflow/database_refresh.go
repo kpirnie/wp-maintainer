@@ -31,12 +31,14 @@ func (q *Queue) ReserveDatabaseCandidate(ctx context.Context, attemptID int64) (
 	return key, err
 }
 
-// RecordDatabaseCandidate saves a definite broker outcome before the attempt finishes.
+// RecordDatabaseCandidate saves the outcome or uncertainty reported by the worker.
 func (q *Queue) RecordDatabaseCandidate(ctx context.Context, attemptID int64, state string) error {
 	var label string
 	switch state {
 	case "candidate_prepared":
 		label = "attempt.database_candidate_prepared"
+	case "candidate_uncertain":
+		label = "attempt.database_candidate_uncertain"
 	case "source_socket_unavailable", "source_access_denied", "source_export_not_started":
 		label = "attempt.database_" + state
 	case "not_configured", "candidate_not_configured", "receipts_not_configured", "prefix_mismatch", "shared_server",

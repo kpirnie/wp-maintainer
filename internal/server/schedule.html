@@ -460,7 +460,7 @@
 {{if .PauseReason}}<dt>Pause reason</dt><dd>
 {{if eq .PauseReason "operator"}}Paused by an operator
 {{else if eq .PauseReason "approval"}}Awaiting approval
-{{else if eq .PauseReason "reconciliation"}}Awaiting reconciliation{{end}}
+{{else if eq .PauseReason "reconciliation"}}Awaiting reconciliation{{if eq .CurrentStage "refresh_database"}} · Recheck the broker receipt before retrying. The candidate may contain part of the export.{{end}}{{end}}
 </dd>{{end}}
 {{if .ScheduledDate}}<dt>Scheduled date</dt><dd>{{.ScheduledDate}}</dd>{{end}}
 {{if .SyncPreparation}}
