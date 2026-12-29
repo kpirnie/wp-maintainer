@@ -299,3 +299,33 @@ func (q *Queue) RecordDatabaseCutoverBlocker(ctx context.Context, attemptID int6
 		WHERE a.id = ? AND a.status = 'running' AND s.name = ?`,
 		"attempt.database_cutover_"+state, time.Now().Unix(), attemptID, CutoverDatabase))
 }
+
+// DatabaseRefreshReportState is the observed staging database outcome at report creation.
+type DatabaseRefreshReportState string
+
+func (state DatabaseRefreshReportState) Label() string {
+	switch state {
+	case "activated":
+		return "The refreshed database was activated in staging."
+	case "prepared":
+		return "A staging database candidate was prepared and verified."
+	case "failed":
+		return "Staging database refresh failed."
+	case "unknown":
+		return "The staging database refresh outcome needs verification."
+	default:
+		return ""
+	}
+}
+
+// The parent report query supplies the run as r.
+const reportDatabaseRefreshState = `COALESCE((
+	SELECT CASE a.status
+		WHEN 'succeeded' THEN CASE s.name WHEN 'cutover_database' THEN 'activated' ELSE 'prepared' END
+		WHEN 'failed' THEN 'failed'
+		WHEN 'unknown' THEN 'unknown' END
+	FROM run_attempts a JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
+	WHERE a.run_id = r.id AND s.name IN ('refresh_database', 'cutover_database')
+		AND a.status IN ('succeeded', 'failed', 'unknown')
+	ORDER BY a.step DESC, a.id DESC LIMIT 1
+), '')`

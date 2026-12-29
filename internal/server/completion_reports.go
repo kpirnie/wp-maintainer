@@ -216,6 +216,9 @@ func writePlainReports(body *bytes.Buffer, page completionReportPage) {
 
 func writePlainCompletion(body *bytes.Buffer, report workflow.CompletionReport) {
 	fmt.Fprintf(body, "Production release verified %s\n", report.VerifiedAt.Format("Jan 2, 2006 15:04 MST"))
+	if text := report.DatabaseRefreshState.Label(); text != "" {
+		fmt.Fprintln(body, text)
+	}
 	if report.ScheduledDate != "" {
 		fmt.Fprintf(body, "Scheduled maintenance date: %s\n", report.ScheduledDate)
 	}
@@ -296,6 +299,9 @@ func writePlainAudit(body *bytes.Buffer, audit workflow.AuditReport) {
 	}
 	if label := audit.PublicThemeOfferState.Label(); label != "" {
 		fmt.Fprintf(body, "Public theme update check: %s\n", label)
+	}
+	if text := audit.DatabaseRefreshState.Label(); text != "" {
+		fmt.Fprintln(body, text)
 	}
 	if audit.ScheduledDate != "" {
 		fmt.Fprintf(body, "Scheduled maintenance date: %s\n", audit.ScheduledDate)
