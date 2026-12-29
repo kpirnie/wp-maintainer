@@ -5,12 +5,14 @@
 package broker
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"time"
 )
@@ -79,7 +81,14 @@ func (e Engine) copyDatabaseCandidate(ctx context.Context, site Site) (databaseE
 		write.CloseWithError(err)
 		exported <- err
 	}()
-	err = e.runWordPressCommand(ctx, site.WPCLIImage, io.MultiReader(bytes.NewReader(targetInput), read), io.Discard,
+	sql := bufio.NewReader(read)
+	if _, err := sql.Peek(1); err != nil {
+		if exportErr := <-exported; exportErr != nil {
+			log.Printf("production database export did not start for site %d: %v", site.ID, exportErr)
+		}
+		return databaseExportCheck{State: "source_export_not_started"}, nil
+	}
+	err = e.runWordPressCommand(ctx, site.WPCLIImage, io.MultiReader(bytes.NewReader(targetInput), sql), io.Discard,
 		databaseCopyMount(candidate.Socket), "php", "-r", databaseImportScript)
 	read.Close()
 	if err != nil {
