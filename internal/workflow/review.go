@@ -21,7 +21,8 @@ type ReviewInput struct {
 	StagingBundle
 	Branch, Production, Staging, Remote string
 	PublicStagingURL, ProductionURL     string
-	ProductionBase                      string
+	ProductionBase, ProductionReleased  string
+	RollbackApproved, RollbackVerified  bool
 	StagingApproved                     bool
 	ProductionHandoff                   bool
 	Changed                             int
@@ -216,14 +217,17 @@ func (q *Queue) PublishedReviewInput(ctx context.Context, actorID, siteID, runID
 	var input ReviewInput
 	err = tx.QueryRowContext(ctx, `
 		SELECT r.workspace, p.commit_hash, p.branch, i.production_ref, i.staging_ref, c.git_remote, c.public_staging_url, c.live_url, i.production_head,
+			COALESCE(v.production_commit, ''), rb.run_id IS NOT NULL, rb.verified_commit IS NOT NULL,
 			EXISTS (SELECT 1 FROM review_staging_approvals approved WHERE approved.run_id = r.id AND approved.commit_hash = p.commit_hash),
 			EXISTS (SELECT 1 FROM review_production_handoffs handoff WHERE handoff.run_id = r.id AND handoff.target_head = i.production_head AND handoff.target_branch = i.production_ref)
 		FROM runs r JOIN review_publications p ON p.run_id = r.id
 		JOIN site_configurations c ON c.site_id = r.site_id AND c.revision = r.configuration_revision
 		JOIN run_attempts pre ON pre.run_id = r.id AND pre.step = 0 AND pre.status = 'succeeded'
 		JOIN staging_inspections i ON i.attempt_id = pre.id
+		LEFT JOIN review_production_verifications v ON v.run_id = r.id
+		LEFT JOIN production_code_rollbacks rb ON rb.run_id = v.run_id
 		WHERE r.id = ? AND r.site_id = ? AND r.status = 'completed'`, runID, siteID).
-		Scan(&input.Workspace, &input.Commit, &input.Branch, &input.Production, &input.Staging, &input.Remote, &input.PublicStagingURL, &input.ProductionURL, &input.ProductionBase, &input.StagingApproved, &input.ProductionHandoff)
+		Scan(&input.Workspace, &input.Commit, &input.Branch, &input.Production, &input.Staging, &input.Remote, &input.PublicStagingURL, &input.ProductionURL, &input.ProductionBase, &input.ProductionReleased, &input.RollbackApproved, &input.RollbackVerified, &input.StagingApproved, &input.ProductionHandoff)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ReviewInput{}, ErrTransition
 	}

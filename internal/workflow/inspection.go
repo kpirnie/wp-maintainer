@@ -161,6 +161,8 @@ type InspectionRun struct {
 	ProductionRequestTitle           string
 	ProductionRequestDescription     string
 	ProductionReleasedCommit         string
+	ProductionRollbackApproved       bool
+	ProductionRollbackCommit         string
 	ProductionVerifiedAt             time.Time
 	ProductionHTTPStatus             int
 	BlockedProductionCheck           *ProductionObservation
@@ -404,7 +406,7 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 				AND json_extract(CASE WHEN json_valid(review_result.summary) THEN review_result.summary ELSE '{}' END, '$.verdict') = 'pass', 0),
 			COALESCE(visual_source.review_run_id, 0),
 			COALESCE(handoff.target_branch, ''), COALESCE(handoff.target_head, ''), COALESCE(handoff.request_repository, ''), COALESCE(handoff.request_number, 0),
-			COALESCE(released.production_commit, ''), released.verified_at, COALESCE(handoff.blocked_observation, 'null'), COALESCE(released.production_http_status, 0), COALESCE(released.report_pending, 0),
+			COALESCE(released.production_commit, ''), rb.run_id IS NOT NULL, COALESCE(rb.verified_commit, ''), released.verified_at, COALESCE(handoff.blocked_observation, 'null'), COALESCE(released.production_http_status, 0), COALESCE(released.report_pending, 0),
 			COALESCE(r.status IN ('completed', 'failed') AND v.outcome IN ('succeeded', 'failed')
 				AND v.project_id <> '' AND v.remote_run_id <> '', 0),
 			COALESCE((SELECT m.summary FROM malware_checks m JOIN run_attempts ma ON ma.id = m.attempt_id
@@ -460,6 +462,7 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 			AND staging_approval.commit_hash = publication.commit_hash
 		LEFT JOIN review_production_handoffs handoff ON handoff.run_id = staging_approval.run_id
 		LEFT JOIN review_production_verifications released ON released.run_id = handoff.run_id
+		LEFT JOIN production_code_rollbacks rb ON rb.run_id = released.run_id
 		LEFT JOIN run_steps next ON next.run_id = r.id AND next.position = 1 AND next.name = 'prepare_production_sync'
 		WHERE r.site_id = ? AND s.name IN (?, ?, ?, ?, ?, ?, ?, ?) AND (r.scheduled_date IS NULL OR s.name = ?)
 		AND (? = 0 OR r.id < ?)
@@ -483,7 +486,7 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 		var created int64
 		var summary, malware, preUpdateMalware, postUpdateMalware, firstStage, themeChanges, pluginChanges, stageFailure, productionObservation string
 		var syncChanged, stagingChanged, coreChanged, stagingCheckedAt, deploymentCheckedAt, stagingApprovedAt, productionVerifiedAt sql.NullInt64
-		if err := rows.Scan(&run.ID, &run.State, &run.Blackout, &created, &run.Preflight, &run.Visual, &run.Malware, &summary, &run.SyncPreparation, &syncChanged, &run.StagingConflict, &stagingChanged, &run.CoreVersion, &run.PreviousCoreVersion, &coreChanged, &run.ThemesChanged, &run.PluginsChanged, &themeChanges, &pluginChanges, &run.AssembledPaths, &run.AssembledVerifiedHead, &run.AuditReportQueued, &run.ReviewApproval, &run.ReviewReconciliation, &run.PublishedBranch, &run.PublishedCommit, &stagingCheckedAt, &run.StagingCheckedHead, &deploymentCheckedAt, &run.DeploymentHTTPStatus, &run.DeploymentRevision, &stagingApprovedAt, &run.StagingApprovalHTTPStatus, &run.ReviewVisualRequired, &run.ReviewVisualRun, &run.ReviewVisualState, &run.ReviewVisualPassed, &run.ReviewVisualSource, &run.ProductionTarget, &run.ProductionTargetHead, &run.ProductionRequestRepository, &run.ProductionRequestNumber, &run.ProductionReleasedCommit, &productionVerifiedAt, &productionObservation, &run.ProductionHTTPStatus, &run.CompletionReportQueued, &run.HasVisualReport, &malware, &preUpdateMalware, &postUpdateMalware, &firstStage, &run.ScheduledDate, &run.HealthResult.State, &run.HealthResult.HTTPStatus, &run.HealthResult.Revision, &run.HealthResult.URLMismatch, &run.PauseReason, &run.CurrentStage, &stageFailure, &run.LocalStagingApproval, &run.VisualBookingUncertain, &run.VisualPollingResumable, &run.CanGenerateAudit, &run.HasAuditReport, &run.HasCompletionReport, &attempt); err != nil {
+		if err := rows.Scan(&run.ID, &run.State, &run.Blackout, &created, &run.Preflight, &run.Visual, &run.Malware, &summary, &run.SyncPreparation, &syncChanged, &run.StagingConflict, &stagingChanged, &run.CoreVersion, &run.PreviousCoreVersion, &coreChanged, &run.ThemesChanged, &run.PluginsChanged, &themeChanges, &pluginChanges, &run.AssembledPaths, &run.AssembledVerifiedHead, &run.AuditReportQueued, &run.ReviewApproval, &run.ReviewReconciliation, &run.PublishedBranch, &run.PublishedCommit, &stagingCheckedAt, &run.StagingCheckedHead, &deploymentCheckedAt, &run.DeploymentHTTPStatus, &run.DeploymentRevision, &stagingApprovedAt, &run.StagingApprovalHTTPStatus, &run.ReviewVisualRequired, &run.ReviewVisualRun, &run.ReviewVisualState, &run.ReviewVisualPassed, &run.ReviewVisualSource, &run.ProductionTarget, &run.ProductionTargetHead, &run.ProductionRequestRepository, &run.ProductionRequestNumber, &run.ProductionReleasedCommit, &run.ProductionRollbackApproved, &run.ProductionRollbackCommit, &productionVerifiedAt, &productionObservation, &run.ProductionHTTPStatus, &run.CompletionReportQueued, &run.HasVisualReport, &malware, &preUpdateMalware, &postUpdateMalware, &firstStage, &run.ScheduledDate, &run.HealthResult.State, &run.HealthResult.HTTPStatus, &run.HealthResult.Revision, &run.HealthResult.URLMismatch, &run.PauseReason, &run.CurrentStage, &stageFailure, &run.LocalStagingApproval, &run.VisualBookingUncertain, &run.VisualPollingResumable, &run.CanGenerateAudit, &run.HasAuditReport, &run.HasCompletionReport, &attempt); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(themeChanges), &run.ThemeChanges); err != nil {

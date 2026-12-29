@@ -306,6 +306,34 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		err = s.inspections.RecordReconciledReview(r.Context(), actor.ID, site.ID, attemptID, input.Branch, input.Commit)
+	case "approve-production-rollback", "verify-production-rollback":
+		runID, parseErr := strconv.ParseInt(r.PostForm.Get("run"), 10, 64)
+		if s.broker == nil || parseErr != nil || runID <= 0 {
+			err = workflow.ErrTransition
+			break
+		}
+		input, lookupErr := s.inspections.PublishedReviewInput(r.Context(), actor.ID, site.ID, runID)
+		if lookupErr != nil {
+			err = lookupErr
+			break
+		}
+		approve := r.PostForm.Get("action") == "approve-production-rollback"
+		if input.ProductionReleased == "" || !input.ProductionHandoff || input.RollbackVerified ||
+			(approve && (input.RollbackApproved || r.PostForm.Get("confirm_code_rollback") != "yes")) ||
+			(!approve && !input.RollbackApproved) {
+			err = workflow.ErrTransition
+			break
+		}
+		reviewRun = runID
+		probe, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+		defer cancel()
+		verified, responseStatus, rollbackErr := s.checkProductionRollback(probe, site.ID, input, approve)
+		if rollbackErr != nil {
+			http.Error(w, rollbackErr.Error(), responseStatus)
+			return
+		}
+		err = s.inspections.RecordProductionRollback(r.Context(), actor.ID, site.ID, runID,
+			input.ProductionReleased, input.ProductionBase, verified)
 	case "verify-staging-ref", "verify-staging-deployment", "approve-staging", "confirm-production-handoff", "refresh-production-request-link", "verify-production-release":
 		runID, parseErr := strconv.ParseInt(r.PostForm.Get("run"), 10, 64)
 		if s.broker == nil || parseErr != nil || runID <= 0 {
@@ -595,6 +623,45 @@ func (s *server) verifyProductionRelease(ctx context.Context, actorID, siteID, r
 	}
 	return 0, s.inspections.RecordProductionVerification(ctx, actorID, siteID, runID, input.Commit, input.ProductionBase,
 		refs.ProductionHead, result.Revision, result.Status, s.autoCompletionReports)
+}
+
+func (s *server) checkProductionRollback(ctx context.Context, siteID int64, input workflow.ReviewInput, approve bool) (string, int, error) {
+	expected := input.ProductionReleased
+	if !approve {
+		refs, err := s.broker.CheckReviewRollback(ctx, siteID, input.Workspace, input.ProductionReleased,
+			input.ProductionBase, input.Branch, input.Production, input.Staging, input.Remote)
+		if err != nil {
+			return "", http.StatusBadGateway, errors.New("The production rollback commit could not be checked")
+		}
+		if !refs.ProductionVerified || refs.ProductionHead == "" {
+			return "", http.StatusConflict, errors.New("The production branch must contain the released commit and restore the previous managed WordPress files without changing other tracked files. Ensure the broker checkout has the relevant history.")
+		}
+		expected = refs.ProductionHead
+		result, err := s.broker.CheckHealth(ctx, siteID, input.Workspace, "production", input.ProductionURL)
+		if errors.Is(err, broker.ErrHealthURLMismatch) {
+			return "", http.StatusConflict, err
+		}
+		if err != nil {
+			return "", http.StatusBadGateway, errors.New("The production HTTPS deployment could not be checked")
+		}
+		if issue := revisionEndpointIssue(result, "production"); issue != "" {
+			return "", http.StatusConflict, errors.New(issue)
+		}
+		if !result.Healthy || result.Revision != expected {
+			return "", http.StatusConflict, errors.New("Production must report the verified rollback commit in a successful HTTPS response")
+		}
+	}
+	current, err := s.broker.RemoteRefs(ctx, siteID, input.Workspace, input.Remote, input.Production, input.Staging, "", "")
+	if err != nil || !current.Configured || current.Failed {
+		return "", http.StatusBadGateway, errors.New("The current production Git branch could not be checked")
+	}
+	if current.Production != expected {
+		return "", http.StatusConflict, errors.New("The production branch no longer points to the expected commit")
+	}
+	if approve {
+		return "", 0, nil
+	}
+	return expected, 0, nil
 }
 
 func revisionEndpointIssue(result broker.HealthResult, environment string) string {

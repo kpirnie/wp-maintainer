@@ -162,6 +162,14 @@ After staging approval, **Confirm production pull request refs** checks that the
 After opening the request, operators can save its number on the handoff. GitHub.com, GitLab.com, and Bitbucket Cloud handoffs link to the recorded number. The number is operator-supplied and does not affect release verification. For an older handoff without a saved repository link, **Refresh production request link** repeats the ref and staging deployment checks before saving a supported link.
 After merging and deploying the pull request, use **Verify production release**. The broker reads the production ref and checks that it descends from both the previous production base and the approved review commit. Managed WordPress files must match the review commit. The registered Git checkout needs the relevant objects and enough history for these checks. Squash and rebase merges cannot preserve the approved commit as an ancestor. Enable `report_revision` on the production HTTPS health endpoint so its successful response can confirm the production ref is running. Verification rereads the production ref after the HTTPS check and records the release only if the ref still matches.
 
+## Roll back production code
+
+On the verified production release, confirm **Approve production code rollback**. Approval checks that the production branch still points to the exact verified release. A production health failure does not prevent approval.
+
+Create a branch from the verified release commit and restore only the managed WordPress files from the previous production commit shown in the handoff. Review the diff in a pull request targeting the existing production branch. If the target branch has advanced, reassess the rollback before merging. Use the regular production merge and deployment process. The rollback has no database operation.
+
+After deployment, select **Verify production code rollback**. The broker checkout needs the previous production commit, the released commit, and the new production commit. The app checks that production descends from the two saved commits, that managed files match the previous production commit, and that all other tracked files match the released commit. It requires a successful production HTTPS response reporting the new commit and rechecks the Git branch afterward. Site history keeps the original release and records the rollback approval and verification.
+
 ## Recover a maintenance run
 
 Open the affected site and find the run in **Staging inspection** or its history. Use **Refresh status** while a run is pausing or cancelling. Check the recorded stage, pause reason, and run events before acting.

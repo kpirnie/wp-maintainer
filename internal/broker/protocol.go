@@ -878,6 +878,7 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 	handle(reviewStatusRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
 		var input reviewRequest
 		if err := decode(bytes.NewReader(data), &input); err != nil || !validObjectID(input.Commit) ||
+			(input.Rollback && input.Base == "") ||
 			(input.Base != "" && (!validObjectID(input.Base) || len(input.Base) != len(input.Commit))) ||
 			input.Branch == "" || !validUpdatesBranch(input.Branch) ||
 			!validBranches(input.Production, input.Staging) || !gitRemoteName.MatchString(input.Remote) {
@@ -908,7 +909,11 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		}
 		if input.Base != "" {
 			git := func(args ...string) ([]byte, error) { return engine.runGit(r.Context(), site.Host, args...) }
-			result.ProductionIssue = verifyReviewProduction(git, input.Base, input.Commit, refs.Production)
+			if input.Rollback {
+				result.ProductionIssue = verifyReviewRollback(git, input.Base, input.Commit, refs.Production)
+			} else {
+				result.ProductionIssue = verifyReviewProduction(git, input.Base, input.Commit, refs.Production)
+			}
 			result.ProductionVerified = result.ProductionIssue == ""
 		}
 		writeBrokerJSON(w, result)

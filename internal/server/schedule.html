@@ -271,6 +271,19 @@
 <button class="secondary" name="action" value="generate-completion-report" type="submit">Generate completion report</button>
 </form>
 {{end}}
+{{if and $.InspectionBroker .ProductionReleasedCommit (not .ProductionRollbackCommit)}}
+<form method="post" action="/sites/{{$.SiteInfo.ID}}/inspection">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<input type="hidden" name="run" value="{{.ID}}">
+{{if .ProductionRollbackApproved}}
+<p>From <code>{{.ProductionReleasedCommit}}</code>, open a rollback pull request targeting <code>{{.ProductionTarget}}</code>. Restore only the managed WordPress files from <code>{{.ProductionTargetHead}}</code>. Merge and deploy through the usual release process.</p>
+<button class="secondary" name="action" value="verify-production-rollback" type="submit">Verify production code rollback</button>
+{{else}}
+<label><input type="checkbox" name="confirm_code_rollback" value="yes" required> Approve restoring the previous managed WordPress files. Database changes are outside this rollback.</label>
+<button class="secondary" name="action" value="approve-production-rollback" type="submit">Approve production code rollback</button>
+{{end}}
+</form>
+{{end}}
 {{if and $.InspectionBroker .PublishedCommit (eq .State "completed")}}
 <form method="post" action="/sites/{{$.SiteInfo.ID}}/inspection">
 <input type="hidden" name="csrf" value="{{$.CSRF}}">
@@ -336,6 +349,19 @@
 <input type="hidden" name="csrf" value="{{$.CSRF}}">
 <input type="hidden" name="run" value="{{.ID}}">
 <button class="secondary" name="action" value="generate-completion-report" type="submit">Generate completion report</button>
+</form>
+{{end}}
+{{if and $.InspectionBroker .ProductionReleasedCommit (not .ProductionRollbackCommit)}}
+<form method="post" action="/sites/{{$.SiteInfo.ID}}/inspection">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<input type="hidden" name="run" value="{{.ID}}">
+{{if .ProductionRollbackApproved}}
+<p>From <code>{{.ProductionReleasedCommit}}</code>, open a rollback pull request targeting <code>{{.ProductionTarget}}</code>. Restore only the managed WordPress files from <code>{{.ProductionTargetHead}}</code>. Merge and deploy through the usual release process.</p>
+<button class="secondary" name="action" value="verify-production-rollback" type="submit">Verify production code rollback</button>
+{{else}}
+<label><input type="checkbox" name="confirm_code_rollback" value="yes" required> Approve restoring the previous managed WordPress files. Database changes are outside this rollback.</label>
+<button class="secondary" name="action" value="approve-production-rollback" type="submit">Approve production code rollback</button>
+{{end}}
 </form>
 {{end}}
 {{if and $.InspectionBroker .PublishedCommit (eq .State "completed")}}
@@ -515,6 +541,7 @@
 <dt>Last blocked production verification</dt><dd>{{if .HTTPStatus}}HTTP {{.HTTPStatus}}{{else}}No HTTP response{{end}} · Expected <code>{{.Expected}}</code>{{with .Reported}} · Reported <code>{{.}}</code>{{end}}{{if .BranchAfter}}{{if .BranchMissing}} · Production branch missing on recheck{{else}} · Production branch moved to <code>{{.BranchAfter}}</code>{{end}}{{end}} · {{.At.Format "Jan 2, 2006 15:04:05 MST"}}</dd>
 {{end}}
 {{if .ProductionReleasedCommit}}<dt>Verified production release</dt><dd><code>{{.ProductionReleasedCommit}}</code> · {{.ProductionVerifiedAt.Format "Jan 2, 2006 15:04:05 MST"}}{{if .ProductionHTTPStatus}} · HTTP {{.ProductionHTTPStatus}}{{end}}</dd>{{end}}
+{{if .ProductionRollbackCommit}}<dt>Verified production code rollback</dt><dd><code>{{.ProductionRollbackCommit}}</code></dd>{{else if .ProductionRollbackApproved}}<dt>Production code rollback</dt><dd>Approved for manual pull request</dd>{{end}}
 {{if .AuditReportQueued}}<dt>Updates audit</dt><dd>Queued for automatic generation</dd>{{end}}
 {{if .CompletionReportQueued}}<dt>Completion report</dt><dd>Queued for automatic generation</dd>{{end}}
 {{if not .StagingCheckedAt.IsZero}}

@@ -27,6 +27,7 @@ type reviewRequest struct {
 	Production string `json:"production"`
 	Staging    string `json:"staging"`
 	Remote     string `json:"remote"`
+	Rollback   bool   `json:"rollback,omitempty"`
 }
 
 // ReviewPublication describes a branch observed at the prepared commit.
@@ -204,19 +205,24 @@ func (c *Client) ConfirmReviewBranch(ctx context.Context, siteID int64, path, co
 
 // ReadReviewBranchStatus checks the approved review ref and reads both target heads.
 func (c *Client) ReadReviewBranchStatus(ctx context.Context, siteID int64, path, commit, branch, production, staging, remote string) (ReviewBranchStatus, error) {
-	return c.readReviewStatus(ctx, siteID, path, "", commit, branch, production, staging, remote)
+	return c.readReviewStatus(ctx, siteID, path, "", commit, branch, production, staging, remote, false)
 }
 
 // CheckReviewProduction verifies ancestry and managed files for the observed production ref.
 func (c *Client) CheckReviewProduction(ctx context.Context, siteID int64, path, productionBase, commit, branch, production, staging, remote string) (ReviewBranchStatus, error) {
-	return c.readReviewStatus(ctx, siteID, path, productionBase, commit, branch, production, staging, remote)
+	return c.readReviewStatus(ctx, siteID, path, productionBase, commit, branch, production, staging, remote, false)
 }
 
-func (c *Client) readReviewStatus(ctx context.Context, siteID int64, path, productionBase, commit, branch, production, staging, remote string) (ReviewBranchStatus, error) {
+// CheckReviewRollback verifies that a new production commit restores the previous managed files.
+func (c *Client) CheckReviewRollback(ctx context.Context, siteID int64, path, released, previous, branch, production, staging, remote string) (ReviewBranchStatus, error) {
+	return c.readReviewStatus(ctx, siteID, path, released, previous, branch, production, staging, remote, true)
+}
+
+func (c *Client) readReviewStatus(ctx context.Context, siteID int64, path, productionBase, commit, branch, production, staging, remote string, rollback bool) (ReviewBranchStatus, error) {
 	var result ReviewBranchStatus
 	err := c.call(ctx, reviewStatusRoute, reviewRequest{
 		stagingBundleRequest: stagingBundleRequest{request: request{SiteID: siteID, Path: path}, Base: productionBase, Commit: commit},
-		Branch:               branch, Production: production, Staging: staging, Remote: remote,
+		Branch:               branch, Production: production, Staging: staging, Remote: remote, Rollback: rollback,
 	}, &result)
 	return result, err
 }
@@ -238,6 +244,22 @@ func verifyReviewProduction(git func(...string) ([]byte, error), base, approved,
 	for name := range strings.SplitSeq(string(paths), "\x00") {
 		if managedfiles.Managed(name) {
 			return "managed_files_differ"
+		}
+	}
+	return ""
+}
+
+func verifyReviewRollback(git func(...string) ([]byte, error), released, previous, production string) string {
+	if issue := verifyReviewProduction(git, released, previous, production); issue != "" {
+		return issue
+	}
+	paths, err := git("diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--ignore-submodules=none", "--name-only", "-z", released, production, "--")
+	if err != nil {
+		return "tree_unverified"
+	}
+	for name := range strings.SplitSeq(string(paths), "\x00") {
+		if name != "" && !managedfiles.Managed(name) {
+			return "unmanaged_files_differ"
 		}
 	}
 	return ""

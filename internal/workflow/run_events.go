@@ -94,6 +94,8 @@ var runEventLabels = map[string]string{
 	"review.production_managed_files_differ":            "Production managed files differed from the reviewed commit",
 	"review.production_ref_changed":                     "Production branch changed during verification",
 	"review.production_deployment_blocked":              "Production deployment did not confirm the expected revision",
+	"review.production_rollback_approved":               "Production code rollback approved",
+	"review.production_rollback_verified":               "Production code rollback verified",
 	"review.production_verified":                        "Production release verified",
 	"report.audit_generated":                            "Updates audit saved",
 	"report.completion_generated":                       "Completion report saved",
