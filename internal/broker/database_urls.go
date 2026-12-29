@@ -78,14 +78,25 @@ function run_cli($command) {
 $replacements = [rtrim($oldSite, "/") => rtrim($site, "/")];
 $replacements[rtrim($oldHome, "/")] = rtrim($home, "/");
 uksort($replacements, static fn($a, $b) => strlen($b) <=> strlen($a));
+function rewrite_url($cli, $pattern, $replacement) {
+    $replacement = str_replace(["\\", "$"], ["\\\\", "\\$"], $replacement);
+    run_cli(array_merge($cli, ["search-replace", $pattern, $replacement, "--regex",
+        "--all-tables-with-prefix", "--precise", "--skip-columns=guid", "--format=count"]));
+}
+function json_slashes($url) {
+    return str_replace("/", "\\/", $url);
+}
 $temporary = [];
 foreach ($replacements as $from => $to) {
     $marker = "https://wpm-" . bin2hex(random_bytes(16)) . ".invalid";
-    $temporary[$marker] = $to;
-    run_cli(array_merge($cli, ["search-replace", $from, $marker, "--all-tables-with-prefix", "--precise", "--skip-columns=guid", "--format=count"]));
+    foreach ([[$from, $marker, $to], [json_slashes($from), json_slashes($marker), json_slashes($to)]] as [$variant, $placeholder, $destination]) {
+        $pattern = '(?<![A-Za-z0-9+.-])' . preg_quote($variant) . '(?![A-Za-z0-9._~:%+-])';
+        rewrite_url($cli, $pattern, $placeholder);
+        $temporary[$placeholder] = $destination;
+    }
 }
 foreach ($temporary as $from => $to) {
-    run_cli(array_merge($cli, ["search-replace", $from, $to, "--all-tables-with-prefix", "--precise", "--skip-columns=guid", "--format=count"]));
+    rewrite_url($cli, preg_quote($from), $to);
 }
 run_cli(array_merge($cli, ["option", "update", "home", $home]));
 run_cli(array_merge($cli, ["option", "update", "siteurl", $site]));
