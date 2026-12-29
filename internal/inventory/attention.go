@@ -22,8 +22,16 @@ func (s *Service) MaintenanceAttention(ctx context.Context, actorID, afterRun in
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT r.id, s.id, s.name, c.name,
 			CASE
+				WHEN r.pause_reason = 'approval' AND current_stage.name = 'refresh_database'
+					THEN 'Staging database cutover approval required'
+				WHEN r.pause_reason = 'reconciliation' AND current_stage.name = 'refresh_database'
+					THEN 'Staging database candidate needs reconciliation'
+				WHEN r.pause_reason = 'reconciliation' AND current_stage.name = 'cutover_database'
+					THEN 'Staging database cutover needs reconciliation'
 				WHEN r.pause_reason = 'approval' THEN 'Approval required'
 				WHEN r.pause_reason = 'reconciliation' THEN 'Reconciliation required'
+				WHEN r.status = 'failed' AND current_stage.name = 'refresh_database' THEN 'Scheduled staging database preparation failed'
+				WHEN r.status = 'failed' AND current_stage.name = 'cutover_database' THEN 'Scheduled staging database cutover failed'
 				WHEN r.status = 'failed' THEN COALESCE((
 					SELECT CASE
 						WHEN i.git_image_missing = 1 THEN 'Scheduled preflight failed because the pinned Git image was missing'
@@ -97,6 +105,7 @@ func (s *Service) MaintenanceAttention(ctx context.Context, actorID, afterRun in
 				ELSE 'Completion report pending'
 			END, r.status IN ('completed', 'failed')
 		FROM runs r JOIN sites s ON s.id = r.site_id JOIN clients c ON c.id = s.client_id
+		LEFT JOIN run_steps current_stage ON current_stage.run_id = r.id AND current_stage.position = r.current_step
 		JOIN accounts a ON a.id = ? AND a.disabled_at IS NULL AND a.role IN ('admin', 'manager')
 		LEFT JOIN assembled_updates bundle ON bundle.run_id = r.id
 		LEFT JOIN review_publications published ON published.run_id = r.id
