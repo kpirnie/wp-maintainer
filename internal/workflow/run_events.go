@@ -50,6 +50,7 @@ var runEventLabels = map[string]string{
 	"attempt.database_export_unavailable":               "The broker could not complete the production database export.",
 	"attempt.database_source_access_denied":             "The production database account was refused or lacks schema-wide SELECT access.",
 	"attempt.database_export_source_access_denied":      "The production database account was refused or lacks schema-wide SELECT access.",
+	"attempt.database_source_export_timeout":            "The production export timed out before sending SQL. The staging import did not start.",
 	"attempt.database_source_export_not_started":        "The production export returned no SQL. The staging import did not start.",
 	"attempt.database_source_socket_unavailable":        "The production database socket was unavailable before copying started.",
 	"attempt.database_receipt_confirmed":                "Completed database operation verified from broker receipt",

@@ -85,6 +85,9 @@ func (e Engine) copyDatabaseCandidate(ctx context.Context, site Site) (databaseE
 		if exportErr := <-exported; exportErr != nil {
 			log.Printf("production database export did not start for site %d: %v", site.ID, exportErr)
 		}
+		if requestContext.Err() == nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return databaseExportCheck{State: "source_export_timeout"}, nil
+		}
 		return databaseExportCheck{State: "source_export_not_started"}, nil
 	}
 	err = e.runWordPressCommand(ctx, site.WPCLIImage, io.MultiReader(bytes.NewReader(targetInput), sql), io.Discard,
