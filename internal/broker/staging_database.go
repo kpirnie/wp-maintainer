@@ -23,6 +23,7 @@ const productionDatabaseRoute = "/v1/wordpress/production-database"
 
 // ErrDatabaseSocketUnavailable indicates that a registered database socket could not be reached.
 var ErrDatabaseSocketUnavailable = errors.New("WordPress database socket is unavailable")
+var errDatabaseAccessDenied = errors.New("WordPress database access was denied")
 
 var stagingDatabaseName = regexp.MustCompile(`^[A-Za-z0-9_]{1,64}$`)
 var stagingDatabaseUser = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,80}$`)
@@ -133,6 +134,7 @@ type databaseInspection struct {
 	Unsupported       bool   `json:"unsupported"`
 	Multisite         bool   `json:"multisite"`
 	SocketUnavailable bool   `json:"socket_unavailable"`
+	AccessDenied      bool   `json:"access_denied"`
 }
 
 func (e Engine) inspectDatabase(ctx context.Context, image string, d *WordPressDatabase, mode string) (databaseInspection, error) {
@@ -164,6 +166,9 @@ func (e Engine) inspectDatabase(ctx context.Context, image string, d *WordPressD
 	if result.SocketUnavailable {
 		return result, ErrDatabaseSocketUnavailable
 	}
+	if result.AccessDenied {
+		return result, errDatabaseAccessDenied
+	}
 	return result, nil
 }
 
@@ -186,13 +191,18 @@ try {
         echo '{"socket_unavailable":true}';
         exit;
     }
+    if (in_array($failure->getCode(), [1044, 1045], true)) {
+        echo '{"access_denied":true}';
+        exit;
+    }
     throw $failure;
 }
 $db->begin_transaction(MYSQLI_TRANS_START_READ_ONLY);
 if ($mode !== "identity") {
     $grant = $db->query("SELECT 1 FROM information_schema.SCHEMA_PRIVILEGES WHERE TABLE_SCHEMA = DATABASE() AND PRIVILEGE_TYPE = 'SELECT' AND GRANTEE = CONCAT(QUOTE(SUBSTRING_INDEX(CURRENT_USER(), '@', 1)), '@', QUOTE(SUBSTRING_INDEX(CURRENT_USER(), '@', -1))) LIMIT 1");
     if ($grant->num_rows !== 1) {
-        exit(3);
+        echo '{"access_denied":true}';
+        exit;
     }
 }
 if ($mode === "candidate") {

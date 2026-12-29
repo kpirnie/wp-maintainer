@@ -37,8 +37,8 @@ func (q *Queue) RecordDatabaseCandidate(ctx context.Context, attemptID int64, st
 	switch state {
 	case "candidate_prepared":
 		label = "attempt.database_candidate_prepared"
-	case "source_socket_unavailable":
-		label = "attempt.database_source_socket_unavailable"
+	case "source_socket_unavailable", "source_access_denied":
+		label = "attempt.database_" + state
 	case "not_configured", "candidate_not_configured", "receipts_not_configured", "prefix_mismatch", "shared_server",
 		"source_identity_mismatch", "source_layout_unsupported", "target_identity_mismatch", "target_layout_unsupported":
 		label = "attempt.database_candidate_blocked"
@@ -59,7 +59,7 @@ func (q *Queue) recoverDatabaseCandidates(ctx context.Context, lookup databaseRe
 	rows, err := q.db.QueryContext(ctx, `
 		SELECT a.id, r.site_id, r.workspace, COALESCE(d.request_key, ''), COALESCE((
 			SELECT e.event FROM run_events e WHERE e.attempt_id = a.id AND e.run_id = a.run_id
-				AND e.event IN ('attempt.database_candidate_prepared', 'attempt.database_candidate_blocked', 'attempt.database_source_socket_unavailable', 'attempt.database_receipt_confirmed')
+				AND e.event IN ('attempt.database_candidate_prepared', 'attempt.database_candidate_blocked', 'attempt.database_source_socket_unavailable', 'attempt.database_source_access_denied', 'attempt.database_receipt_confirmed')
 			ORDER BY e.id DESC LIMIT 1), '')
 		FROM run_attempts a JOIN runs r ON r.id = a.run_id
 		JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step

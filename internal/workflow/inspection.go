@@ -417,7 +417,7 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 			s.name, COALESCE(r.scheduled_date, ''), COALESCE(h.state, ''), COALESCE(h.http_status, 0), COALESCE(h.deployment_revision, ''), COALESCE(h.url_mismatch, 0),
 			COALESCE(r.pause_reason, ''), COALESCE(current.name, ''),
 			COALESCE((SELECT e.event FROM run_events e
-				WHERE e.run_id = r.id AND (e.event IN ('attempt.update_target_missing', 'attempt.update_archive_release', 'attempt.update_archive_missing', 'attempt.update_archive_checksum', 'attempt.update_packages_changed', 'attempt.core_package_missing', 'attempt.component_packages_missing') OR e.event GLOB 'attempt.database_cutover_*' OR e.event = 'attempt.database_source_socket_unavailable' OR e.event GLOB 'attempt.database_export_*')
+				WHERE e.run_id = r.id AND (e.event IN ('attempt.update_target_missing', 'attempt.update_archive_release', 'attempt.update_archive_missing', 'attempt.update_archive_checksum', 'attempt.update_packages_changed', 'attempt.core_package_missing', 'attempt.component_packages_missing') OR e.event GLOB 'attempt.database_cutover_*' OR e.event IN ('attempt.database_source_socket_unavailable', 'attempt.database_source_access_denied') OR e.event GLOB 'attempt.database_export_*')
 					AND e.attempt_id = (SELECT max(a.id) FROM run_attempts a
 						WHERE a.run_id = r.id AND a.step = r.current_step AND a.status = 'failed')
 					AND r.status = 'failed'

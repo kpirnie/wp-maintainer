@@ -43,6 +43,8 @@ var runEventLabels = map[string]string{
 	"attempt.database_export_source_layout_unsupported": "The production database layout is unsupported.",
 	"attempt.database_export_size_limit":                "The production export exceeded its size limit.",
 	"attempt.database_export_unavailable":               "The broker could not complete the production database export.",
+	"attempt.database_source_access_denied":             "The production database account was refused or lacks schema-wide SELECT access.",
+	"attempt.database_export_source_access_denied":      "The production database account was refused or lacks schema-wide SELECT access.",
 	"attempt.database_source_socket_unavailable":        "The production database socket was unavailable before copying started.",
 	"attempt.database_receipt_confirmed":                "Completed database operation verified from broker receipt",
 	"attempt.database_cutover_cutover_not_configured":   "Database cutover is not registered with the broker.",
