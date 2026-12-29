@@ -229,7 +229,7 @@ Run `ssh -NT wp-maintainer-production-db` under an operator-managed service. Kee
 
 If the database listens on the remote host’s loopback TCP port, use `LocalForward /srv/wp-maintainer/db/production.sock 127.0.0.1:3306` instead. The remote SSH account must be allowed to forward to that destination. The broker still opens the same local Unix socket. Keep the SQL listener on loopback when the SSH host and database host are the same. The tunnel protects traffic across the SSH connection.
 
-The export check can verify a production-only registration before staging is ready. The app records the measured byte count after a successful export. A refresh still requires staging compatibility and separate approval for cutover.
+The export check can verify a production-only registration before staging is ready. A disposable MariaDB export passed through a host-key-pinned OpenSSH forward. The check refused a changed WordPress identity and reported an unavailable source when the local SSH listener was still up but its remote database socket had closed. The app records the measured byte count after a successful export. A refresh still requires staging compatibility and separate approval for cutover.
 
 ## Register the database refresh accounts
 
