@@ -97,7 +97,7 @@ func (e Engine) copyDatabaseCandidate(ctx context.Context, site Site) (databaseE
 	if stream.limitExceeded {
 		return databaseExportCheck{State: "copy_size_limit"}, nil
 	}
-	if requestContext.Err() == nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+	if (err != nil || exportErr != nil) && requestContext.Err() == nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return databaseExportCheck{State: "copy_transfer_timeout"}, nil
 	}
 	if err != nil {
@@ -110,7 +110,8 @@ func (e Engine) copyDatabaseCandidate(ctx context.Context, site Site) (databaseE
 		return databaseExportCheck{}, errors.New("database copy received no SQL")
 	}
 
-	observed, err := e.inspectDatabase(ctx, site.WPCLIImage, &candidate, "inventory")
+	cancel()
+	observed, err := e.inspectDatabase(requestContext, site.WPCLIImage, &candidate, "inventory")
 	if err != nil {
 		return databaseExportCheck{}, err
 	}
