@@ -205,6 +205,28 @@ Site managers can use **Prepare staging database candidate** in **Run site check
 
 Set `database_cutover` with `previous_schema`, `user`, and `password_file` to enable cutover planning on the staging socket. The previous schema must already exist and be empty. Runs that include cutover check the staging schemas before beginning the production copy and check them again at approval and activation. The authenticated `POST /v1/wordpress/database-cutover-plan` endpoint requires a completed candidate receipt key. It checks for MariaDB 10.6.1 or newer, visible compatible tables, and schema-wide SELECT access for the cutover account. The separate authenticated `POST /v1/wordpress/database-cutover` endpoint executes the swap after the operator approves it and quiesces staging writes. The cutover account needs schema-scoped SELECT and ALTER and DROP on the schemas from which tables move, and CREATE and INSERT on their destinations. The broker uses one atomic rename statement to move the active tables to the empty previous schema and the candidate tables into the original staging schema. It checks table names and WordPress URLs before and after the swap. The previous tables remain available for recovery. A completed swap writes a protected cutover receipt. The authenticated cutover receipt endpoint accepts the same site, path, and key. Replaying a completed key returns the saved result without renaming tables again.
 
+## Reach a remote production database over SSH
+
+An operator-managed OpenSSH local forward can present the remote database socket as a private Unix socket on the broker host. Register the local forwarded path as `production_database.socket`. The broker still mounts only that socket into the network-disabled SQL workload. Keep the SSH key and host-key file with the tunnel service. WP Maintainer uses the separate read-only SQL account from the broker registry.
+
+Run the tunnel as the broker account so it owns the local socket. Its parent directory must be protected and outside the WordPress workspaces. Configure the remote SSH account to allow Unix socket forwarding and access to the remote database socket. Pin the verified server host key in the tunnel's dedicated known-hosts file.
+
+~~~sshconfig
+Host wp-maintainer-production-db
+    HostName db.example.com
+    User refresh-forward
+    IdentityFile /srv/wp-maintainer/ssh/production-db
+    IdentitiesOnly yes
+    UserKnownHostsFile /srv/wp-maintainer/ssh/production-known-hosts
+    StrictHostKeyChecking yes
+    BatchMode yes
+    ExitOnForwardFailure yes
+    StreamLocalBindMask 0177
+    LocalForward /srv/wp-maintainer/db/production.sock /run/mysqld/mysqld.sock
+~~~
+
+Run `ssh -NT wp-maintainer-production-db` under an operator-managed service. Keep the tunnel available for the full export. Use the production identity check and the on-demand export check after starting or reconnecting the tunnel. The staging database keeps its separate local socket. The disposable end-to-end fixture completed the app-approved refresh with an OpenSSH client forwarding the source socket through a host-key-pinned SSH test server. [OpenSSH local forwarding settings](https://man.openbsd.org/ssh_config#LocalForward)
+
 ## Register the database refresh accounts
 
 Use one protected Unix socket for the source and a different socket for staging. The candidate and previous schemas share the staging server. Add the following database fields to the site's existing broker registry entry, using the actual WordPress URLs, socket paths, table prefix, and credential file paths.
