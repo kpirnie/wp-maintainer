@@ -345,3 +345,39 @@ func (q *Queue) RecordDatabaseExportCheck(ctx context.Context, attemptID int64, 
 		WHERE a.id = ? AND a.status = 'running' AND s.name = ?`,
 		label, time.Now().Unix(), attemptID, CheckDatabaseExport))
 }
+
+func (q *Queue) recoverDatabaseExportChecks(ctx context.Context) error {
+	rows, err := q.db.QueryContext(ctx, `
+		SELECT a.id, COALESCE((
+			SELECT CASE e.event WHEN 'attempt.database_export_exported' THEN 'succeeded' ELSE 'failed' END
+			FROM run_events e WHERE e.attempt_id = a.id AND e.run_id = a.run_id
+				AND e.event GLOB 'attempt.database_export_*'
+			ORDER BY e.id DESC LIMIT 1), 'no_effect')
+		FROM run_attempts a JOIN run_steps s ON s.run_id = a.run_id AND s.position = a.step
+		WHERE a.status = 'unknown' AND s.name = ? ORDER BY a.id`, CheckDatabaseExport)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	type observation struct {
+		attempt int64
+		outcome Outcome
+	}
+	var pending []observation
+	for rows.Next() {
+		var item observation
+		if err := rows.Scan(&item.attempt, &item.outcome); err != nil {
+			return err
+		}
+		pending = append(pending, item)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, item := range pending {
+		if err := q.Resolve(ctx, item.attempt, item.outcome); err != nil {
+			return err
+		}
+	}
+	return nil
+}
