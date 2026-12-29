@@ -306,6 +306,17 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		writeBrokerJSON(w, result)
 	})
 	var databaseCopies sync.Map
+	lockDatabaseCandidate := func(w http.ResponseWriter, site Site) (func(), bool) {
+		if site.DatabaseRefreshCandidate == nil {
+			return func() {}, true
+		}
+		key := site.StagingDatabase.Socket + ":" + strings.ToLower(site.DatabaseRefreshCandidate.Name)
+		if _, busy := databaseCopies.LoadOrStore(key, struct{}{}); busy {
+			http.Error(w, "Database candidate operation is already running", http.StatusConflict)
+			return nil, false
+		}
+		return func() { databaseCopies.Delete(key) }, true
+	}
 	handle(databaseRefreshCopyRoute, func(w http.ResponseWriter, r *http.Request, data []byte) {
 		var input databaseCopyRequest
 		if err := decode(bytes.NewReader(data), &input); err != nil || (input.Key != "" && !syncKey.MatchString(input.Key)) {
@@ -316,14 +327,11 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		if !ok {
 			return
 		}
-		if site.DatabaseRefreshCandidate != nil {
-			key := site.StagingDatabase.Socket + ":" + strings.ToLower(site.DatabaseRefreshCandidate.Name)
-			if _, busy := databaseCopies.LoadOrStore(key, struct{}{}); busy {
-				http.Error(w, "Database refresh copy is already running", http.StatusConflict)
-				return
-			}
-			defer databaseCopies.Delete(key)
+		unlock, idle := lockDatabaseCandidate(w, site)
+		if !idle {
+			return
 		}
+		defer unlock()
 		var receiptPath string
 		if input.Key != "" && site.DatabaseRefreshCandidate != nil {
 			if engine.SyncArtifacts == "" {
@@ -379,13 +387,12 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 			activate := route == databaseCutoverRoute
 			receiptOnly := route == databaseCutoverReceiptRoute
 			var receiptPath string
-			if activate && site.DatabaseCutover != nil {
-				key := site.StagingDatabase.Socket + ":" + strings.ToLower(site.DatabaseRefreshCandidate.Name)
-				if _, busy := databaseCopies.LoadOrStore(key, struct{}{}); busy {
-					http.Error(w, "Database candidate operation is already running", http.StatusConflict)
+			if activate || receiptOnly {
+				unlock, idle := lockDatabaseCandidate(w, site)
+				if !idle {
 					return
 				}
-				defer databaseCopies.Delete(key)
+				defer unlock()
 			}
 			if (activate || receiptOnly) && site.DatabaseCutover != nil {
 				var err error
@@ -452,6 +459,11 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 		if !ok {
 			return
 		}
+		unlock, idle := lockDatabaseCandidate(w, site)
+		if !idle {
+			return
+		}
+		defer unlock()
 		path, err := engine.databaseReceiptPath(site, input.Key)
 		if err != nil {
 			http.Error(w, "Database copy receipts are unavailable", http.StatusBadGateway)
