@@ -13,6 +13,7 @@ import (
 )
 
 const databaseRefreshPlanRoute = "/v1/wordpress/database-refresh-plan"
+const databaseRefreshPlanDetailHeader = "X-WP-Maintainer-Database-Plan-Detail"
 
 // DatabaseRefreshCandidate registers a separate, initially empty staging schema.
 type DatabaseRefreshCandidate struct {
@@ -59,78 +60,86 @@ func refreshSchemaOverlapsSite(candidateSite, other Site) bool {
 	return false
 }
 
-type databaseRefreshPlan struct {
+// DatabaseRefreshPlan describes whether a source and target are compatible for refresh.
+type DatabaseRefreshPlan struct {
+	Detail       string `json:"detail,omitempty"`
 	State        string `json:"state"`
 	SourceTables int    `json:"source_tables,omitempty"`
 	TargetTables int    `json:"target_tables,omitempty"`
 }
 
-// DatabaseRefreshPlanState reads the broker's compatibility result.
-func (c *Client) DatabaseRefreshPlanState(ctx context.Context, siteID int64, workspace string) (string, error) {
-	var result databaseRefreshPlan
+// DatabaseRefreshCompatibility reads the broker's compatibility result.
+func (c *Client) DatabaseRefreshCompatibility(ctx context.Context, siteID int64, workspace string) (DatabaseRefreshPlan, error) {
+	var result DatabaseRefreshPlan
 	err := c.call(ctx, databaseRefreshPlanRoute, request{SiteID: siteID, Path: workspace}, &result)
 	if err == responseStatusError(http.StatusNotFound) {
-		return "", nil
+		return DatabaseRefreshPlan{}, nil
 	}
-	return result.State, err
+	return result, err
 }
 
-func (e Engine) planDatabaseRefresh(ctx context.Context, site Site) (databaseRefreshPlan, error) {
+func (e Engine) planDatabaseRefresh(ctx context.Context, site Site) (DatabaseRefreshPlan, error) {
 	source, target := site.ProductionDatabase, site.StagingDatabase
 	if source == nil || target == nil {
-		return databaseRefreshPlan{State: "not_configured"}, nil
+		return DatabaseRefreshPlan{State: "not_configured"}, nil
 	}
 	if source.TablePrefix != target.TablePrefix {
-		return databaseRefreshPlan{State: "prefix_mismatch"}, nil
+		return DatabaseRefreshPlan{State: "prefix_mismatch"}, nil
 	}
 	for _, registration := range []*WordPressDatabase{source, target} {
 		if err := registration.checkPaths(); err != nil {
-			return databaseRefreshPlan{}, err
+			return DatabaseRefreshPlan{}, err
 		}
 	}
 	sourceSocket, err := os.Lstat(source.Socket)
 	if err != nil {
-		return databaseRefreshPlan{}, err
+		return DatabaseRefreshPlan{}, err
 	}
 	targetSocket, err := os.Lstat(target.Socket)
 	if err != nil {
-		return databaseRefreshPlan{}, err
+		return DatabaseRefreshPlan{}, err
 	}
 	if os.SameFile(sourceSocket, targetSocket) {
-		return databaseRefreshPlan{State: "shared_server"}, nil
+		return DatabaseRefreshPlan{State: "shared_server"}, nil
 	}
 	production, err := e.inspectDatabase(ctx, site.WPCLIImage, source, "inventory")
 	if err != nil {
-		return databaseRefreshPlan{}, err
+		return DatabaseRefreshPlan{}, err
 	}
 	if !sameDatabaseURL(production.Home, source.HomeURL) || !sameDatabaseURL(production.SiteURL, source.SiteURL) {
-		return databaseRefreshPlan{State: "source_identity_mismatch"}, nil
+		return DatabaseRefreshPlan{State: "source_identity_mismatch"}, nil
+	}
+	if production.Multisite {
+		return DatabaseRefreshPlan{State: "source_layout_unsupported", Detail: "source_multisite"}, nil
 	}
 	if production.Unsupported || production.Tables == 0 {
-		return databaseRefreshPlan{State: "source_layout_unsupported"}, nil
+		return DatabaseRefreshPlan{State: "source_layout_unsupported"}, nil
 	}
 	staging, err := e.inspectDatabase(ctx, site.WPCLIImage, target, "inventory")
 	if err != nil {
-		return databaseRefreshPlan{}, err
+		return DatabaseRefreshPlan{}, err
 	}
 	if !sameDatabaseURL(staging.Home, target.HomeURL) || !sameDatabaseURL(staging.SiteURL, target.SiteURL) {
-		return databaseRefreshPlan{State: "target_identity_mismatch"}, nil
+		return DatabaseRefreshPlan{State: "target_identity_mismatch"}, nil
+	}
+	if staging.Multisite {
+		return DatabaseRefreshPlan{State: "target_layout_unsupported", Detail: "target_multisite"}, nil
 	}
 	if staging.Unsupported || staging.Tables == 0 {
-		return databaseRefreshPlan{State: "target_layout_unsupported"}, nil
+		return DatabaseRefreshPlan{State: "target_layout_unsupported"}, nil
 	}
 	if site.DatabaseRefreshCandidate != nil {
 		candidate, err := site.DatabaseRefreshCandidate.database(site, e.SyncArtifacts)
 		if err != nil {
-			return databaseRefreshPlan{}, err
+			return DatabaseRefreshPlan{}, err
 		}
 		layout, err := e.inspectDatabase(ctx, site.WPCLIImage, &candidate, "candidate")
 		if err != nil {
-			return databaseRefreshPlan{}, err
+			return DatabaseRefreshPlan{}, err
 		}
 		if layout.Tables != 0 || layout.Unsupported {
-			return databaseRefreshPlan{State: "target_layout_unsupported"}, nil
+			return DatabaseRefreshPlan{State: "target_layout_unsupported"}, nil
 		}
 	}
-	return databaseRefreshPlan{State: "compatible", SourceTables: production.Tables, TargetTables: staging.Tables}, nil
+	return DatabaseRefreshPlan{State: "compatible", SourceTables: production.Tables, TargetTables: staging.Tables}, nil
 }

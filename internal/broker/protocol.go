@@ -494,6 +494,9 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 			http.Error(w, "Database refresh plan failed", http.StatusBadGateway)
 			return
 		}
+		if r.Header.Get(databaseRefreshPlanDetailHeader) != "1" {
+			plan.Detail = ""
+		}
 		writeBrokerJSON(w, plan)
 	})
 	for _, route := range []string{stagingDatabaseRoute, productionDatabaseRoute} {
@@ -1066,6 +1069,9 @@ func (c *Client) request(ctx context.Context, route string, input any) (*http.Re
 	if route == syncReadyRoute {
 		req.Header.Set(syncGitReadinessHeader, "1")
 		req.Header.Set(syncDatabaseReadinessHeader, "1")
+	}
+	if route == databaseRefreshPlanRoute {
+		req.Header.Set(databaseRefreshPlanDetailHeader, "1")
 	}
 	client := c.http
 	if route == scannerRoute || route == databaseRefreshCopyRoute {

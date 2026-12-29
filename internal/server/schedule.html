@@ -611,7 +611,9 @@
 {{else if eq .ProductionDatabaseState "identity_mismatch"}}<dt>Production database identity</dt><dd>The saved WordPress home or site URL differs from the broker registration.</dd>
 {{else if eq .ProductionDatabaseState "unavailable"}}<dt>Production database identity</dt><dd>The broker could not verify the registered database.</dd>{{end}}
 {{with .DatabaseRefreshPlanState}}<dt>Database refresh compatibility</dt><dd>
-{{if eq . "compatible"}}Source and staging passed the read-only compatibility check.
+{{if eq $.Result.DatabaseRefreshPlanDetail "source_multisite"}}The source schema contains Multisite network tables. Automated refresh currently supports single-site schemas.
+{{else if eq $.Result.DatabaseRefreshPlanDetail "target_multisite"}}The staging schema contains Multisite network tables. Automated refresh currently supports single-site schemas.
+{{else if eq . "compatible"}}Source and staging passed the read-only compatibility check.
 {{else if eq . "not_configured"}}Source and staging registrations are required.
 {{else if eq . "prefix_mismatch"}}The source and staging table prefixes differ.
 {{else if eq . "shared_server"}}Source and staging share a database socket.

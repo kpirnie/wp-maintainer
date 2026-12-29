@@ -122,6 +122,7 @@ type databaseInspection struct {
 	SiteURL     string `json:"siteurl"`
 	Tables      int    `json:"tables"`
 	Unsupported bool   `json:"unsupported"`
+	Multisite   bool   `json:"multisite"`
 }
 
 func (e Engine) inspectDatabase(ctx context.Context, image string, d *WordPressDatabase, mode string) (databaseInspection, error) {
@@ -199,9 +200,12 @@ if ($mode === "inventory") {
             AND i.TABLE_NAME = t.TABLE_NAME AND i.INDEX_NAME = 'PRIMARY') LIMIT 1");
     $identity["unsupported"] = $tables->num_rows > 1024 || $without_keys->num_rows > 0;
     while ($table = $tables->fetch_row()) {
+        if (in_array($table[0], [$prefix . "blogs", $prefix . "site", $prefix . "sitemeta"], true)) {
+            $identity["multisite"] = true;
+            $identity["unsupported"] = true;
+        }
         if ($table[1] !== "BASE TABLE" || $table[2] !== "InnoDB" ||
-            !str_starts_with($table[0], $prefix) || !preg_match('/^[a-zA-Z0-9_]{1,64}$/D', $table[0]) ||
-            in_array($table[0], [$prefix . "blogs", $prefix . "site", $prefix . "sitemeta"], true)) {
+            !str_starts_with($table[0], $prefix) || !preg_match('/^[a-zA-Z0-9_]{1,64}$/D', $table[0])) {
             $identity["unsupported"] = true;
         }
     }
