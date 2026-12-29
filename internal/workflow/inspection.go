@@ -462,6 +462,8 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 		AND NOT EXISTS (SELECT 1 FROM run_steps later WHERE later.run_id = r.id
 			AND later.position > 0 AND NOT ((later.position = 1 AND later.name = 'prepare_production_sync')
 			OR (later.position = 2 AND later.name = 'prepare_staging_sync')
+			OR (later.position IN (1, 3) AND later.name = 'refresh_database')
+			OR (later.position IN (2, 4) AND later.name = 'cutover_database')
 			OR (later.position >= 3 AND later.name IN ('staging_health', 'pre_update_scan', 'update_core', 'update_themes', 'update_plugins', 'post_update_scan', 'assemble_updates', 'publish_review'))))
 		ORDER BY r.id DESC LIMIT ?`, MaintenancePreflight, VerifyUpdates, MalwareInspection, MalwareInspection, PreUpdateScan, PostUpdateScan, VerifyUpdates, VerifyUpdates, StagingInspection, MaintenancePreflight,
 		siteID, StagingInspection, MaintenancePreflight, VerifyUpdates, MalwareInspection, StagingHealth, PublicStagingHealth, ProductionHealth, MaintenancePreflight, before, before, limit)
@@ -612,6 +614,8 @@ func (q *Queue) InspectionFileReport(ctx context.Context, actorID, siteID, runID
 		AND NOT EXISTS (SELECT 1 FROM run_steps later WHERE later.run_id = r.id
 			AND later.position > 0 AND NOT ((later.position = 1 AND later.name = 'prepare_production_sync')
 			OR (later.position = 2 AND later.name = 'prepare_staging_sync')
+			OR (later.position IN (1, 3) AND later.name = 'refresh_database')
+			OR (later.position IN (2, 4) AND later.name = 'cutover_database')
 			OR (later.position >= 3 AND later.name IN ('staging_health', 'pre_update_scan', 'update_core', 'update_themes', 'update_plugins', 'post_update_scan', 'assemble_updates', 'publish_review'))))
 		ORDER BY a.id DESC LIMIT 1`, runID, siteID, StagingInspection, MaintenancePreflight).Scan(&report)
 	if err != nil {
