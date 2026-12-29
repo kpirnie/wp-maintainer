@@ -147,6 +147,7 @@ func (i Inspection) MaintenanceBlockers() []string {
 
 // InspectionRun is the last queued staging inspection visible to a site manager.
 type InspectionRun struct {
+	DatabaseExport                   bool
 	ReviewApproval                   bool
 	LocalStagingApproval             bool
 	ReviewReconciliation             bool
@@ -275,6 +276,7 @@ var inspectionStageLabels = map[string]string{
 	StagingInspection:     "Inspect staging",
 	MaintenancePreflight:  "Maintenance preflight",
 	PrepareProductionSync: "Prepare production sync bundle",
+	CheckDatabaseExport:   "Check production database export",
 	RefreshDatabase:       "Prepare staging database candidate",
 	CutoverDatabase:       "Activate staging database candidate",
 	PrepareStagingSync:    "Prepare staging bundle",
@@ -415,7 +417,7 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 			s.name, COALESCE(r.scheduled_date, ''), COALESCE(h.state, ''), COALESCE(h.http_status, 0), COALESCE(h.deployment_revision, ''), COALESCE(h.url_mismatch, 0),
 			COALESCE(r.pause_reason, ''), COALESCE(current.name, ''),
 			COALESCE((SELECT e.event FROM run_events e
-				WHERE e.run_id = r.id AND (e.event IN ('attempt.update_target_missing', 'attempt.update_archive_release', 'attempt.update_archive_missing', 'attempt.update_archive_checksum', 'attempt.update_packages_changed', 'attempt.core_package_missing', 'attempt.component_packages_missing') OR e.event GLOB 'attempt.database_cutover_*' OR e.event = 'attempt.database_source_socket_unavailable')
+				WHERE e.run_id = r.id AND (e.event IN ('attempt.update_target_missing', 'attempt.update_archive_release', 'attempt.update_archive_missing', 'attempt.update_archive_checksum', 'attempt.update_packages_changed', 'attempt.core_package_missing', 'attempt.component_packages_missing') OR e.event GLOB 'attempt.database_cutover_*' OR e.event = 'attempt.database_source_socket_unavailable' OR e.event GLOB 'attempt.database_export_*')
 					AND e.attempt_id = (SELECT max(a.id) FROM run_attempts a
 						WHERE a.run_id = r.id AND a.step = r.current_step AND a.status = 'failed')
 					AND r.status = 'failed'
@@ -458,7 +460,7 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 		LEFT JOIN review_production_handoffs handoff ON handoff.run_id = staging_approval.run_id
 		LEFT JOIN review_production_verifications released ON released.run_id = handoff.run_id
 		LEFT JOIN run_steps next ON next.run_id = r.id AND next.position = 1 AND next.name = 'prepare_production_sync'
-		WHERE r.site_id = ? AND s.name IN (?, ?, ?, ?, ?, ?, ?) AND (r.scheduled_date IS NULL OR s.name = ?)
+		WHERE r.site_id = ? AND s.name IN (?, ?, ?, ?, ?, ?, ?, ?) AND (r.scheduled_date IS NULL OR s.name = ?)
 		AND (? = 0 OR r.id < ?)
 		AND NOT EXISTS (SELECT 1 FROM run_steps later WHERE later.run_id = r.id
 			AND later.position > 0 AND NOT ((later.position = 1 AND later.name = 'prepare_production_sync')
@@ -467,7 +469,7 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 			OR (later.position IN (2, 4) AND later.name = 'cutover_database')
 			OR (later.position >= 3 AND later.name IN ('staging_health', 'pre_update_scan', 'update_core', 'update_themes', 'update_plugins', 'post_update_scan', 'assemble_updates', 'publish_review'))))
 		ORDER BY r.id DESC LIMIT ?`, MaintenancePreflight, VerifyUpdates, MalwareInspection, MalwareInspection, PreUpdateScan, PostUpdateScan, VerifyUpdates, VerifyUpdates, StagingInspection, MaintenancePreflight,
-		siteID, StagingInspection, MaintenancePreflight, VerifyUpdates, MalwareInspection, StagingHealth, PublicStagingHealth, ProductionHealth, MaintenancePreflight, before, before, limit)
+		siteID, StagingInspection, MaintenancePreflight, VerifyUpdates, MalwareInspection, StagingHealth, PublicStagingHealth, ProductionHealth, CheckDatabaseExport, MaintenancePreflight, before, before, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -505,6 +507,7 @@ func (q *Queue) inspectionRuns(ctx context.Context, actorID, siteID, before int6
 			run.ProductionVerifiedAt = time.Unix(productionVerifiedAt.Int64, 0).UTC()
 		}
 		run.StageFailure = runEventLabels[stageFailure]
+		run.DatabaseExport = firstStage == CheckDatabaseExport
 		run.QueuedAt = time.Unix(created, 0).UTC()
 		switch firstStage {
 		case StagingHealth:

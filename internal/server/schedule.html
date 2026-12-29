@@ -298,7 +298,7 @@
 {{with .InspectionHistory}}
 <h3>Previous inspections</h3>
 {{range .}}
-<details{{if eq .ID $.SelectedCheck}} open{{end}}><summary>{{.QueuedAt.Format "Jan 2, 2006 15:04:05 MST"}} · {{if .HealthEnvironment}}{{.HealthEnvironment}} HTTP availability{{else if .Malware}}Filesystem malware scan{{else if .ReviewVisualSource}}Review visual check{{else if .Visual}}Visual check{{else if .SyncPreparation}}Production sync preparation{{else if .Preflight}}Maintenance preflight{{else}}Inspection{{end}} · {{.State}}</summary>
+<details{{if eq .ID $.SelectedCheck}} open{{end}}><summary>{{.QueuedAt.Format "Jan 2, 2006 15:04:05 MST"}} · {{if .HealthEnvironment}}{{.HealthEnvironment}} HTTP availability{{else if .Malware}}Filesystem malware scan{{else if .DatabaseExport}}Production database export check{{else if .ReviewVisualSource}}Review visual check{{else if .Visual}}Visual check{{else if .SyncPreparation}}Production sync preparation{{else if .Preflight}}Maintenance preflight{{else}}Inspection{{end}} · {{.State}}</summary>
 {{template "inspection-result" .}}
 <p><a class="button secondary" href="/sites/{{$.SiteInfo.ID}}/inspection/{{.ID}}/events">Run event history</a></p>
 {{if .MalwareChecks}}<p><a class="button secondary" href="/sites/{{$.SiteInfo.ID}}/inspection/{{.ID}}/scan-evidence">Download scan evidence (JSON)</a></p>{{end}}
@@ -386,6 +386,7 @@
 <button class="secondary" name="action" value="staging-health" type="submit">{{template "icon" "check"}}Check local staging HTTP availability</button>
 <button class="secondary" name="action" value="public-staging-health" type="submit">{{template "icon" "check"}}Check public staging HTTP availability</button>
 <button class="secondary" name="action" value="production-health" type="submit">{{template "icon" "check"}}Check production HTTP availability</button>
+<button class="secondary" name="action" value="check-database-export" type="submit">{{template "icon" "check"}}Check production database export</button>
 <button class="secondary" name="action" value="prepare-database" type="submit">{{template "icon" "check"}}Prepare staging database candidate</button>
 <button class="secondary" name="action" value="prepare-database-cutover" type="submit">{{template "icon" "check"}}Prepare database refresh for approval</button>
 <button class="secondary" name="action" value="prepare-sync" type="submit">{{template "icon" "check"}}Prepare sync bundles</button>
@@ -452,10 +453,10 @@
 {{end}}
 
 {{define "inspection-result"}}
-<dl class="profile" id="inspection-run-{{.ID}}"><dt>Check</dt><dd>{{if .HealthEnvironment}}{{.HealthEnvironment}} HTTP availability{{else if .Malware}}Filesystem malware scan{{else if .ReviewVisualSource}}Review visual check{{else if .Visual}}Visual check{{else if .SyncPreparation}}Production sync preparation{{else if .Preflight}}Maintenance preflight{{else}}Inspection{{end}}</dd><dt>Status</dt><dd><span class="badge">{{.State}}</span>{{if .Blackout}} · Held by a blackout{{end}}</dd>
+<dl class="profile" id="inspection-run-{{.ID}}"><dt>Check</dt><dd>{{if .HealthEnvironment}}{{.HealthEnvironment}} HTTP availability{{else if .Malware}}Filesystem malware scan{{else if .DatabaseExport}}Production database export check{{else if .ReviewVisualSource}}Review visual check{{else if .Visual}}Visual check{{else if .SyncPreparation}}Production sync preparation{{else if .Preflight}}Maintenance preflight{{else}}Inspection{{end}}</dd><dt>Status</dt><dd><span class="badge">{{.State}}</span>{{if .Blackout}} · Held by a blackout{{end}}</dd>
 <dt>Queued</dt><dd><time datetime="{{.QueuedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{.QueuedAt.Format "Jan 2, 2006 15:04:05 MST"}}</time></dd>
 {{with .StageLabel}}<dt>Stage</dt><dd>{{.}}</dd>{{end}}
-{{with .StageFailure}}<dt>{{if or (eq $.CurrentStage "cutover_database") (eq $.CurrentStage "refresh_database")}}Database refresh blocked{{else}}Package preparation failure{{end}}</dt><dd>{{.}}</dd>{{end}}
+{{with .StageFailure}}<dt>{{if eq $.CurrentStage "check_database_export"}}Database export check failed{{else if or (eq $.CurrentStage "cutover_database") (eq $.CurrentStage "refresh_database")}}Database refresh blocked{{else}}Package preparation failure{{end}}</dt><dd>{{.}}</dd>{{end}}
 {{if .PauseReason}}<dt>Pause reason</dt><dd>
 {{if eq .PauseReason "operator"}}Paused by an operator
 {{else if eq .PauseReason "approval"}}Awaiting approval

@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"time"
 )
 
@@ -21,13 +22,25 @@ type databaseExportCheck struct {
 	Tables int    `json:"tables,omitempty"`
 }
 
+// CheckDatabaseExport verifies that the registered production database can be exported.
+func (c *Client) CheckDatabaseExport(ctx context.Context, siteID int64, workspace string) (string, error) {
+	var result databaseExportCheck
+	err := c.call(ctx, databaseExportCheckRoute, request{SiteID: siteID, Path: workspace}, &result)
+	if err == responseStatusError(http.StatusNotFound) {
+		return "not_configured", nil
+	}
+	return result.State, err
+}
+
 func (e Engine) checkDatabaseExport(ctx context.Context, site Site) (databaseExportCheck, error) {
-	plan, err := e.planDatabaseRefresh(ctx, site)
-	if err != nil || plan.State != "compatible" {
+	plan, err := e.inspectRefreshSource(ctx, site)
+	if err != nil || plan.State != "source_verified" {
 		return databaseExportCheck{State: plan.State}, err
 	}
 	source := site.ProductionDatabase
-	if err := source.checkPaths(); err != nil {
+	if err := source.checkPaths(); errors.Is(err, ErrDatabaseSocketUnavailable) {
+		return databaseExportCheck{State: "source_socket_unavailable"}, nil
+	} else if err != nil {
 		return databaseExportCheck{}, err
 	}
 	password, err := readPrivateCredential(source.PasswordFile, 32)

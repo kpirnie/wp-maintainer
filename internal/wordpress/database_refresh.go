@@ -94,3 +94,28 @@ func DatabaseCutoverExecutor(queue *workflow.Queue, execution *broker.Client) wo
 		},
 	}
 }
+
+// DatabaseExportCheckExecutor runs an export probe without touching staging.
+func DatabaseExportCheckExecutor(queue *workflow.Queue, execution *broker.Client) workflow.StageExecutor {
+	return workflow.StageExecutor{
+		Demand: resources.Demand{MemoryMiB: 160},
+		Execute: func(ctx context.Context, attempt workflow.Attempt) workflow.Outcome {
+			state, err := execution.CheckDatabaseExport(ctx, attempt.SiteID, attempt.Workspace)
+			if ctx.Err() != nil {
+				return workflow.Unknown
+			}
+			if err != nil {
+				log.Printf("check production export for site %d: %v", attempt.SiteID, err)
+				state = "unavailable"
+			}
+			if err := queue.RecordDatabaseExportCheck(ctx, attempt.ID, state); err != nil {
+				log.Printf("save production export check for site %d: %v", attempt.SiteID, err)
+				return workflow.Unknown
+			}
+			if state == "exported" {
+				return workflow.Succeeded
+			}
+			return workflow.Failed
+		},
+	}
+}

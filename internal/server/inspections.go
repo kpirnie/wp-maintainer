@@ -58,9 +58,11 @@ func (s *server) stagingInspection(w http.ResponseWriter, r *http.Request) {
 	var err error
 	var reviewRun int64
 	switch r.PostForm.Get("action") {
-	case "start", "preflight", "visual", "malware", "staging-health", "public-staging-health", "production-health", "prepare-database", "prepare-database-cutover":
+	case "start", "preflight", "visual", "malware", "staging-health", "public-staging-health", "production-health", "check-database-export", "prepare-database", "prepare-database-cutover":
 		stage := workflow.StagingInspection
 		switch r.PostForm.Get("action") {
+		case "check-database-export":
+			stage = workflow.CheckDatabaseExport
 		case "prepare-database", "prepare-database-cutover":
 			stage = workflow.RefreshDatabase
 		case "preflight":

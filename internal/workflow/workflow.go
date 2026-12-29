@@ -88,6 +88,9 @@ const MalwareInspection = "inspect_malware"
 // RefreshDatabase prepares an isolated staging database candidate.
 const RefreshDatabase = "refresh_database"
 
+// CheckDatabaseExport runs a read-only production export probe.
+const CheckDatabaseExport = "check_database_export"
+
 // CutoverDatabase activates the approved staging database candidate.
 const CutoverDatabase = "cutover_database"
 
@@ -266,7 +269,7 @@ func validatePlan(plan Plan) error {
 		}
 	}
 	if len(plan.Steps) == 1 && (plan.Steps[0].Name == StagingInspection || plan.Steps[0].Name == VerifyUpdates || plan.Steps[0].Name == MalwareInspection || plan.Steps[0].Name == StagingHealth ||
-		plan.Steps[0].Name == PublicStagingHealth || plan.Steps[0].Name == ProductionHealth) &&
+		plan.Steps[0].Name == PublicStagingHealth || plan.Steps[0].Name == ProductionHealth || plan.Steps[0].Name == CheckDatabaseExport) &&
 		!plan.Steps[0].ApprovalRequired && plan.ScheduledDate == "" && !plan.RequireReviewVisual {
 		return nil
 	}

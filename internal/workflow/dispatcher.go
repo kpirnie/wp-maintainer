@@ -55,7 +55,7 @@ func NewDispatcher(queue *Queue, limits *resources.Service, monitor *resources.M
 }
 
 func knownStage(name string) bool {
-	if name == StagingInspection || name == MalwareInspection {
+	if name == StagingInspection || name == MalwareInspection || name == CheckDatabaseExport {
 		return true
 	}
 	for _, stage := range stageOrder {

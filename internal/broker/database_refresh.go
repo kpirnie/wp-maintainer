@@ -108,21 +108,9 @@ func (e Engine) planDatabaseRefresh(ctx context.Context, site Site) (DatabaseRef
 	if os.SameFile(sourceSocket, targetSocket) {
 		return DatabaseRefreshPlan{State: "shared_server"}, nil
 	}
-	production, err := e.inspectDatabase(ctx, site.WPCLIImage, source, "inventory")
-	if errors.Is(err, ErrDatabaseSocketUnavailable) {
-		return DatabaseRefreshPlan{State: "source_socket_unavailable"}, nil
-	}
-	if err != nil {
-		return DatabaseRefreshPlan{}, err
-	}
-	if !sameDatabaseURL(production.Home, source.HomeURL) || !sameDatabaseURL(production.SiteURL, source.SiteURL) {
-		return DatabaseRefreshPlan{State: "source_identity_mismatch"}, nil
-	}
-	if production.Multisite {
-		return DatabaseRefreshPlan{State: "source_layout_unsupported", Detail: "source_multisite"}, nil
-	}
-	if production.Unsupported || production.Tables == 0 {
-		return DatabaseRefreshPlan{State: "source_layout_unsupported"}, nil
+	production, err := e.inspectRefreshSource(ctx, site)
+	if err != nil || production.State != "source_verified" {
+		return production, err
 	}
 	staging, err := e.inspectDatabase(ctx, site.WPCLIImage, target, "inventory")
 	if err != nil {
@@ -150,5 +138,29 @@ func (e Engine) planDatabaseRefresh(ctx context.Context, site Site) (DatabaseRef
 			return DatabaseRefreshPlan{State: "target_layout_unsupported"}, nil
 		}
 	}
-	return DatabaseRefreshPlan{State: "compatible", SourceTables: production.Tables, TargetTables: staging.Tables}, nil
+	return DatabaseRefreshPlan{State: "compatible", SourceTables: production.SourceTables, TargetTables: staging.Tables}, nil
+}
+
+func (e Engine) inspectRefreshSource(ctx context.Context, site Site) (DatabaseRefreshPlan, error) {
+	source := site.ProductionDatabase
+	if source == nil {
+		return DatabaseRefreshPlan{State: "not_configured"}, nil
+	}
+	production, err := e.inspectDatabase(ctx, site.WPCLIImage, source, "inventory")
+	if errors.Is(err, ErrDatabaseSocketUnavailable) {
+		return DatabaseRefreshPlan{State: "source_socket_unavailable"}, nil
+	}
+	if err != nil {
+		return DatabaseRefreshPlan{}, err
+	}
+	if !sameDatabaseURL(production.Home, source.HomeURL) || !sameDatabaseURL(production.SiteURL, source.SiteURL) {
+		return DatabaseRefreshPlan{State: "source_identity_mismatch"}, nil
+	}
+	if production.Multisite {
+		return DatabaseRefreshPlan{State: "source_layout_unsupported", Detail: "source_multisite"}, nil
+	}
+	if production.Unsupported || production.Tables == 0 {
+		return DatabaseRefreshPlan{State: "source_layout_unsupported"}, nil
+	}
+	return DatabaseRefreshPlan{State: "source_verified", SourceTables: production.Tables}, nil
 }
