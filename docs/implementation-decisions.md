@@ -207,7 +207,7 @@ Set `database_cutover` with `previous_schema`, `user`, and `password_file` to en
 
 ## Run a staging database refresh
 
-The cutover workflow was exercised with disposable WordPress and MariaDB 11.8 under rootless Podman. Use a single-site installation with compatible InnoDB tables. The production and staging servers use distinct local sockets. The candidate and previous schemas live on the staging server, use distinct names, and start empty.
+The application approval and audit routes were exercised with the real broker, disposable WordPress, and two separate MariaDB 11.8 instances under rootless Podman. The fixture supplied a successful Git preflight result. The run verified URL rewriting inside a serialized option, preservation of previous staging tables, unchanged source data, and both broker receipts. Use a single-site installation with compatible InnoDB tables. The production and staging servers use distinct local sockets. The candidate and previous schemas live on the staging server, use distinct names, and start empty.
 
 1. In **Run site checks**, choose **Prepare database refresh for approval**. Preflight checks the registered endpoints. The broker then verifies the staging schemas, streams production data into the candidate, and rewrites and verifies the staging URLs.
 2. When the run pauses for approval, suspend staging writes, including scheduled jobs and workers. Confirm that writes are paused in the approval form. WP Maintainer rechecks the candidate and queues the swap. Keep writes paused while the stage is queued or running.
