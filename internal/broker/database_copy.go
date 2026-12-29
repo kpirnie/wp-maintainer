@@ -97,6 +97,9 @@ func (e Engine) copyDatabaseCandidate(ctx context.Context, site Site) (databaseE
 	if stream.limitExceeded {
 		return databaseExportCheck{State: "copy_size_limit"}, nil
 	}
+	if requestContext.Err() == nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return databaseExportCheck{State: "copy_transfer_timeout"}, nil
+	}
 	if err != nil {
 		return databaseExportCheck{}, fmt.Errorf("import into staging candidate: %w", err)
 	}

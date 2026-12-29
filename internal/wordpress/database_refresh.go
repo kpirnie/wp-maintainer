@@ -61,7 +61,7 @@ func DatabaseRefreshExecutor(queue *workflow.Queue, execution *broker.Client) wo
 			if state == "candidate_prepared" {
 				return workflow.Succeeded
 			}
-			if state == "copy_size_limit" {
+			if state == "copy_size_limit" || state == "copy_transfer_timeout" {
 				return workflow.Unknown
 			}
 			return workflow.Failed

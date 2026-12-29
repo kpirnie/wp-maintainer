@@ -41,6 +41,8 @@ func (q *Queue) RecordDatabaseCandidate(ctx context.Context, attemptID int64, st
 		label = "attempt.database_candidate_uncertain"
 	case "copy_size_limit":
 		label = "attempt.database_candidate_size_limit"
+	case "copy_transfer_timeout":
+		label = "attempt.database_candidate_transfer_timeout"
 	case "source_socket_unavailable", "source_access_denied", "source_export_not_started":
 		label = "attempt.database_" + state
 	case "not_configured", "candidate_not_configured", "receipts_not_configured", "prefix_mismatch", "shared_server",
