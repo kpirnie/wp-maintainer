@@ -7,6 +7,7 @@ package broker
 import (
 	"context"
 	"errors"
+	"net/http"
 	"os"
 	"strings"
 )
@@ -66,7 +67,12 @@ type databaseRefreshPlan struct {
 
 // DatabaseRefreshPlanState reads the broker's compatibility result.
 func (c *Client) DatabaseRefreshPlanState(ctx context.Context, siteID int64, workspace string) (string, error) {
-	return c.databaseState(ctx, databaseRefreshPlanRoute, siteID, workspace)
+	var result databaseRefreshPlan
+	err := c.call(ctx, databaseRefreshPlanRoute, request{SiteID: siteID, Path: workspace}, &result)
+	if err == responseStatusError(http.StatusNotFound) {
+		return "", nil
+	}
+	return result.State, err
 }
 
 func (e Engine) planDatabaseRefresh(ctx context.Context, site Site) (databaseRefreshPlan, error) {
