@@ -52,7 +52,7 @@ func (e Engine) copyDatabaseCandidate(ctx context.Context, site Site) (databaseE
 		return databaseExportCheck{}, err
 	}
 	sourceInput, err := databaseCopyInput(*source)
-	if errors.Is(err, errDatabaseSocketUnavailable) {
+	if errors.Is(err, ErrDatabaseSocketUnavailable) {
 		return databaseExportCheck{State: "source_socket_unavailable"}, nil
 	}
 	if err != nil {

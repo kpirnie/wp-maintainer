@@ -515,6 +515,10 @@ func Handler(engine Engine, sites []Site, token string) (http.Handler, error) {
 				database = site.ProductionDatabase
 			}
 			state, err := engine.checkDatabaseIdentity(r.Context(), site.WPCLIImage, database)
+			if errors.Is(err, ErrDatabaseSocketUnavailable) {
+				http.Error(w, "Database socket is unavailable", http.StatusFailedDependency)
+				return
+			}
 			if err != nil {
 				log.Printf("broker %s for site %d: %v", route, site.ID, err)
 				http.Error(w, "Database identity check failed", http.StatusBadGateway)

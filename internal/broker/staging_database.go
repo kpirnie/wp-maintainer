@@ -21,7 +21,8 @@ import (
 const stagingDatabaseRoute = "/v1/wordpress/staging-database"
 const productionDatabaseRoute = "/v1/wordpress/production-database"
 
-var errDatabaseSocketUnavailable = errors.New("WordPress database socket is unavailable")
+// ErrDatabaseSocketUnavailable indicates that a registered database socket could not be reached.
+var ErrDatabaseSocketUnavailable = errors.New("WordPress database socket is unavailable")
 
 var stagingDatabaseName = regexp.MustCompile(`^[A-Za-z0-9_]{1,64}$`)
 var stagingDatabaseUser = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,80}$`)
@@ -55,6 +56,9 @@ func (c *Client) databaseState(ctx context.Context, route string, siteID int64, 
 	err := c.call(ctx, route, request{SiteID: siteID, Path: workspace}, &result)
 	if err == responseStatusError(http.StatusNotFound) {
 		return "", nil
+	}
+	if err == responseStatusError(http.StatusFailedDependency) {
+		return "", ErrDatabaseSocketUnavailable
 	}
 	return result.State, err
 }
@@ -100,7 +104,7 @@ func (d WordPressDatabase) checkPaths() error {
 	}
 	info, err := os.Lstat(d.Socket)
 	if errors.Is(err, os.ErrNotExist) || (err == nil && info.Mode()&os.ModeSocket == 0) {
-		return errDatabaseSocketUnavailable
+		return ErrDatabaseSocketUnavailable
 	}
 	if err != nil {
 		return err
@@ -158,7 +162,7 @@ func (e Engine) inspectDatabase(ctx context.Context, image string, d *WordPressD
 		return result, errors.New("invalid WordPress database identity response")
 	}
 	if result.SocketUnavailable {
-		return result, errDatabaseSocketUnavailable
+		return result, ErrDatabaseSocketUnavailable
 	}
 	return result, nil
 }

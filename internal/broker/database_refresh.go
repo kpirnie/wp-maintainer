@@ -86,7 +86,7 @@ func (e Engine) planDatabaseRefresh(ctx context.Context, site Site) (DatabaseRef
 	if source.TablePrefix != target.TablePrefix {
 		return DatabaseRefreshPlan{State: "prefix_mismatch"}, nil
 	}
-	if err := source.checkPaths(); errors.Is(err, errDatabaseSocketUnavailable) {
+	if err := source.checkPaths(); errors.Is(err, ErrDatabaseSocketUnavailable) {
 		return DatabaseRefreshPlan{State: "source_socket_unavailable"}, nil
 	} else if err != nil {
 		return DatabaseRefreshPlan{}, err
@@ -109,7 +109,7 @@ func (e Engine) planDatabaseRefresh(ctx context.Context, site Site) (DatabaseRef
 		return DatabaseRefreshPlan{State: "shared_server"}, nil
 	}
 	production, err := e.inspectDatabase(ctx, site.WPCLIImage, source, "inventory")
-	if errors.Is(err, errDatabaseSocketUnavailable) {
+	if errors.Is(err, ErrDatabaseSocketUnavailable) {
 		return DatabaseRefreshPlan{State: "source_socket_unavailable"}, nil
 	}
 	if err != nil {

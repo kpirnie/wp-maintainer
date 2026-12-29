@@ -607,7 +607,8 @@
 {{if eq .StagingDatabaseState "verified"}}<dt>Staging database identity</dt><dd>WordPress home and site URLs matched the registration.</dd>
 {{else if eq .StagingDatabaseState "identity_mismatch"}}<dt>Staging database identity</dt><dd>The saved WordPress home or site URL differs from the broker registration.</dd>
 {{else if eq .StagingDatabaseState "unavailable"}}<dt>Staging database identity</dt><dd>The broker could not verify the registered database.</dd>{{end}}
-{{if eq .ProductionDatabaseState "verified"}}<dt>Production database identity</dt><dd>WordPress home and site URLs matched the registration.</dd>
+{{if .ProductionDatabaseSocketUnavailable}}<dt>Production database identity</dt><dd>The production database socket is unavailable. If it uses an SSH tunnel, check that the tunnel is running.</dd>
+{{else if eq .ProductionDatabaseState "verified"}}<dt>Production database identity</dt><dd>WordPress home and site URLs matched the registration.</dd>
 {{else if eq .ProductionDatabaseState "identity_mismatch"}}<dt>Production database identity</dt><dd>The saved WordPress home or site URL differs from the broker registration.</dd>
 {{else if eq .ProductionDatabaseState "unavailable"}}<dt>Production database identity</dt><dd>The broker could not verify the registered database.</dd>{{end}}
 {{with .DatabaseRefreshPlanState}}<dt>Database refresh compatibility</dt><dd>
